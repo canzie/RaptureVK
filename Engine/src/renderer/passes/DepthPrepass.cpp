@@ -5,7 +5,6 @@
 #include <rapture/core/utils/EnginePaths.h>
 #include <rapture/core/utils/Log.h>
 #include <rapture/core/utils/TracyProfiler.h>
-#include <rapture/renderer/MDIBatch.h>
 #include <rapture/renderer/FrustumDrawList.h>
 #include <rapture/scene/Scene.h>
 #include <rapture/scene/render_data/SceneRenderData.h>

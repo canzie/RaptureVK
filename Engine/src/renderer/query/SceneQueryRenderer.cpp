@@ -11,7 +11,6 @@
 #include <rapture/gpu/vulkan_context/VulkanContext.h>
 #include <rapture/renderer/Frustum.h>
 #include <rapture/renderer/GizmoDrawList.h>
-#include <rapture/renderer/MDIBatch.h>
 #include <rapture/scene/Scene.h>
 #include <rapture/scene/components/Components.h>
 #include <rapture/scene/render_data/SceneRenderData.h>

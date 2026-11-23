@@ -6,7 +6,6 @@
 #include <rapture/gpu/buffers/StorageBuffer.h>
 #include <rapture/gpu/command_buffers/CommandBuffer.h>
 #include <rapture/gpu/vulkan_context/RenderContext.h>
-#include <rapture/renderer/MDIBatch.h>
 
 #include <cstdint>
 #include <memory>
@@ -19,7 +18,9 @@
 namespace Rapture {
 
 class Frustum;
+class Mesh;
 class Scene;
+struct MaterialComponent;
 
 /**
  * @brief The draws of every mesh in the scene that a frustum sees, collected per frame in flight
@@ -94,11 +95,35 @@ class FrustumDrawList {
     static void bindVertexInput(CommandBuffer *commandBuffer, const VertexInput &vertexInput);
 
   private:
+    /**
+     * @brief The per draw data shaders read through a packet's firstInstance
+     */
+    struct ObjectInfo {
+        uint32_t meshIndex;
+        uint32_t materialIndex;
+    };
+
+    /**
+     * @brief The vertex arena, index arena, vertex layout and index type that make two meshes share a vertex input
+     */
+    struct VertexInputKey {
+        uint32_t vertexArenaId = 0;
+        uint32_t indexArenaId = 0;
+        size_t layoutHash = 0;
+        VkIndexType indexType = VK_INDEX_TYPE_UINT32;
+
+        bool operator==(const VertexInputKey &other) const = default;
+    };
+
+    struct VertexInputKeyHash {
+        size_t operator()(const VertexInputKey &key) const;
+    };
+
     struct FramePackets {
         std::vector<DrawPacket> packets;
         std::vector<ObjectInfo> objectInfo;
         std::vector<VertexInput> vertexInputs;
-        std::unordered_map<MDIBatchKey, uint32_t, MDIBatchKeyHash> vertexInputIndexOfKey;
+        std::unordered_map<VertexInputKey, uint32_t, VertexInputKeyHash> vertexInputIndexOfKey;
         std::unique_ptr<StorageBuffer> objectInfoBuffer;
         uint32_t objectInfoCapacity = 0;
         uint32_t objectInfoBufferIndex = UINT32_MAX;
@@ -109,6 +134,12 @@ class FrustumDrawList {
      * @param scene Scene to refresh the bounds of
      */
     void refreshWorldBounds(Scene &scene);
+
+    /**
+     * @brief Add one draw packet per material slot of a mesh
+     */
+    void addDrawPackets(FramePackets &frame, Mesh &mesh, uint32_t meshSlotIndex, const MaterialComponent &materials);
+    uint32_t obtainVertexInput(FramePackets &frame, Mesh &mesh);
 
     void uploadObjectInfo(FramePackets &frame);
     void freeObjectInfoBufferIndex(FramePackets &frame);

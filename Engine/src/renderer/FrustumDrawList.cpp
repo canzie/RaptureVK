@@ -27,21 +27,30 @@ static std::shared_ptr<DescriptorBindingSSBO> s_objectInfoBinding(const RenderCo
     return descriptorSet->getSSBOBinding(DescriptorSetBindingLocation::MDI_INDEXED_INFO_SSBOS);
 }
 
-static uint32_t s_obtainVertexInput(std::vector<FrustumDrawList::VertexInput> &vertexInputs,
-                                        std::unordered_map<MDIBatchKey, uint32_t, MDIBatchKeyHash> &vertexInputIndexOfKey, Mesh &mesh)
+size_t FrustumDrawList::VertexInputKeyHash::operator()(const VertexInputKey &key) const
+{
+    size_t hash = key.layoutHash;
+    for (uint64_t part : {static_cast<uint64_t>(key.vertexArenaId), static_cast<uint64_t>(key.indexArenaId),
+                          static_cast<uint64_t>(key.indexType)}) {
+        hash ^= std::hash<uint64_t>()(part) + 0x9e3779b9 + (hash << 6) + (hash >> 2);
+    }
+    return hash;
+}
+
+uint32_t FrustumDrawList::obtainVertexInput(FramePackets &frame, Mesh &mesh)
 {
     const BufferAllocation &vertexAllocation = *mesh.getVertexAllocation();
     const BufferAllocation &indexAllocation = *mesh.getIndexAllocation();
     BufferLayout &layout = mesh.getVertexBuffer()->getBufferLayout();
     VkIndexType indexType = mesh.getIndexBuffer()->getIndexType();
 
-    MDIBatchKey key{vertexAllocation.parentArena->id, indexAllocation.parentArena->id, layout.hash(), static_cast<uint32_t>(indexType)};
-    auto it = vertexInputIndexOfKey.find(key);
-    if (it != vertexInputIndexOfKey.end()) {
+    VertexInputKey key{vertexAllocation.parentArena->id, indexAllocation.parentArena->id, layout.hash(), indexType};
+    auto it = frame.vertexInputIndexOfKey.find(key);
+    if (it != frame.vertexInputIndexOfKey.end()) {
         return it->second;
     }
 
-    FrustumDrawList::VertexInput vertexInput;
+    VertexInput vertexInput;
     vertexInput.vertexBuffer = vertexAllocation.getBuffer();
     vertexInput.indexBuffer = indexAllocation.getBuffer();
     vertexInput.indexType = indexType;
@@ -49,19 +58,13 @@ static uint32_t s_obtainVertexInput(std::vector<FrustumDrawList::VertexInput> &v
     vertexInput.vertexAttributes = layout.getAttributeDescriptions2EXT();
     vertexInput.hasJoints = layout.getAttributeOffset(BufferAttributeID::JOINTS_0) != UINT32_MAX;
 
-    uint32_t index = static_cast<uint32_t>(vertexInputs.size());
-    vertexInputs.push_back(std::move(vertexInput));
-    vertexInputIndexOfKey.emplace(key, index);
+    uint32_t index = static_cast<uint32_t>(frame.vertexInputs.size());
+    frame.vertexInputs.push_back(std::move(vertexInput));
+    frame.vertexInputIndexOfKey.emplace(key, index);
     return index;
 }
 
-/**
- * @brief Add one draw packet per material slot of a mesh
- */
-static void s_addDrawPackets(std::vector<FrustumDrawList::DrawPacket> &packets, std::vector<ObjectInfo> &objectInfo,
-                                  std::vector<FrustumDrawList::VertexInput> &vertexInputs,
-                                  std::unordered_map<MDIBatchKey, uint32_t, MDIBatchKeyHash> &vertexInputIndexOfKey, Mesh &mesh,
-                                  uint32_t meshSlotIndex, const MaterialComponent &materials)
+void FrustumDrawList::addDrawPackets(FramePackets &frame, Mesh &mesh, uint32_t meshSlotIndex, const MaterialComponent &materials)
 {
     auto vertexAllocation = mesh.getVertexAllocation();
     auto indexAllocation = mesh.getIndexAllocation();
@@ -69,8 +72,8 @@ static void s_addDrawPackets(std::vector<FrustumDrawList::DrawPacket> &packets, 
         return;
     }
 
-    uint32_t vertexInputIndex = s_obtainVertexInput(vertexInputs, vertexInputIndexOfKey, mesh);
-    const FrustumDrawList::VertexInput &vertexInput = vertexInputs[vertexInputIndex];
+    uint32_t vertexInputIndex = obtainVertexInput(frame, mesh);
+    const VertexInput &vertexInput = frame.vertexInputs[vertexInputIndex];
     const uint32_t indexSize = vertexInput.indexType == VK_INDEX_TYPE_UINT32 ? 4 : 2;
     const uint32_t vertexSize = vertexInput.vertexBinding.stride;
 
@@ -78,17 +81,17 @@ static void s_addDrawPackets(std::vector<FrustumDrawList::DrawPacket> &packets, 
     for (uint32_t slot = 0; slot < sections.size(); slot++) {
         const MaterialInstance *material = materials.materialAt(slot);
 
-        FrustumDrawList::DrawPacket packet;
+        DrawPacket packet;
         packet.drawCommand.indexCount = sections[slot].indexCount;
         packet.drawCommand.instanceCount = 1;
         packet.drawCommand.firstIndex = static_cast<uint32_t>(indexAllocation->offsetBytes / indexSize) + sections[slot].firstIndex;
         packet.drawCommand.vertexOffset = static_cast<int32_t>(vertexAllocation->offsetBytes / vertexSize);
-        packet.drawCommand.firstInstance = static_cast<uint32_t>(packets.size());
+        packet.drawCommand.firstInstance = static_cast<uint32_t>(frame.packets.size());
         packet.vertexInputIndex = vertexInputIndex;
         packet.materialGraphId = material != nullptr ? material->getData().graphId : INVALID_GRAPH_ID;
 
-        packets.push_back(packet);
-        objectInfo.push_back({meshSlotIndex, material != nullptr ? material->getBindlessIndex() : 0});
+        frame.packets.push_back(packet);
+        frame.objectInfo.push_back({meshSlotIndex, material != nullptr ? material->getBindlessIndex() : 0});
     }
 }
 
@@ -187,8 +190,7 @@ void FrustumDrawList::collect(Scene &scene, const Frustum *frustum, uint32_t fra
             continue;
         }
 
-        s_addDrawPackets(frame.packets, frame.objectInfo, frame.vertexInputs, frame.vertexInputIndexOfKey, mesh,
-                              renderData->getMeshSlot(entity), materialComp);
+        addDrawPackets(frame, mesh, renderData->getMeshSlot(entity), materialComp);
     }
 
     for (auto [entity, transform, meshComp, materialComp] :
@@ -209,8 +211,7 @@ void FrustumDrawList::collect(Scene &scene, const Frustum *frustum, uint32_t fra
             continue;
         }
 
-        s_addDrawPackets(frame.packets, frame.objectInfo, frame.vertexInputs, frame.vertexInputIndexOfKey, mesh,
-                              renderData->getMeshSlot(entity), materialComp);
+        addDrawPackets(frame, mesh, renderData->getMeshSlot(entity), materialComp);
     }
 
     uploadObjectInfo(frame);

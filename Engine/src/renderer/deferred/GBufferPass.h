@@ -3,7 +3,6 @@
 
 #include <rapture/gpu/pipelines/GraphicsPipeline.h>
 #include <rapture/gpu/shaders/Shader.h>
-#include <rapture/renderer/MDIBatch.h>
 #include <rapture/renderer/RenderPassDrawList.h>
 #include <rapture/renderer/FrustumDrawList.h>
 #include <rapture/renderer/passes/RenderPass.h>

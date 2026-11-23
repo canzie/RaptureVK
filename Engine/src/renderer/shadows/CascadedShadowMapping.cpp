@@ -65,11 +65,8 @@ CascadedShadowMap::CascadedShadowMap(float width, float height, uint32_t numCasc
     createTerrainPipeline();
     createUniformBuffers();
 
-    // Initialize MDI batching system - one per frame in flight
-    m_mdiBatchMaps.resize(m_framesInFlight);
-    for (uint32_t i = 0; i < m_framesInFlight; i++) {
-        m_mdiBatchMaps[i] = std::make_unique<MDIBatchMap>(*m_rc);
-    }
+    m_shadowCasterDrawList = std::make_unique<FrustumDrawList>(*m_rc, m_framesInFlight);
+    m_drawList = std::make_unique<RenderPassDrawList>(*m_rc, m_framesInFlight);
 }
 
 CascadedShadowMap::~CascadedShadowMap() = default;
@@ -292,7 +289,6 @@ CommandBufferLease CascadedShadowMap::recordSecondary(Scene &activeScene, uint32
         m_cascadeMatricesBuffers[m_currentFrame]->addData(&csmData, sizeof(CSMData), 0);
     }
 
-    auto &registry = activeScene.getRegistry();
     SceneRenderData *renderData = activeScene.getRenderData();
 
     CommandBufferLease commandBufferLease = m_rc->commandPoolManager->leaseSecondary(m_rc->vulkanContext->getGraphicsQueueIndex());
@@ -302,8 +298,6 @@ CommandBufferLease CascadedShadowMap::recordSecondary(Scene &activeScene, uint32
     inheritance.depthFormat = m_shadowTextureArray->getFormat();
     inheritance.viewMask = (1u << m_NumCascades) - 1;
     commandBuffer->beginSecondary(inheritance);
-
-    m_mdiBatchMaps[m_currentFrame]->beginFrame();
 
     // Bind pipeline
     m_pipeline->bind(commandBuffer->getCommandBufferVk());
@@ -326,89 +320,29 @@ CommandBufferLease CascadedShadowMap::recordSecondary(Scene &activeScene, uint32
     m_rc->descriptorManager->bindSet(0, commandBuffer, *m_pipeline);
     m_rc->descriptorManager->bindSet(2, commandBuffer, *m_pipeline);
 
-    // Get entities with TransformComponent and StaticMeshComponent for rendering
-    // First pass: Populate MDI batches with mesh data
-    for (auto [entity, transform, meshComp] : registry.read<TransformComponent, StaticMeshComponent>()) {
+    m_shadowCasterDrawList->collect(activeScene, &m_shadowFrustum, currentFrame);
+    std::span<const FrustumDrawList::VertexInput> vertexInputs = m_shadowCasterDrawList->getVertexInputs(currentFrame);
 
-        // Skip invalid or loading meshes
-        if (!meshComp.mesh || meshComp.isLoading) {
-            continue;
-        }
-
-        // Check if mesh has valid buffers
-        Mesh &mesh = meshComp.mesh->geometry();
-        if (!mesh.getVertexBuffer() || !mesh.getIndexBuffer()) {
-            continue;
-        }
-
-        // Get buffer allocation info to determine batch
-        auto vboAlloc = mesh.getVertexAllocation();
-        auto iboAlloc = mesh.getIndexAllocation();
-
-        if (!vboAlloc || !iboAlloc) {
-            continue;
-        }
-
-        // Get or create batch for this VBO/IBO arena combination
-        MDIBatch *batch = m_mdiBatchMaps[m_currentFrame]->obtainBatch(vboAlloc, iboAlloc, mesh.getVertexBuffer()->getBufferLayout(),
-                                                                      mesh.getIndexBuffer()->getIndexType());
-
-        // Add mesh to batch (materialIndex = 0 for shadow pass)
-        for (const MeshSection &section : mesh.getSections()) {
-            batch->addMeshSection(mesh, section, renderData->getMeshSlot(entity), 0);
-        }
+    // the shadow shader reads positions only, so meshes with joints cast no shadow until it can skin them
+    m_pipelineOfPacket.clear();
+    for (const FrustumDrawList::DrawPacket &packet : m_shadowCasterDrawList->getPackets(currentFrame)) {
+        m_pipelineOfPacket.push_back(vertexInputs[packet.vertexInputIndex].hasJoints ? nullptr : m_pipeline.get());
     }
+    m_drawList->build(*m_shadowCasterDrawList, currentFrame, m_pipelineOfPacket);
 
-    // Second pass: Upload batch data and render using MDI
-    auto &app = Application::getInstance();
-    auto &vc = app.getVulkanContext();
+    PushConstantsCSM pushConstants{};
+    pushConstants.shadowMatrixIndices = m_cascadeMatricesIndices[m_currentFrame];
+    pushConstants.batchInfoBufferIndex = m_shadowCasterDrawList->getObjectInfoBufferIndex(currentFrame);
+    pushConstants.meshDataSSBOIndex = renderData->getMeshes().getDescriptorIndex(currentFrame);
+    vkCmdPushConstants(commandBuffer->getCommandBufferVk(), m_pipeline->getPipelineLayoutVk(), m_pipeline->getPushConstantStages(), 0,
+                       sizeof(PushConstantsCSM), &pushConstants);
 
-    for (const auto &[batchKey, batch] : m_mdiBatchMaps[m_currentFrame]->getBatches()) {
-        if (batch->getDrawCount() == 0) {
+    for (const IndirectDrawCall &call : m_drawList->getIndirectDrawCalls()) {
+        if (call.pipeline == nullptr) {
             continue;
         }
-
-        // Upload batch data to GPU
-        batch->uploadBuffers();
-
-        // Get layout from batch (cached from first mesh added)
-        auto bindingDescription = batch->getBufferLayout().getBindingDescription2EXT();
-        auto attributeDescriptions = batch->getBufferLayout().getAttributeDescriptions2EXT();
-
-        vc.vkCmdSetVertexInputEXT(commandBuffer->getCommandBufferVk(), 1, &bindingDescription,
-                                  static_cast<uint32_t>(attributeDescriptions.size()), attributeDescriptions.data());
-
-        // Set push constants for this batch
-        auto &renderData = *(activeScene.getRenderData());
-
-        PushConstantsCSM pushConstants{};
-        pushConstants.shadowMatrixIndices = m_cascadeMatricesIndices[m_currentFrame];
-        pushConstants.batchInfoBufferIndex = batch->getBatchInfoBufferIndex();
-        pushConstants.meshDataSSBOIndex = renderData.getMeshes().getDescriptorIndex(currentFrame);
-
-        VkShaderStageFlags stageFlags = VK_SHADER_STAGE_VERTEX_BIT;
-        if (m_shader && m_shader->getPushConstantLayouts().size() > 0) {
-            stageFlags = m_shader->getPushConstantLayouts()[0].stageFlags;
-        }
-
-        vkCmdPushConstants(commandBuffer->getCommandBufferVk(), m_pipeline->getPipelineLayoutVk(), stageFlags, 0,
-                           sizeof(PushConstantsCSM), &pushConstants);
-
-        // Bind vertex buffer from the arena
-        VkBuffer vertexBuffer = batch->getVertexBuffer();
-        VkDeviceSize vertexOffset = 0;
-        vkCmdBindVertexBuffers(commandBuffer->getCommandBufferVk(), 0, 1, &vertexBuffer, &vertexOffset);
-
-        // Bind index buffer from the arena
-        VkBuffer indexBuffer = batch->getIndexBuffer();
-        vkCmdBindIndexBuffer(commandBuffer->getCommandBufferVk(), indexBuffer, 0, batch->getIndexType());
-
-        // Execute multi-draw indirect
-        auto indirectBuffer = batch->getIndirectBuffer();
-        if (indirectBuffer) {
-            vkCmdDrawIndexedIndirect(commandBuffer->getCommandBufferVk(), indirectBuffer->getBufferVk(), 0, batch->getDrawCount(),
-                                     sizeof(VkDrawIndexedIndirectCommand));
-        }
+        FrustumDrawList::bindVertexInput(commandBuffer, vertexInputs[call.vertexInputIndex]);
+        m_drawList->recordIndirectDrawCall(commandBuffer, call);
     }
 
     recordTerrainCommands(commandBuffer, terrain, cameraPosition);

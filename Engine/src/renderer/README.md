@@ -1,57 +1,56 @@
-Related files: [`MDIBatch.h`](./MDIBatch.h), [`MDIBatch.cpp`](./MDIBatch.cpp)
+Related files: [`FrustumDrawList.h`](../../include/rapture/renderer/FrustumDrawList.h), [`FrustumDrawList.cpp`](./FrustumDrawList.cpp), [`RenderPassDrawList.h`](../../include/rapture/renderer/RenderPassDrawList.h), [`RenderPassDrawList.cpp`](./RenderPassDrawList.cpp)
 
-# Multi-Draw Indirect (MDI) Batching System
+# Multi-Draw Indirect (MDI) Draw Lists
 
-This document provides an overview of the Multi-Draw Indirect (MDI) batching system, designed to efficiently render large numbers of objects by minimizing CPU overhead and API calls. The system is tightly integrated with the `BufferPool` to leverage memory locality for optimal performance.
+This document provides an overview of how meshes are drawn with Multi-Draw Indirect, designed to efficiently render large numbers of objects by minimizing CPU overhead and API calls. The system is tightly integrated with the `BufferPool` to leverage memory locality for optimal performance.
 
 ## Core Concepts
 
-The primary goal of this system is to group individual draw calls into larger "batches" that can be submitted to the GPU with a single `vkCmdDrawIndexedIndirect` command. This is ideal for scenes with many static meshes, as it significantly reduces the number of state changes and draw calls the CPU needs to issue per frame. The systems utilising this went from over 1ms of cpu time to less than 300microseconds. preparing 1 entity for drawing went from ~25 mircoseconds to < 1 mircoseconds. GPU timers also got reduced by more than 1ms 
+The primary goal of this system is to group individual draws into runs that can be submitted to the GPU with a single `vkCmdDrawIndexedIndirect` command. This is ideal for scenes with many meshes, as it significantly reduces the number of state changes and draw calls the CPU needs to issue per frame. The systems utilising this went from over 1ms of cpu time to less than 300microseconds. preparing 1 entity for drawing went from ~25 mircoseconds to < 1 mircoseconds. GPU timers also got reduced by more than 1ms 
 
-(these measurements were made in debug mode with validation layers enabled, and single buffering)
+(these measurements were made in debug mode with validation layers enabled, and single buffering, on the batching system the draw lists replaced)
+
+Drawing is split in two: what a frustum sees, collected once, and how each render pass draws it.
 
 ## Key Components
 
-### `MDIBatch`
-- **Purpose**: Represents a collection of draw commands that share the same vertex buffer arena and index buffer arena
+### `FrustumDrawList`
+- **Purpose**: The draws of every mesh a frustum sees, collected once per frame in flight. One per frustum: the camera's (`RenderPassContext::cameraDrawList`), the shadow cascades' combined light frustum, and the scene query's pick region.
 - **Role**:
-    - Collects `VkDrawIndexedIndirectCommand` parameters for each mesh added to it.
-    - Stores per-draw `ObjectInfo` (mesh and material indices) for bindless rendering in shaders.
-    - Manages its own GPU buffers: one for the indirect commands and another for the `ObjectInfo`.
-    - Handles GPU buffer creation, resizing (with a power-of-2 growth strategy), and data uploads.
+    - `collect()` walks the scene, culls against the frustum, and writes one `DrawPacket` per material slot of every visible mesh.
+    - Uploads one object info buffer for the frame (mesh slot and material index per packet), which every render pass drawing these packets shares.
 
-### `MDIBatchMap`
-- **Purpose**: A manager class that organizes multiple `MDIBatch` instances.
-- **Role**:
-    - Acts as the main entry point for the rendering system.
-    - Groups meshes into the appropriate `MDIBatch` based on their source buffer arenas. It generates a unique 64-bit key from the 32-bit vertex and index buffer arena IDs to ensure that all meshes using the same pair of buffers are batched together.
-    - At the start of a frame, it clears all existing batch data to prepare for new commands.
+### `FrustumDrawList::DrawPacket`
+- Everything needed to issue one draw: the `VkDrawIndexedIndirectCommand`, the index of its vertex input, and the graph id of its base material.
+- The command's `firstInstance` is the packet's own index, so the shader reads its object info with `gl_InstanceIndex`.
 
-### `ObjectInfo` (Struct)
-- **Purpose**: A simple struct passed to the GPU containing bindless indices.
+### `FrustumDrawList::VertexInput`
+- Where a draw's vertices and indices come from and how they are laid out: the vertex arena, the index arena, the index type and the vertex attributes, plus whether the vertices carry joints.
+- Packets in the same arenas with the same layout share one, so one bind serves all of them.
+
+### `RenderPassDrawList`
+- **Purpose**: One render pass's draws of a frustum draw list.
 - **Role**:
-    - `uint32_t meshIndex`: An index into a global buffer of mesh data (e.g., transformations).
-    - `uint32_t materialIndex`: An index into a global UBO of material data.
-    - This allows shaders to fetch the correct resources for each object within a batch using the draw's unique ID.
+    - `build()` takes the pipeline the pass draws every packet with, and orders the packets so packets sharing a pipeline and vertex input sit next to each other in one indirect buffer.
+    - Each run becomes an `IndirectDrawCall`: the pipeline, the vertex input, the index of the run's first draw and the number of draws.
+    - The ordering is a counting pass, a prefix sum and a scatter, linear in the number of packets.
 
 ## Rendering Workflow
 
-1.  **Frame Start**: The renderer calls `MDIBatchMap::beginFrame()` to clear the command lists of all batches from the previous frame.
-2.  **Object Culling & Collection**: The scene is traversed (using the ECS). For each visible mesh:
-    a. `MDIBatchMap::obtainBatch()` is called with the mesh's vertex and index buffer allocations. The map uses the buffer arena IDs to find an existing batch or create a new one.
-    b. `MDIBatch::addObject()` is called on the obtained batch. This generates and stores a `VkDrawIndexedIndirectCommand` and an `ObjectInfo` struct on the CPU. The command's offsets (`firstIndex`, `vertexOffset`) are calculated based on the mesh's allocation within the large buffer arenas.
-3.  **Buffer Upload**: After collecting all objects, the renderer iterates through the `MDIBatchMap` and calls `uploadBuffers()` on each non-empty batch. This commits the CPU data to the GPU storage buffers, creating or resizing them as needed.
-4.  **Drawing**: For each `MDIBatch` in the map:
-    a. Bind the shared vertex and index buffers from the buffer arena used by the batch.
-    b. Provide the object buffer indices via pushconstants
-    c. Issue a single `vkCmdDrawIndexedIndirect` call, providing the batch's indirect buffer and its draw count.
+1.  **Collect**: the owner of a frustum calls `FrustumDrawList::collect()` once per frame. For the camera that is `DrawManager`.
+2.  **Pipeline per packet**: each render pass picks a pipeline for every packet. The G-buffer picks the packet's base material pipeline, the depth prepass and shadows pick their single depth pipeline (skinned or not).
+3.  **Build**: the pass calls `RenderPassDrawList::build()`, which orders the packets into indirect draw calls and uploads its indirect buffer.
+4.  **Draw**: for each `IndirectDrawCall`:
+    a. Bind the call's pipeline if it changed, and push the constants holding the object info buffer index.
+    b. Bind the call's vertex input with `FrustumDrawList::bindVertexInput()`.
+    c. Issue one `vkCmdDrawIndexedIndirect` over the call's run with `recordIndirectDrawCall()`.
 
 ## Features
 
-- **Synergy with `BufferPool`**: The entire system's efficiency relies on the `BufferPool`. By batching based on buffer arena IDs, it ensures that draws using data that is already close together in memory are rendered together, maximizing cache hits on the GPU.
-- **Bindless Rendering Support**: The `ObjectInfo` buffer is a key enabler for bindless rendering. The `MDIBatch` registers its `ObjectInfo` SSBO with a `DescriptorManager`, which places it in a descriptor array. The shader can then use `gl_InstanceIndex` to index into the correct `ObjectInfo` struct and fetch its mesh/material data.
+- **Synergy with `BufferPool`**: The entire system's efficiency relies on the `BufferPool`. Draws are grouped by buffer arena, so draws using data that is already close together in memory are rendered together, maximizing cache hits on the GPU.
+- **Bindless Rendering Support**: The object info buffer is registered with the `DescriptorManager`, which places it in a descriptor array. The shader uses `gl_InstanceIndex` to index into the correct object info and fetch its mesh/material data.
 
 
 ## Notes
 
-The current system does the batching and culling on the CPU. The reason for this is that the current implementation is not a bottleneck, when the time comes to render larger open worlds, this system can be moved to a compute shader pass. No other systems will be majorly affected by this change, allowing for a smooth transition.
+The current system does the ordering and culling on the CPU. The reason for this is that the current implementation is not a bottleneck, when the time comes to render larger open worlds, this system can be moved to a compute shader pass. No other systems will be majorly affected by this change, allowing for a smooth transition.

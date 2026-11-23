@@ -19,7 +19,8 @@
 #include "renderer/generators/terrain/TerrainGenerator.h"
 #include <rapture/renderer/Frustum.h>
 
-#include <rapture/renderer/MDIBatch.h>
+#include <rapture/renderer/FrustumDrawList.h>
+#include <rapture/renderer/RenderPassDrawList.h>
 
 #include <rapture/scene/Scene.h>
 
@@ -164,7 +165,9 @@ class CascadedShadowMap {
     VmaAllocator m_allocator;
 
     // MDI batching system - one per frame in flight
-    std::vector<std::unique_ptr<MDIBatchMap>> m_mdiBatchMaps;
+    std::unique_ptr<FrustumDrawList> m_shadowCasterDrawList;
+    std::unique_ptr<RenderPassDrawList> m_drawList;
+    std::vector<GraphicsPipeline *> m_pipelineOfPacket;
 };
 
 } // namespace Rapture
