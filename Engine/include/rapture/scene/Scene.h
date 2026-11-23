@@ -214,8 +214,10 @@ class Scene {
     /**
      * @brief Brings the traced instance data and the probes up to date, once per frame however many views draw this scene
      * @param frameIndex The frame in flight the probes are updated for
+     * @return A counter that reaches zero once this frame's probes are published, or nullptr if the scene has no global
+     * illumination
      */
-    void updateGlobalIllumination(uint32_t frameIndex);
+    Counter *updateGlobalIllumination(uint32_t frameIndex);
 
     /**
      * @brief Streams terrain chunks in and out around a view's camera, once per frame however many views draw this scene

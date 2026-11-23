@@ -85,8 +85,9 @@ void DeferredRenderer::recordSecondaries(const RenderPassContext &frameContext, 
     Scene &activeScene = *frameContext.scene;
     const RenderSettings &settings = *frameContext.settings;
 
+    Counter *globalIlluminationPublished = nullptr;
     if (m_config.enableAccelerationStructures && settings.useGlobalIllumination()) {
-        activeScene.updateGlobalIllumination(frameContext.frameInFlight);
+        globalIlluminationPublished = activeScene.updateGlobalIllumination(frameContext.frameInFlight);
     }
 
     Environment *environment = activeScene.environment();
@@ -131,12 +132,19 @@ void DeferredRenderer::recordSecondaries(const RenderPassContext &frameContext, 
             },
             JobPriority::HIGH, QueueAffinity::FOREGROUND, &m_cmdCounter, "GBUFFER"));
 
-        system.run(JobDeclaration(
+        JobDeclaration lightingJob(
             [this, &context, lightingInheritance](JobContext &ctx) {
                 (void)ctx;
                 m_lightingCmdBuffer = m_lightingPass->record(context, lightingInheritance);
             },
-            JobPriority::HIGH, QueueAffinity::FOREGROUND, &m_cmdCounter, "LIGHTING"));
+            JobPriority::HIGH, QueueAffinity::FOREGROUND, &m_cmdCounter, "LIGHTING");
+
+        // lighting reads the probes, so it records only once this frame's probe update is published
+        if (globalIlluminationPublished != nullptr) {
+            system.run(lightingJob, *globalIlluminationPublished, 0);
+        } else {
+            system.run(lightingJob);
+        }
 
         if (drawSkybox) {
             SecondaryBufferInheritance skyboxInheritance = m_skyboxPass->getInheritance(context);

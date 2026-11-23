@@ -82,15 +82,15 @@ void Scene::enableGlobalIllumination()
     m_globalIlluminationJobs = std::make_unique<Counter>();
 }
 
-void Scene::updateGlobalIllumination(uint32_t frameIndex)
+Counter *Scene::updateGlobalIllumination(uint32_t frameIndex)
 {
     if (m_globalIllumination == nullptr) {
-        return;
+        return nullptr;
     }
 
     const uint64_t frame = Application::getInstance().getMonotonicFrameCount();
     if (m_globalIlluminationUpdatedFrame.exchange(frame) == frame) {
-        return;
+        return m_globalIlluminationJobs.get();
     }
 
     m_rtInstanceData->update(*this);
@@ -102,6 +102,7 @@ void Scene::updateGlobalIllumination(uint32_t frameIndex)
             m_globalIllumination->populateProbesCompute(*this, frameIndex);
         },
         JobPriority::NORMAL, QueueAffinity::FOREGROUND, m_globalIlluminationJobs.get(), "DDGI POPULATE"));
+    return m_globalIlluminationJobs.get();
 }
 
 ecs::EntityAccessor Scene::createEntity(const std::string &name)
