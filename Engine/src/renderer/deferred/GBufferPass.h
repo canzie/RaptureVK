@@ -4,7 +4,8 @@
 #include <rapture/gpu/pipelines/GraphicsPipeline.h>
 #include <rapture/gpu/shaders/Shader.h>
 #include <rapture/renderer/MDIBatch.h>
-#include <rapture/renderer/SceneGeometryDraw.h>
+#include <rapture/renderer/RenderPassDrawList.h>
+#include <rapture/renderer/FrustumDrawList.h>
 #include <rapture/renderer/passes/RenderPass.h>
 
 #include "gpu/descriptors/DescriptorManager.h"
@@ -90,6 +91,9 @@ class GBufferPass : public RenderPass {
     std::vector<uint32_t> m_albedoTextureIndices;
     std::vector<uint32_t> m_materialTextureIndices;
     std::vector<uint32_t> m_shadingModelTextureIndices;
+
+    std::unique_ptr<RenderPassDrawList> m_drawList;
+    std::vector<GraphicsPipeline *> m_pipelineOfPacket;
 };
 
 } // namespace Rapture

@@ -94,6 +94,12 @@ void GraphicsPipeline::bind(VkCommandBuffer commandBuffer)
     vkCmdBindPipeline(commandBuffer, VK_PIPELINE_BIND_POINT_GRAPHICS, m_pipeline);
 }
 
+VkShaderStageFlags GraphicsPipeline::getPushConstantStages() const
+{
+    const std::vector<VkPushConstantRange> &ranges = m_config.shader->getPushConstantLayouts();
+    return ranges.empty() ? 0 : ranges[0].stageFlags;
+}
+
 void GraphicsPipeline::createPipelineLayout(const GraphicsPipelineConfiguration &config)
 {
 

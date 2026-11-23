@@ -56,6 +56,7 @@ GBufferPass::GBufferPass(float width, float height, uint32_t framesInFlight)
     m_vmaAllocator = vc.getVmaAllocator();
 
     createTextures();
+    m_drawList = std::make_unique<RenderPassDrawList>(*m_rc, framesInFlight);
 
     // Bind GBuffer textures to bindless set
     bindGBufferTexturesToBindlessSet();
@@ -126,7 +127,7 @@ void GBufferPass::recordEntityCommands(CommandBuffer *secondaryCb, const RenderP
     Scene &activeScene = *context.scene;
     ecs::EntityAccessor camera = context.camera;
     uint32_t currentFrame = context.frameInFlight;
-    SceneGeometryDraw *geometry = context.opaqueGeometry;
+    FrustumDrawList *cameraDrawList = context.cameraDrawList;
 
     MaterialPipelineManager &materialPipelines = MaterialManager::getPipelineManager();
 
@@ -154,51 +155,56 @@ void GBufferPass::recordEntityCommands(CommandBuffer *secondaryCb, const RenderP
     uint32_t cameraSlotIndex = (cameraSlot != UINT32_MAX) ? cameraSlot : 0;
     uint32_t skeletonSSBOIndex = renderData.getSkeletonInstanceManager().getBindlessIndex();
 
-    const MaterialPipeline *boundPipeline = nullptr;
+    std::span<const FrustumDrawList::DrawPacket> packets = cameraDrawList->getPackets(currentFrame);
+    std::span<const FrustumDrawList::VertexInput> vertexInputs = cameraDrawList->getVertexInputs(currentFrame);
 
-    for (MDIBatch *batch : geometry->batches(currentFrame)) {
-        RAPTURE_PROFILE_SCOPE("Draw Batch");
-
-        // a batch is keyed on its vertex layout, so it is skinned or unskinned as a whole
-        bool isSkinned = batch->getBufferLayout().getAttributeOffset(BufferAttributeID::JOINTS_0) != UINT32_MAX;
+    m_pipelineOfPacket.clear();
+    for (const FrustumDrawList::DrawPacket &packet : packets) {
+        bool hasJoints = vertexInputs[packet.vertexInputIndex].hasJoints;
         const MaterialPipeline *materialPipeline =
-            materialPipelines.getPipeline(batch->getMaterialGraphId(), isSkinned ? MRP_SKINNED_GBUFFER : MRP_GBUFFER);
-        if (materialPipeline == nullptr) {
+            materialPipelines.getPipeline(packet.materialGraphId, hasJoints ? MRP_SKINNED_GBUFFER : MRP_GBUFFER);
+        m_pipelineOfPacket.push_back(materialPipeline != nullptr ? materialPipeline->pipeline.get() : nullptr);
+    }
+    m_drawList->build(*cameraDrawList, currentFrame, m_pipelineOfPacket);
+
+    GBufferPushConstants pushConstants{};
+    pushConstants.batchInfoBufferIndex = cameraDrawList->getObjectInfoBufferIndex(currentFrame);
+    pushConstants.cameraSSBOIndex = cameraSSBOIndex;
+    pushConstants.cameraSlotIndex = cameraSlotIndex;
+    pushConstants.meshSSBOIndex = meshSSBOIndex;
+    pushConstants.skeletonSSBOIndex = skeletonSSBOIndex;
+
+    GraphicsPipeline *boundPipeline = nullptr;
+    uint32_t boundVertexInput = UINT32_MAX;
+
+    for (const IndirectDrawCall &call : m_drawList->getIndirectDrawCalls()) {
+        RAPTURE_PROFILE_SCOPE("Indirect Draw Call");
+
+        if (call.pipeline == nullptr) {
             continue;
         }
 
-        if (materialPipeline != boundPipeline) {
-            materialPipeline->pipeline->bind(secondaryCb->getCommandBufferVk());
+        if (call.pipeline != boundPipeline) {
+            call.pipeline->bind(secondaryCb->getCommandBufferVk());
 
             // every material pipeline shares the set layouts, so the sets stay bound across later pipeline switches
             if (boundPipeline == nullptr) {
-                m_rc->descriptorManager->bindSet(0, secondaryCb, *materialPipeline->pipeline); // camera stuff
-                m_rc->descriptorManager->bindSet(1, secondaryCb, *materialPipeline->pipeline); // materials
-                m_rc->descriptorManager->bindSet(2, secondaryCb, *materialPipeline->pipeline); // model data
-                m_rc->descriptorManager->bindSet(3, secondaryCb, *materialPipeline->pipeline); // bindless textures for the material stuff
+                m_rc->descriptorManager->bindSet(0, secondaryCb, *call.pipeline); // camera stuff
+                m_rc->descriptorManager->bindSet(1, secondaryCb, *call.pipeline); // materials
+                m_rc->descriptorManager->bindSet(2, secondaryCb, *call.pipeline); // model data
+                m_rc->descriptorManager->bindSet(3, secondaryCb, *call.pipeline); // bindless textures for the material stuff
             }
-            boundPipeline = materialPipeline;
+            vkCmdPushConstants(secondaryCb->getCommandBufferVk(), call.pipeline->getPipelineLayoutVk(),
+                               call.pipeline->getPushConstantStages(), 0, sizeof(GBufferPushConstants), &pushConstants);
+            boundPipeline = call.pipeline;
         }
 
-        geometry->bindBatch(secondaryCb, batch);
-
-        // Set push constants for this batch
-        GBufferPushConstants pushConstants{};
-        pushConstants.batchInfoBufferIndex = batch->getBatchInfoBufferIndex();
-        pushConstants.cameraSSBOIndex = cameraSSBOIndex;
-        pushConstants.cameraSlotIndex = cameraSlotIndex;
-        pushConstants.meshSSBOIndex = meshSSBOIndex;
-        pushConstants.skeletonSSBOIndex = skeletonSSBOIndex;
-
-        vkCmdPushConstants(secondaryCb->getCommandBufferVk(), materialPipeline->pipeline->getPipelineLayoutVk(),
-                           materialPipeline->pushConstantStages, 0, sizeof(GBufferPushConstants), &pushConstants);
-
-        // Execute multi-draw indirect
-        auto indirectBuffer = batch->getIndirectBuffer();
-        if (indirectBuffer) {
-            vkCmdDrawIndexedIndirect(secondaryCb->getCommandBufferVk(), indirectBuffer->getBufferVk(), 0, batch->getDrawCount(),
-                                     sizeof(VkDrawIndexedIndirectCommand));
+        if (call.vertexInputIndex != boundVertexInput) {
+            FrustumDrawList::bindVertexInput(secondaryCb, vertexInputs[call.vertexInputIndex]);
+            boundVertexInput = call.vertexInputIndex;
         }
+
+        m_drawList->recordIndirectDrawCall(secondaryCb, call);
     }
 }
 
@@ -412,7 +418,7 @@ void GBufferPass::recordTerrainCommands(CommandBuffer *commandBuffer, Scene &act
         pc.materialIndex = materialIndex;
 
         vkCmdPushConstants(commandBuffer->getCommandBufferVk(), terrainPipeline->pipeline->getPipelineLayoutVk(),
-                           terrainPipeline->pushConstantStages, 0, sizeof(TerrainGBufferPushConstants), &pc);
+                           terrainPipeline->pipeline->getPushConstantStages(), 0, sizeof(TerrainGBufferPushConstants), &pc);
 
         VkBuffer indirectBuffer = cullBuffers->indirectBuffers[lod]->getBufferVk();
         VkDeviceSize countOffset = lod * sizeof(uint32_t);

@@ -2068,7 +2068,7 @@ Rapture::MaterialGraph NodeEditorPanel::buildGraph() const
 
 void NodeEditorPanel::compileGraph()
 {
-    if (m_selectedGraphId == INVALID_GRAPH_ID) {
+    if (m_selectedGraphId == Rapture::INVALID_GRAPH_ID) {
         RP_WARN("No material is open to compile into");
         m_onCompiled.fire(false, m_nodes.size());
         return;

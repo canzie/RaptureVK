@@ -6,7 +6,7 @@
 #include <rapture/core/utils/Log.h>
 #include <rapture/core/utils/TracyProfiler.h>
 #include <rapture/renderer/MDIBatch.h>
-#include <rapture/renderer/SceneGeometryDraw.h>
+#include <rapture/renderer/FrustumDrawList.h>
 #include <rapture/scene/Scene.h>
 #include <rapture/scene/render_data/SceneRenderData.h>
 
@@ -26,6 +26,7 @@ DepthPrepass::DepthPrepass(float width, float height, VkFormat depthFormat)
     : m_width(width), m_height(height), m_depthFormat(depthFormat)
 {
     m_rc = &Application::getInstance().getVulkanContext().getRenderContext();
+    m_drawList = std::make_unique<RenderPassDrawList>(*m_rc, Application::getInstance().getFramesInFlight());
 
     createPipeline(false);
     createPipeline(true);
@@ -174,8 +175,8 @@ CommandBufferLease DepthPrepass::record(const RenderPassContext &context, const 
 {
     RAPTURE_PROFILE_FUNCTION();
 
-    SceneGeometryDraw *geometry = context.opaqueGeometry;
-    if (m_pipeline == nullptr || geometry == nullptr) {
+    FrustumDrawList *cameraDrawList = context.cameraDrawList;
+    if (m_pipeline == nullptr || cameraDrawList == nullptr) {
         return {};
     }
 
@@ -218,41 +219,36 @@ CommandBufferLease DepthPrepass::record(const RenderPassContext &context, const 
     pushConstants.meshSSBOIndex = renderData->getMeshes().getDescriptorIndex(currentFrame);
     pushConstants.skeletonSSBOIndex = renderData->getSkeletonInstanceManager().getBindlessIndex();
 
-    GraphicsPipeline *boundPipeline = m_pipeline.get();
+    pushConstants.batchInfoBufferIndex = cameraDrawList->getObjectInfoBufferIndex(currentFrame);
 
-    for (MDIBatch *batch : geometry->batches(currentFrame)) {
-        RAPTURE_PROFILE_SCOPE("Draw Batch");
+    std::span<const FrustumDrawList::VertexInput> vertexInputs = cameraDrawList->getVertexInputs(currentFrame);
 
-        // a batch is keyed on its vertex layout, so it is skinned or unskinned as a whole
-        bool isSkinned = batch->getBufferLayout().getAttributeOffset(BufferAttributeID::JOINTS_0) != UINT32_MAX;
-        GraphicsPipeline *pipeline = isSkinned ? m_skinnedPipeline.get() : m_pipeline.get();
-        if (pipeline == nullptr) {
+    // depth needs no material, so a packet's pipeline only depends on whether its vertices carry joints
+    m_pipelineOfPacket.clear();
+    for (const FrustumDrawList::DrawPacket &packet : cameraDrawList->getPackets(currentFrame)) {
+        bool hasJoints = vertexInputs[packet.vertexInputIndex].hasJoints;
+        m_pipelineOfPacket.push_back(hasJoints ? m_skinnedPipeline.get() : m_pipeline.get());
+    }
+    m_drawList->build(*cameraDrawList, currentFrame, m_pipelineOfPacket);
+
+    GraphicsPipeline *boundPipeline = nullptr;
+
+    for (const IndirectDrawCall &call : m_drawList->getIndirectDrawCalls()) {
+        RAPTURE_PROFILE_SCOPE("Indirect Draw Call");
+
+        if (call.pipeline == nullptr) {
             continue;
         }
 
-        if (pipeline != boundPipeline) {
-            pipeline->bind(commandBuffer->getCommandBufferVk());
-            boundPipeline = pipeline;
+        if (call.pipeline != boundPipeline) {
+            call.pipeline->bind(commandBuffer->getCommandBufferVk());
+            vkCmdPushConstants(commandBuffer->getCommandBufferVk(), call.pipeline->getPipelineLayoutVk(),
+                               call.pipeline->getPushConstantStages(), 0, sizeof(DepthPrepassPushConstants), &pushConstants);
+            boundPipeline = call.pipeline;
         }
 
-        geometry->bindBatch(commandBuffer, batch);
-
-        pushConstants.batchInfoBufferIndex = batch->getBatchInfoBufferIndex();
-
-        const Shader *shader = isSkinned ? m_skinnedShader.operator->() : m_shader.operator->();
-        VkShaderStageFlags stageFlags = VK_SHADER_STAGE_VERTEX_BIT;
-        if (shader != nullptr && shader->getPushConstantLayouts().size() > 0) {
-            stageFlags = shader->getPushConstantLayouts()[0].stageFlags;
-        }
-
-        vkCmdPushConstants(commandBuffer->getCommandBufferVk(), pipeline->getPipelineLayoutVk(), stageFlags, 0,
-                           sizeof(DepthPrepassPushConstants), &pushConstants);
-
-        auto indirectBuffer = batch->getIndirectBuffer();
-        if (indirectBuffer) {
-            vkCmdDrawIndexedIndirect(commandBuffer->getCommandBufferVk(), indirectBuffer->getBufferVk(), 0, batch->getDrawCount(),
-                                     sizeof(VkDrawIndexedIndirectCommand));
-        }
+        FrustumDrawList::bindVertexInput(commandBuffer, vertexInputs[call.vertexInputIndex]);
+        m_drawList->recordIndirectDrawCall(commandBuffer, call);
     }
 
     commandBuffer->end();

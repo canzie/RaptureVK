@@ -48,6 +48,12 @@ class GraphicsPipeline : public PipelineBase {
     VkPipelineLayout getPipelineLayoutVk() const override { return m_pipelineLayout; }
     VkPipelineBindPoint getPipelineBindPoint() const override { return VK_PIPELINE_BIND_POINT_GRAPHICS; }
 
+    /**
+     * @brief The shader stages the pipeline's push constants are visible to
+     * @return The stages, 0 when the pipeline has no push constants
+     */
+    VkShaderStageFlags getPushConstantStages() const;
+
   private:
     void createPipelineLayout(const GraphicsPipelineConfiguration &config);
     void createPipeline(const GraphicsPipelineConfiguration &config);

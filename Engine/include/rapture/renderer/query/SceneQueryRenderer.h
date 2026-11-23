@@ -7,7 +7,8 @@
 #include <rapture/gpu/buffers/StorageBuffer.h>
 #include <rapture/gpu/command_buffers/CommandPool.h>
 #include <rapture/gpu/vulkan_context/RenderContext.h>
-#include <rapture/renderer/SceneGeometryDraw.h>
+#include <rapture/renderer/RenderPassDrawList.h>
+#include <rapture/renderer/FrustumDrawList.h>
 
 #include <glm/glm.hpp>
 
@@ -160,7 +161,9 @@ class SceneQueryRenderer {
     Ref<AShader> m_shader;
     std::unique_ptr<GraphicsPipeline> m_pipeline;
 
-    std::unique_ptr<SceneGeometryDraw> m_geometry;
+    std::unique_ptr<FrustumDrawList> m_frustumDrawList;
+    std::unique_ptr<RenderPassDrawList> m_drawList;
+    std::vector<GraphicsPipeline *> m_pipelineOfPacket;
 
     std::unique_ptr<StorageBuffer> m_countBuffer;
     std::unique_ptr<StorageBuffer> m_entryBuffer;

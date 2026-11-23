@@ -4,7 +4,6 @@ servers
 
 ### ui/editor
 
-    - create a nice terrain panel
     - set up a good way for settings, these need to then be serialised
         - color mapping/palette
         - hsv/hsl preference
@@ -12,17 +11,6 @@ servers
         - an actual settings/preferences panel to open
     - make the gizmo support discrete steps, also the gizmo direction maybe be cooked.
     - check all the clears done, and which ones are redundant.
-
-### Materials
-
-    - when a new base mat is made and opened it cannot be viewd on a sphere, since we only render material instances, so for every material we will create a base instance, this one will be immutable
-      it will make no changes and jsut take the defaults from the base material. there should be some kind of logic forcing this base instance to exist, so we cant delete it and its part of the base.
-      -> tldr, take all the default values from a base material and create a read-only/lock instance that is tied to the lifetime of the base-material, engine owned
-    - adding or changing a material can mutate its gpu structure, we do not want this to cause out of bound reads, so it is important to make sure all places like gbuffers or probe trace shaders to be refreshed as soon as possible
-      right now this only happens when we resize but iam not sure the shaders are recompiled, so what we need is a way to ask these places, like the gbuffer pass to recreate its pipeline using the new shader we compiled with the new material in it.
-    - the properties panel now needs to be able to set a material isntance. it also eneds a button to open a material node editor workspace for the material, this also neds to happen in the content browser
-
-    - expand the material system, probably need to update the gbuffer too. so stuff like dielectrics
 
 ### Terrain
 
@@ -38,8 +26,7 @@ servers
 - make it run on windows???
 - TODO later: BC7 (high quality RGBA) and BC6H (HDR) encoders
 - shader/pipeline hot reloading
-- parallise/jobify shader compilation (note, current stack size is too small for
-  this, maybe spawn another process and use gslang exec???)
+- parallise/jobify shader compilation (note, current stack size is too small for this, maybe spawn another process and use gslang exec???)
 - virtual texturing??? like decima i guess
 
 ---

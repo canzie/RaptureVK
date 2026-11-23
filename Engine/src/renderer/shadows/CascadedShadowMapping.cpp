@@ -351,7 +351,7 @@ CommandBufferLease CascadedShadowMap::recordSecondary(Scene &activeScene, uint32
 
         // Get or create batch for this VBO/IBO arena combination
         MDIBatch *batch = m_mdiBatchMaps[m_currentFrame]->obtainBatch(vboAlloc, iboAlloc, mesh.getVertexBuffer()->getBufferLayout(),
-                                                                      mesh.getIndexBuffer()->getIndexType(), INVALID_GRAPH_ID);
+                                                                      mesh.getIndexBuffer()->getIndexType());
 
         // Add mesh to batch (materialIndex = 0 for shadow pass)
         for (const MeshSection &section : mesh.getSections()) {

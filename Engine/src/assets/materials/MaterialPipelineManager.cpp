@@ -159,9 +159,6 @@ static std::unique_ptr<MaterialPipeline> s_buildMaterialPipeline(MaterialRasterP
     }
 
     built->pipeline = s_createGBufferPipeline(*built->shader, which);
-    if (!built->shader->getPushConstantLayouts().empty()) {
-        built->pushConstantStages = built->shader->getPushConstantLayouts()[0].stageFlags;
-    }
     return built;
 }
 

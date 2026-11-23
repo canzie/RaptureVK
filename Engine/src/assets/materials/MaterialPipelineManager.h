@@ -31,7 +31,6 @@ enum MaterialRasterPipeline {
 struct MaterialPipeline {
     std::unique_ptr<Shader> shader;
     std::unique_ptr<GraphicsPipeline> pipeline;
-    VkShaderStageFlags pushConstantStages = VK_SHADER_STAGE_VERTEX_BIT;
 };
 
 /**

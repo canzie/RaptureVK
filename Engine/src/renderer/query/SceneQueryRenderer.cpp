@@ -173,7 +173,8 @@ bool SceneQueryResult::overflowed(uint32_t x, uint32_t y) const
 
 SceneQueryRenderer::SceneQueryRenderer(RenderContext renderContext) : m_rc(renderContext)
 {
-    m_geometry = std::make_unique<SceneGeometryDraw>(m_rc, 1);
+    m_frustumDrawList = std::make_unique<FrustumDrawList>(m_rc, 1);
+    m_drawList = std::make_unique<RenderPassDrawList>(m_rc, 1);
 
     createPipeline();
 
@@ -235,7 +236,7 @@ SceneQueryResult SceneQueryRenderer::query(Scene &scene, ecs::EntityAccessor cam
     // cover a pixel inside it, so this narrows what is drawn without narrowing the answer.
     Frustum regionFrustum;
     regionFrustum.update(s_regionProjection(projection, viewportWidth, viewportHeight, region), view);
-    m_geometry->populate(scene, &regionFrustum, 0);
+    m_frustumDrawList->collect(scene, &regionFrustum, 0);
 
     const glm::mat4 viewProj = projection * view;
 
@@ -376,17 +377,16 @@ void SceneQueryRenderer::recordQuery(CommandBuffer *commandBuffer, Scene &scene,
         pushSize = pushRange.size;
     }
 
-    for (MDIBatch *batch : m_geometry->batches(0)) {
-        m_geometry->bindBatch(commandBuffer, batch);
+    pushConstants.batchInfoBufferIndex = m_frustumDrawList->getObjectInfoBufferIndex(0);
+    vkCmdPushConstants(cmd, m_pipeline->getPipelineLayoutVk(), stageFlags, 0, pushSize, &pushConstants);
 
-        pushConstants.batchInfoBufferIndex = batch->getBatchInfoBufferIndex();
-        vkCmdPushConstants(cmd, m_pipeline->getPipelineLayoutVk(), stageFlags, 0, pushSize, &pushConstants);
+    m_pipelineOfPacket.assign(m_frustumDrawList->getPackets(0).size(), m_pipeline.get());
+    m_drawList->build(*m_frustumDrawList, 0, m_pipelineOfPacket);
 
-        std::shared_ptr<StorageBuffer> indirectBuffer = batch->getIndirectBuffer();
-        if (indirectBuffer) {
-            vkCmdDrawIndexedIndirect(cmd, indirectBuffer->getBufferVk(), 0, batch->getDrawCount(),
-                                     sizeof(VkDrawIndexedIndirectCommand));
-        }
+    std::span<const FrustumDrawList::VertexInput> vertexInputs = m_frustumDrawList->getVertexInputs(0);
+    for (const IndirectDrawCall &call : m_drawList->getIndirectDrawCalls()) {
+        FrustumDrawList::bindVertexInput(commandBuffer, vertexInputs[call.vertexInputIndex]);
+        m_drawList->recordIndirectDrawCall(commandBuffer, call);
     }
 
     vkCmdEndRendering(cmd);

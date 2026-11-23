@@ -8,7 +8,7 @@
 #include <rapture/gpu/swap_chains/SwapChain.h>
 #include <rapture/gpu/vulkan_context/RenderContext.h>
 #include <rapture/gpu/vulkan_context/VulkanQueue.h>
-#include <rapture/renderer/SceneGeometryDraw.h>
+#include <rapture/renderer/FrustumDrawList.h>
 #include <rapture/renderer/passes/CompositePass.h>
 #include <rapture/renderer/passes/RenderPassContext.h>
 
@@ -139,14 +139,11 @@ class DrawManager {
     void createSharedTextures();
 
     /**
-     * @brief Batch this view's opaque geometry for the frame
-     *
-     * A renderer drawing a different set, such as only the transparent materials, batches its own.
-     *
+     * @brief Collect the draws the camera sees this frame
      * @param scene Scene being drawn
      * @param camera Camera the frame is drawn from
      */
-    void populateOpaqueGeometry(Scene &scene, ecs::EntityAccessor camera);
+    void collectCameraDrawList(Scene &scene, ecs::EntityAccessor camera);
 
     /**
      * @brief Record every renderer of one phase, in order
@@ -214,7 +211,7 @@ class DrawManager {
     std::vector<std::unique_ptr<Texture>> m_depthTextures;
     std::vector<std::unique_ptr<Texture>> m_sceneColorHdrTextures;
     std::unique_ptr<CompositePass> m_compositePass;
-    std::unique_ptr<SceneGeometryDraw> m_opaqueGeometry;
+    std::unique_ptr<FrustumDrawList> m_cameraDrawList;
     std::unique_ptr<ViewCascadedShadows> m_cascadedShadows;
     RenderPassTargets m_sharedTargets;
 

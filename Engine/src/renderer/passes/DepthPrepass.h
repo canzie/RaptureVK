@@ -7,9 +7,11 @@
 #include <rapture/gpu/pipelines/GraphicsPipeline.h>
 #include <rapture/gpu/shaders/Shader.h>
 #include <rapture/gpu/vulkan_context/RenderContext.h>
+#include <rapture/renderer/RenderPassDrawList.h>
 #include <rapture/renderer/passes/RenderPass.h>
 
 #include <memory>
+#include <vector>
 
 namespace Rapture {
 
@@ -45,6 +47,9 @@ class DepthPrepass : public RenderPass {
     // shared because DescriptorManager::bindSet takes ownership by shared_ptr
     std::unique_ptr<GraphicsPipeline> m_pipeline;
     std::unique_ptr<GraphicsPipeline> m_skinnedPipeline;
+
+    std::unique_ptr<RenderPassDrawList> m_drawList;
+    std::vector<GraphicsPipeline *> m_pipelineOfPacket;
 
     float m_width;
     float m_height;

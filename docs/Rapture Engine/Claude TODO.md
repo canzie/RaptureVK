@@ -12,6 +12,8 @@ Delete an entry when it is done or turns out not to matter. Add the date when so
 
 ## Bugs I found but did not chase
 
+- **2026-11-21 — Release builds fail on main.** With `NDEBUG`, `-Werror` trips on variables only used in asserts (`GraphDomain.cpp:92`, `NodeRegistry.cpp:21`, probably more), and `-flto` drops `fiberEntryPointImpl` because only inline asm references it (`Fiber.cpp:76`, needs `__attribute__((used))`). The `bench/material-dispatch` branch works around both.
+
 - **2026-11-21 — rebinding a `SkeletonPose` to another skeleton leaves the old bones behind.** `buildBones` clears `m_bones` but never removes the old `Bone3D` children, which stay bound to joint indices of the old skeleton. The same rebind resets `m_skeletonInstance` while every `SkeletalMesh3D` drawn against the pose still holds the old instance pointer in its `SkeletalMeshComponent::pose` until it next calls `writePose`. Nothing rebinds a live pose today (only the constructor and a load bind one), so neither has fired.
 - **2026-11-21 — `Module::deserialize` respawns the module's contents every time**, even when the asset handle is unchanged. Restore relies on that, since the contents are never written, but an undo that reads a Module back will hand its contents new ids, so anything selected or referenced inside them is lost.
 - **2026-11-21 — `ScriptComponent` has no round trip test.** Its header is private to the engine, so `Engine/test` cannot set a script on one.
@@ -21,7 +23,7 @@ Delete an entry when it is done or turns out not to matter. Add the date when so
 
 - **2026-08-17 — command pools are keyed by `std::this_thread::get_id()`.** That was a valid per-recorder key while one job owned a worker for its whole duration. With fibers migrating and interleaving it is not: two jobs on one worker share a pool, and `CommandPool`'s index, `m_needsReset` and `m_pendingSignals` are all non-atomic. Key it by fiber or hand the recorder a pool through the job context.
 - **2026-08-17 — glTF joint nodes still become `Node3D`s.** A skin's joints are nodes, so a skeleton appears twice: once as the joint list inside the `Skeleton` asset and once as a tree of `Node3D`s that nothing drives. The joint node indices are known in `loadSkin`; the node walk should skip them.
-- **Skinned meshes cull against bind-pose bounds** (`SceneGeometryDraw`, TODO in place). An animated mesh whose joints leave those bounds pops. Cheap fix is per-clip bounds baked at import.
+- **Skinned meshes cull against bind-pose bounds** (`FrustumDrawList`, TODO in place). An animated mesh whose joints leave those bounds pops. Cheap fix is per-clip bounds baked at import.
 
 ## Organisation
 

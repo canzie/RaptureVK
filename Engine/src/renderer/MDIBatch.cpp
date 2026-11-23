@@ -10,10 +10,9 @@ namespace Rapture {
 static constexpr uint32_t INITIAL_BATCH_SIZE = 128;
 
 MDIBatch::MDIBatch(RenderContext renderContext, std::shared_ptr<BufferAllocation> vboArena,
-                   std::shared_ptr<BufferAllocation> iboArena, BufferLayout &bufferLayout, VkIndexType indexType,
-                   GraphId materialGraphId)
+                   std::shared_ptr<BufferAllocation> iboArena, BufferLayout &bufferLayout, VkIndexType indexType)
     : m_rc(renderContext), m_vboArenaId(vboArena->parentArena->id), m_iboArenaId(iboArena->parentArena->id),
-      m_bufferLayout(bufferLayout), m_indexType(indexType), m_materialGraphId(materialGraphId)
+      m_bufferLayout(bufferLayout), m_indexType(indexType)
 {
     m_vertexBuffer = vboArena->getBuffer();
     m_indexBuffer = iboArena->getBuffer();
@@ -163,23 +162,22 @@ size_t MDIBatchKeyHash::operator()(const MDIBatchKey &key) const
 {
     size_t hash = key.layoutHash;
     for (uint64_t part : {static_cast<uint64_t>(key.vertexArenaId), static_cast<uint64_t>(key.indexArenaId),
-                          static_cast<uint64_t>(key.indexType), static_cast<uint64_t>(key.materialGraphId)}) {
+                          static_cast<uint64_t>(key.indexType)}) {
         hash ^= std::hash<uint64_t>()(part) + 0x9e3779b9 + (hash << 6) + (hash >> 2);
     }
     return hash;
 }
 
 MDIBatch *MDIBatchMap::obtainBatch(std::shared_ptr<BufferAllocation> vboArena, std::shared_ptr<BufferAllocation> iboArena,
-                                   BufferLayout &bufferLayout, VkIndexType indexType, GraphId materialGraphId)
+                                   BufferLayout &bufferLayout, VkIndexType indexType)
 {
-    MDIBatchKey key{vboArena->parentArena->id, iboArena->parentArena->id, bufferLayout.hash(), static_cast<uint32_t>(indexType),
-                    materialGraphId};
+    MDIBatchKey key{vboArena->parentArena->id, iboArena->parentArena->id, bufferLayout.hash(), static_cast<uint32_t>(indexType)};
     auto it = m_batches.find(key);
     if (it != m_batches.end()) {
         return it->second.get();
     }
 
-    auto newBatch = std::make_unique<MDIBatch>(m_rc, vboArena, iboArena, bufferLayout, indexType, materialGraphId);
+    auto newBatch = std::make_unique<MDIBatch>(m_rc, vboArena, iboArena, bufferLayout, indexType);
     MDIBatch *batchPtr = newBatch.get();
     m_batches[key] = std::move(newBatch);
     return batchPtr;

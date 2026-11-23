@@ -24,7 +24,7 @@ See [[MaterialInstance]] and [[Material]].
 
 ## Raster path
 
-`SceneGeometryDraw::populate` walks a mesh's sections and calls `MDIBatch::addMeshSection` once per section. The batch's `firstIndex` is the mesh's index-allocation offset plus the section's `firstIndex`; `vertexOffset` is unchanged, since the whole mesh shares one vertex allocation.
+`FrustumDrawList::collect` walks a mesh's sections and adds one `DrawPacket` per section. The packet's `firstIndex` is the mesh's index-allocation offset plus the section's `firstIndex`; `vertexOffset` is unchanged, since the whole mesh shares one vertex allocation. Each render pass then orders the packets into its own indirect draw calls through a `RenderPassDrawList`.
 
 **No shader change was needed.** A section is a draw, and the material index was already per-draw: `MDIBatch` smuggles the draw index through `cmd.firstInstance`, `instanceCount` is 1 so `gl_InstanceIndex` equals it, and `GBuffer.vs.glsl` reads `u_batchInfo[...].objects[gl_InstanceIndex]`. Note that `MeshGPUData.materialIndex` is dead — `SceneRenderData::updateMeshes` writes 0 to it and nothing reads it; the live one is `ObjectInfo.materialIndex`.
 

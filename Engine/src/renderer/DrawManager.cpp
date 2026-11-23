@@ -36,7 +36,7 @@ DrawManager::DrawManager(RenderContext renderContext, const DrawManagerConfig &c
     createRenderTarget();
     createSharedTextures();
 
-    m_opaqueGeometry = std::make_unique<SceneGeometryDraw>(m_renderContext, m_config.framesInFlight);
+    m_cameraDrawList = std::make_unique<FrustumDrawList>(m_renderContext, m_config.framesInFlight);
     m_cascadedShadows = std::make_unique<ViewCascadedShadows>(m_renderContext, m_config.framesInFlight);
 
     if (m_swapChain != nullptr) {
@@ -52,7 +52,7 @@ DrawManager::~DrawManager()
         slots.clear();
     }
 
-    m_opaqueGeometry.reset();
+    m_cameraDrawList.reset();
     m_cascadedShadows.reset();
     m_depthTextures.clear();
     m_sceneRenderTarget.reset();
@@ -122,7 +122,7 @@ VkFormat DrawManager::getSceneColorFormat() const
     return m_sceneColorHdrTextures[0]->getFormat();
 }
 
-void DrawManager::populateOpaqueGeometry(Scene &scene, ecs::EntityAccessor camera)
+void DrawManager::collectCameraDrawList(Scene &scene, ecs::EntityAccessor camera)
 {
     const Frustum *frustum = nullptr;
 
@@ -133,7 +133,7 @@ void DrawManager::populateOpaqueGeometry(Scene &scene, ecs::EntityAccessor camer
         }
     }
 
-    m_opaqueGeometry->populate(scene, frustum, m_currentFrame);
+    m_cameraDrawList->collect(scene, frustum, m_currentFrame);
 }
 
 void DrawManager::addRenderer(std::unique_ptr<Renderer> renderer, DrawPhase phase, uint32_t order)
@@ -363,7 +363,7 @@ void DrawManager::recordFrame(CommandBuffer *commandBuffer, Scene &scene, ecs::E
         m_sharedTargets.depthStencil = m_depthTextures[m_currentFrame].get();
         m_sharedTargets.sceneColorHdr = m_sceneColorHdrTextures[m_currentFrame].get();
         scene.updateTerrainStreaming(camera, m_currentFrame);
-        populateOpaqueGeometry(scene, camera);
+        collectCameraDrawList(scene, camera);
         m_cascadedShadows->update(scene, camera, m_currentFrame);
 
         RenderPassContext context;
@@ -373,7 +373,7 @@ void DrawManager::recordFrame(CommandBuffer *commandBuffer, Scene &scene, ecs::E
         context.targets = &m_sharedTargets;
         context.settings = &settings;
         context.terrain = findTerrain(scene);
-        context.opaqueGeometry = m_opaqueGeometry.get();
+        context.cameraDrawList = m_cameraDrawList.get();
         context.cascadedShadows = m_cascadedShadows.get();
         context.frameInFlight = m_currentFrame;
         context.imageIndex = imageIndex;
