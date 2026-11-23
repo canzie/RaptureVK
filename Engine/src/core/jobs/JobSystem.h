@@ -7,6 +7,7 @@
 #include "core/jobs/Job.h"
 #include "core/jobs/JobQueue.h"
 #include "core/jobs/WaitList.h"
+#include "core/jobs/WorkerPool.h"
 
 #include <atomic>
 #include <thread>
@@ -32,7 +33,13 @@ class JobSystem {
 
     bool shouldShutdown();
 
-    PriorityQueueSet &getQueue() { return m_queues; }
+    /**
+     * @brief The pool whose workers run jobs of an affinity
+     * @param affinity The affinity of the jobs
+     * @return The pool for that affinity
+     */
+    WorkerPool &getPoolForAffinity(QueueAffinity affinity);
+
     WaitList &getWaitList() { return m_waitList; }
     FiberPool &getFiberPool() { return m_fiberPool; }
 
@@ -57,18 +64,20 @@ class JobSystem {
     };
     Stats getStats() const;
 
-    uint32_t getWorkerCount() const { return static_cast<uint32_t>(m_workers.size()); }
+    uint32_t getForegroundWorkerCount() const { return static_cast<uint32_t>(m_foregroundWorkers.size()); }
 
   private:
     JobSystem();
     void close();
 
   private:
-    std::vector<std::thread> m_workers;
+    std::vector<std::thread> m_foregroundWorkers;
+    std::vector<std::thread> m_backgroundWorkers;
     std::thread m_ioThread;
     std::thread m_gpuPollThread;
 
-    PriorityQueueSet m_queues;
+    WorkerPool m_foregroundPool;
+    WorkerPool m_backgroundPool;
     WaitList m_waitList;
     FiberPool m_fiberPool;
     IoQueue m_ioQueue;

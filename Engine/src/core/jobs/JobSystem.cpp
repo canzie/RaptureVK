@@ -15,7 +15,17 @@
 #include <memory>
 #include <thread>
 
+#ifdef _WIN32
+#include <windows.h>
+#else
+#include <sys/resource.h>
+#include <unistd.h>
+#endif // _WIN32
+
 namespace Rapture {
+
+// enough to lose the core to any foreground thread, not so much that background work stalls on a busy machine
+static constexpr int BACKGROUND_WORKER_NICENESS = 10;
 
 static std::unique_ptr<JobSystem> s_instance = nullptr;
 
@@ -32,7 +42,15 @@ void JobSystem::close()
 {
     m_shutdown.store(true, std::memory_order_release);
 
-    for (auto &worker : m_workers) {
+    m_foregroundPool.stop(static_cast<uint32_t>(m_foregroundWorkers.size()));
+    m_backgroundPool.stop(static_cast<uint32_t>(m_backgroundWorkers.size()));
+
+    for (auto &worker : m_foregroundWorkers) {
+        if (worker.joinable()) {
+            worker.join();
+        }
+    }
+    for (auto &worker : m_backgroundWorkers) {
         if (worker.joinable()) {
             worker.join();
         }
@@ -59,22 +77,27 @@ JobSystem &JobSystem::instance()
     return *s_instance;
 }
 
-void workerThread(JobSystem *system, int32_t threadId)
+static void s_lowerCurrentThreadPriority()
 {
-    RAPTURE_PROFILE_THREAD(("Job Worker " + std::to_string(threadId)).c_str());
+#ifdef _WIN32
+    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
+#else
+    // on Linux the niceness of a thread id applies to that thread alone
+    setpriority(PRIO_PROCESS, static_cast<id_t>(gettid()), BACKGROUND_WORKER_NICENESS);
+#endif // _WIN32
+}
+
+void workerThread(JobSystem *system, WorkerPool *pool, std::string threadName)
+{
+    RAPTURE_PROFILE_THREAD(threadName.c_str());
 
     thread_local Fiber *t_schedulerFiber = createSchedulerFiber();
     (void)t_schedulerFiber;
 
-    while (!system->shouldShutdown()) {
+    while (true) {
         Job job;
-
-        if (!system->getQueue().pop(job)) {
-            for (auto spin = 0; spin < 32; spin++) {
-                _mm_pause();
-            }
-            std::this_thread::yield();
-            continue;
+        if (!pool->popOrSleep(job)) {
+            break;
         }
 
         if (job.waitCounter && job.waitCounter->get() != job.waitTarget) {
@@ -143,7 +166,7 @@ void ioThread(JobSystem *system, IoQueue *queue)
                 (*callbackPtr)(std::move(*data), success);
                 delete callbackPtr;
             },
-            request.priority, QueueAffinity::ANY, nullptr, "Io callback"));
+            request.priority, QueueAffinity::FOREGROUND, nullptr, "Io callback"));
     }
 }
 
@@ -201,12 +224,22 @@ JobSystem::JobSystem() : m_waitList(this)
 {
     m_fiberPool.initializeFiberStacks();
 
-    uint32_t maxThreads = std::thread::hardware_concurrency();
-    uint32_t workerThreadCount = (std::max)(1u, maxThreads - 2u);
-    workerThreadCount = 2;
-    m_workers.resize(workerThreadCount);
-    for (uint32_t i = 0; i < workerThreadCount; ++i) {
-        m_workers[i] = std::thread(workerThread, this, static_cast<int32_t>(i));
+    uint32_t maxThreads = (std::max)(2u, std::thread::hardware_concurrency());
+    uint32_t foregroundWorkerCount = (std::max)(1u, maxThreads - 2u);
+    uint32_t backgroundWorkerCount = (std::max)(1u, maxThreads / 2u);
+
+    m_foregroundWorkers.reserve(foregroundWorkerCount);
+    for (uint32_t i = 0; i < foregroundWorkerCount; ++i) {
+        m_foregroundWorkers.emplace_back(workerThread, this, &m_foregroundPool, "Job Worker " + std::to_string(i));
+    }
+
+    m_backgroundWorkers.reserve(backgroundWorkerCount);
+    for (uint32_t i = 0; i < backgroundWorkerCount; ++i) {
+        m_backgroundWorkers.emplace_back(
+            [this, i] {
+                s_lowerCurrentThreadPriority();
+                workerThread(this, &m_backgroundPool, "Background Worker " + std::to_string(i));
+            });
     }
 
     m_ioThread = std::thread(ioThread, this, &m_ioQueue);
@@ -216,7 +249,18 @@ JobSystem::JobSystem() : m_waitList(this)
 void JobSystem::run(const JobDeclaration &decl)
 {
     Job job(decl, nullptr, 0, nullptr);
-    m_queues.push(std::move(job));
+    getPoolForAffinity(decl.affinity).push(std::move(job));
+}
+
+WorkerPool &JobSystem::getPoolForAffinity(QueueAffinity affinity)
+{
+    switch (affinity) {
+    case QueueAffinity::FOREGROUND:
+        return m_foregroundPool;
+    case QueueAffinity::BACKGROUND:
+        return m_backgroundPool;
+    }
+    return m_foregroundPool;
 }
 
 void JobSystem::run(const JobDeclaration &decl, Counter &waitCounter, int32_t waitTarget)
@@ -224,7 +268,7 @@ void JobSystem::run(const JobDeclaration &decl, Counter &waitCounter, int32_t wa
     Job job(decl, &waitCounter, waitTarget, nullptr);
 
     if (waitCounter.get() <= waitTarget) {
-        m_queues.push(std::move(job));
+        getPoolForAffinity(decl.affinity).push(std::move(job));
     } else {
         m_waitList.add(std::move(job));
     }

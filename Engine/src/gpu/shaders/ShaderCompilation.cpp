@@ -7,6 +7,7 @@
 
 #include <fstream>
 #include <memory>
+#include <mutex>
 #include <sstream>
 #include <unordered_map>
 
@@ -68,14 +69,11 @@ class ShaderIncluder : public glslang::TShader::Includer {
     }
 };
 
-static bool s_initialized = false;
+static std::once_flag s_glslangInitialized;
 
 ShaderCompiler::ShaderCompiler()
 {
-    if (!s_initialized) {
-        glslang::InitializeProcess();
-        s_initialized = true;
-    }
+    std::call_once(s_glslangInitialized, [] { glslang::InitializeProcess(); });
 }
 
 ShaderCompiler::~ShaderCompiler() {}

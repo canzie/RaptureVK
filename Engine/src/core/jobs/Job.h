@@ -23,7 +23,7 @@ using JobFunction = InplaceFunction<void(JobContext &), 128>;
 struct JobDeclaration {
     JobFunction function;
     JobPriority priority = JobPriority::NORMAL;
-    QueueAffinity affinity = QueueAffinity::ANY;
+    QueueAffinity affinity = QueueAffinity::FOREGROUND;
     Counter *signalOnComplete = nullptr;
     const char *debugName = nullptr;
     FiberStackSize stackSize = FiberStackSize::SIZE_64_KB;

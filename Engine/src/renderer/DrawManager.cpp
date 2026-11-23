@@ -182,7 +182,7 @@ void DrawManager::recordPhase(DrawPhase phase, const RenderPassContext &context,
     for (RendererSlot &slot : slots) {
         system.run(JobDeclaration(
             [renderer = slot.renderer.get(), &context](JobContext &ctx) { renderer->recordSecondaries(context, ctx); },
-            JobPriority::HIGH, QueueAffinity::ANY, &recordCounter, slot.renderer->name()));
+            JobPriority::HIGH, QueueAffinity::FOREGROUND, &recordCounter, slot.renderer->name()));
     }
 
     {

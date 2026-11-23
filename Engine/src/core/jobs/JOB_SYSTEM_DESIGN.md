@@ -10,7 +10,7 @@ A fiber-based job system for RaptureVK inspired by Naughty Dog's GDC presentatio
 2. **Priority queues** - High, Normal, Low priority for scheduling control.
 3. **Atomic counter dependencies** - Naughty Dog-style synchronization without heavy mutexes.
 4. **Fiber-based yielding** - Jobs can yield mid-execution with stack preserved.
-5. **Queue affinity** - Route jobs to Graphics, Compute, Transfer, or Any queue.
+5. **Queue affinity** - Route jobs to the foreground or the background worker pool.
 6. **Parallel command buffer recording** - Record GBuffer, Shadow, Lighting passes concurrently.
 
 ## Architecture
@@ -94,22 +94,19 @@ struct Counter {
 
 ### Queue Affinity
 
-Route jobs to appropriate Vulkan queues for optimal scheduling.
+Picks which worker pool runs a job.
 
 ```cpp
-enum class QueueAffinity : uint8_t {
-    Any = 0,       // Can run on any worker (default)
-    Graphics,      // Prefer workers with graphics queue access
-    Compute,       // Prefer workers with compute queue access
-    Transfer       // Prefer workers with transfer queue access (async uploads)
+enum class QueueAffinity {
+    FOREGROUND, // Work a frame waits on
+    BACKGROUND  // Work no frame waits on, yields its core whenever foreground work is ready
 };
 ```
 
-**Usage:**
-- `Any`: General CPU work, most jobs
-- `Graphics`: Command buffer recording, pipeline operations
-- `Compute`: Dispatch compute shaders, GPU readbacks
-- `Transfer`: Buffer/image uploads, async asset streaming
+- `FOREGROUND`: one worker per hardware thread minus two, at normal OS priority. Rendering, physics, culling, anything the frame waits on.
+- `BACKGROUND`: half the hardware threads again, on top of the foreground workers, at a lower OS priority (niceness 10 on Linux, below normal on Windows). Shader compiles, pipeline creation, texture decode, bakes. A background job cannot be interrupted by the job system, so the OS preempts it instead whenever a foreground worker needs the core; when the frame is idle background work gets every core.
+- Priority orders jobs within one pool. A job resumes in the pool of its own affinity.
+- Idle workers sleep on their pool's semaphore, so an idle engine uses no CPU.
 
 ### Job Priority
 

@@ -254,7 +254,7 @@ std::unique_ptr<Asset> Asset_importTexture(AssetMetadata &metadata, AssetHandle 
             assetPtr->setStatus(AssetStatus::LOADED);
             AssetEvents::onAssetLoaded().publish(assetPtr->handle());
         },
-        JobPriority::NORMAL, QueueAffinity::ANY, nullptr, "Texture decode"));
+        JobPriority::NORMAL, QueueAffinity::BACKGROUND, nullptr, "Texture decode"));
 
     return asset;
 }

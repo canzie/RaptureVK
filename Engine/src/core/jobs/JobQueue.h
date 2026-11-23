@@ -77,14 +77,6 @@ class PriorityQueueSet {
     JobQueue m_low;
 };
 
-class AffinityQueueSet {
-    std::array<PriorityQueueSet, 5> m_queues; // Indexed by QueueAffinity
-
-  public:
-    void push(Job &&j); // Routes based on job.decl.affinity
-    bool pop(Job &out, QueueAffinity preferredAffinity);
-};
-
 class IoQueue {
   public:
     static constexpr size_t CAPACITY = 256;

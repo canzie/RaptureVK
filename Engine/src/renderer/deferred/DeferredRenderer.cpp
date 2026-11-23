@@ -129,14 +129,14 @@ void DeferredRenderer::recordSecondaries(const RenderPassContext &frameContext, 
                 (void)ctx;
                 m_gbufferCmdBuffer = m_gbufferPass->record(context, gbufferInheritance);
             },
-            JobPriority::HIGH, QueueAffinity::ANY, &m_cmdCounter, "GBUFFER"));
+            JobPriority::HIGH, QueueAffinity::FOREGROUND, &m_cmdCounter, "GBUFFER"));
 
         system.run(JobDeclaration(
             [this, &context, lightingInheritance](JobContext &ctx) {
                 (void)ctx;
                 m_lightingCmdBuffer = m_lightingPass->record(context, lightingInheritance);
             },
-            JobPriority::HIGH, QueueAffinity::ANY, &m_cmdCounter, "LIGHTING"));
+            JobPriority::HIGH, QueueAffinity::FOREGROUND, &m_cmdCounter, "LIGHTING"));
 
         if (drawSkybox) {
             SecondaryBufferInheritance skyboxInheritance = m_skyboxPass->getInheritance(context);
@@ -146,7 +146,7 @@ void DeferredRenderer::recordSecondaries(const RenderPassContext &frameContext, 
                     (void)ctx;
                     m_skyboxCmdBuffer = m_skyboxPass->record(context, skyboxInheritance);
                 },
-                JobPriority::HIGH, QueueAffinity::ANY, &m_cmdCounter, "SKYBOX"));
+                JobPriority::HIGH, QueueAffinity::FOREGROUND, &m_cmdCounter, "SKYBOX"));
         }
 
         {

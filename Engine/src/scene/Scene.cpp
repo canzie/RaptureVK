@@ -101,7 +101,7 @@ void Scene::updateGlobalIllumination(uint32_t frameIndex)
             (void)context;
             m_globalIllumination->populateProbesCompute(*this, frameIndex);
         },
-        JobPriority::NORMAL, QueueAffinity::COMPUTE, m_globalIlluminationJobs.get(), "DDGI POPULATE"));
+        JobPriority::NORMAL, QueueAffinity::FOREGROUND, m_globalIlluminationJobs.get(), "DDGI POPULATE"));
 }
 
 ecs::EntityAccessor Scene::createEntity(const std::string &name)

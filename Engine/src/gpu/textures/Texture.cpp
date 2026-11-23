@@ -362,7 +362,7 @@ void Texture::uploadDataAsync(std::vector<uint8_t> data, Counter *completionCoun
                 completionCounter->decrement();
             }
         },
-        JobPriority::NORMAL, QueueAffinity::ANY, nullptr, "Texture async upload"));
+        JobPriority::NORMAL, QueueAffinity::FOREGROUND, nullptr, "Texture async upload"));
 }
 
 void Texture::uploadInitialData(const std::vector<std::span<const uint8_t>> &layerData)
@@ -1606,7 +1606,7 @@ static void s_destroyStagingBufferOnceCopied(VmaAllocator allocator, VkBuffer st
 
             vmaDestroyBuffer(allocator, stagingBuffer, stagingAllocation);
         },
-        JobPriority::LOW, QueueAffinity::ANY, nullptr, "Staging buffer release"));
+        JobPriority::LOW, QueueAffinity::FOREGROUND, nullptr, "Staging buffer release"));
 }
 
 void Texture::setPixel(uint32_t x, uint32_t y, uint32_t rgba)

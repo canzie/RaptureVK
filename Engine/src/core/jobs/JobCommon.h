@@ -10,11 +10,8 @@ enum class JobPriority {
 };
 
 enum class QueueAffinity {
-    ANY,
-    GRAPHICS,
-    COMPUTE,
-    TRANSFER,
-    AFFINITY_COUNT
+    FOREGROUND, // Work a frame waits on
+    BACKGROUND  // Work no frame waits on, yields its core whenever foreground work is ready
 };
 
 enum class FiberStackSize {

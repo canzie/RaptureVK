@@ -16,9 +16,9 @@ void WaitList::add(Job &&job, Counter *counter, int32_t targetValue)
     if (counter->get() <= targetValue) {
 
         if (job.fiber) {
-            m_system->getQueue().pushResume(std::move(job));
+            m_system->getPoolForAffinity(job.decl.affinity).pushResume(std::move(job));
         } else {
-            m_system->getQueue().push(std::move(job));
+            m_system->getPoolForAffinity(job.decl.affinity).push(std::move(job));
         }
         return;
     }
@@ -53,9 +53,9 @@ void WaitList::onCounterChanged(Counter *counter)
 
     for (Job &job : readyJobs) {
         if (job.fiber) {
-            m_system->getQueue().pushResume(std::move(job));
+            m_system->getPoolForAffinity(job.decl.affinity).pushResume(std::move(job));
         } else {
-            m_system->getQueue().push(std::move(job));
+            m_system->getPoolForAffinity(job.decl.affinity).push(std::move(job));
         }
     }
 }

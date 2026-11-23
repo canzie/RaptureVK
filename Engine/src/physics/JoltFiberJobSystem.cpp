@@ -14,7 +14,7 @@ JoltFiberJobSystem::JoltFiberJobSystem(uint32_t maxJobs, uint32_t maxBarriers)
 int JoltFiberJobSystem::GetMaxConcurrency() const
 {
     // the thread waiting on a barrier runs jobs too
-    return static_cast<int>(jobs().getWorkerCount()) + 1;
+    return static_cast<int>(jobs().getForegroundWorkerCount()) + 1;
 }
 
 JPH::JobHandle JoltFiberJobSystem::CreateJob(const char *inName, JPH::ColorArg inColor, const JobFunction &inJobFunction,
@@ -44,7 +44,7 @@ void JoltFiberJobSystem::QueueJob(Job *inJob)
             inJob->Execute();
             inJob->Release();
         },
-        JobPriority::HIGH, QueueAffinity::ANY, nullptr, "Jolt");
+        JobPriority::HIGH, QueueAffinity::FOREGROUND, nullptr, "Jolt");
     // collision detection keeps whole contact manifolds on the stack, well past 64 KB
     declaration.stackSize = FiberStackSize::SIZE_512_KB;
     jobs().run(declaration);

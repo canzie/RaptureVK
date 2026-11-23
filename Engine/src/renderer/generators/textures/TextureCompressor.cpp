@@ -20,6 +20,7 @@
 #include <algorithm>
 #include <mutex>
 #include <span>
+#include <string_view>
 #include <unordered_map>
 
 namespace Rapture {
@@ -31,62 +32,83 @@ struct CompressPushConstants {
     uint32_t blockOffset;
 };
 
-static const char *s_spvForFormat(TextureFormat format)
+static const char *s_encoderMacroForFormat(TextureFormat format)
 {
     switch (format) {
     case TextureFormat::BC1_RGB:
     case TextureFormat::BC1_RGBA:
-        return "glsl/Generators/BlockCompress.BC1.cs.spv";
+        return "COMPRESS_BC1";
     case TextureFormat::BC3:
-        return "glsl/Generators/BlockCompress.BC3.cs.spv";
+        return "COMPRESS_BC3";
     case TextureFormat::BC4:
-        return "glsl/Generators/BlockCompress.BC4.cs.spv";
+        return "COMPRESS_BC4";
     case TextureFormat::BC5:
-        return "glsl/Generators/BlockCompress.BC5.cs.spv";
+        return "COMPRESS_BC5";
     default:
         return nullptr;
     }
 }
 
-// Loads precompiled SPIR-V so glslang never runs on a job worker fiber (its parser overflows the stack).
+struct EncoderShaderSlot {
+    Shader *shader = nullptr;
+    Counter compiled;
+    bool compileStarted = false;
+};
+
+// Each encoder variant is compiled once, by its own job on a 512 KB fiber since glslang needs more than the default stack.
 // TODO move this back to the AssetManager once it is thread-safe
 // Encoder shaders are created with new and owned here for the lifetime of the program.
 // Released by TextureCompressor::shutdown() while the device is still alive.
 static std::mutex s_encoderShaderMutex;
-static std::unordered_map<TextureFormat, Shader *> s_encoderShaders;
+static std::unordered_map<std::string_view, EncoderShaderSlot> s_encoderShaders;
 
-static Shader *s_getEncoderShader(TextureFormat format)
+static void s_compileEncoderShader(const char *macro, EncoderShaderSlot *slot)
 {
-    std::lock_guard<std::mutex> lock(s_encoderShaderMutex);
+    ShaderCompileInfo compileInfo;
+    compileInfo.macros.emplace_back(macro);
 
-    auto it = s_encoderShaders.find(format);
-    if (it != s_encoderShaders.end()) {
-        return it->second;
-    }
-
-    const char *spv = s_spvForFormat(format);
-    if (spv == nullptr) {
-        return nullptr;
-    }
-
-    auto shaderDir = EnginePaths::shaderDirectory();
-
-    Shader *shader = new Shader(shaderDir / spv);
+    Shader *shader = new Shader(EnginePaths::shaderDirectory() / "glsl/Generators/BlockCompress.cs.glsl", compileInfo);
     if (!shader->isReady()) {
-        RP_CORE_ERROR("Failed to load block compression shader {}", spv);
+        RP_CORE_ERROR("Failed to compile block compression shader {}", macro);
         delete shader;
+        shader = nullptr;
+    }
+
+    slot->shader = shader;
+    slot->compiled.decrement();
+}
+
+static Shader *s_getEncoderShader(JobContext &jctx, TextureFormat format)
+{
+    const char *macro = s_encoderMacroForFormat(format);
+    if (macro == nullptr) {
         return nullptr;
     }
 
-    s_encoderShaders[format] = shader;
-    return shader;
+    EncoderShaderSlot *slot = nullptr;
+    {
+        std::lock_guard<std::mutex> lock(s_encoderShaderMutex);
+        slot = &s_encoderShaders[macro];
+        if (!slot->compileStarted) {
+            slot->compileStarted = true;
+            slot->compiled.value.store(1, std::memory_order_release);
+
+            JobDeclaration compileJob([macro, slot](JobContext &) { s_compileEncoderShader(macro, slot); }, JobPriority::NORMAL,
+                                      QueueAffinity::BACKGROUND, nullptr, "Block compression shader compile");
+            compileJob.stackSize = FiberStackSize::SIZE_512_KB;
+            jctx.run(compileJob);
+        }
+    }
+
+    jctx.waitFor(slot->compiled, 0);
+    return slot->shader;
 }
 
 void TextureCompressor::shutdown()
 {
     std::lock_guard<std::mutex> lock(s_encoderShaderMutex);
-    for (auto &[format, shader] : s_encoderShaders) {
-        delete shader;
+    for (auto &[macro, slot] : s_encoderShaders) {
+        delete slot.shader;
     }
     s_encoderShaders.clear();
 }
@@ -170,7 +192,7 @@ bool TextureCompressor::encode(JobContext &jctx, Texture &dst, TextureFormat for
         return false;
     }
 
-    Shader *shader = s_getEncoderShader(format);
+    Shader *shader = s_getEncoderShader(jctx, format);
     if (shader == nullptr || !shader->isReady()) {
         RP_CORE_ERROR("Failed to load block compression shader");
         dst.markFailed();

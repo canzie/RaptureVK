@@ -123,16 +123,16 @@ void ImageBasedLighting::kickBakeIfIdle()
     Texture *sourceCube = m_requestedSource.load(std::memory_order_acquire);
     m_ready.store(false, std::memory_order_release);
 
-    jobs().run(JobDeclaration(
+    JobDeclaration bakeJob(
         [this, sourceCube, startedGen](JobContext &jctx) {
             if (m_irradianceShader == nullptr) {
-                m_irradianceShader = s_loadShader("SPIRV/Generators/IrradianceConvolution.cs.spv");
+                m_irradianceShader = s_loadShader("glsl/Generators/IrradianceConvolution.cs.glsl");
             }
             if (m_prefilterShader == nullptr) {
-                m_prefilterShader = s_loadShader("SPIRV/Generators/SpecularPrefilter.cs.spv");
+                m_prefilterShader = s_loadShader("glsl/Generators/SpecularPrefilter.cs.glsl");
             }
             if (!m_brdfBaked && m_brdfShader == nullptr) {
-                m_brdfShader = s_loadShader("SPIRV/Generators/BRDFIntegration.cs.spv");
+                m_brdfShader = s_loadShader("glsl/Generators/BRDFIntegration.cs.glsl");
             }
             if (m_irradianceShader == nullptr || m_prefilterShader == nullptr) {
                 m_baking.store(false, std::memory_order_release);
@@ -283,7 +283,9 @@ void ImageBasedLighting::kickBakeIfIdle()
                 kickBakeIfIdle();
             }
         },
-        JobPriority::NORMAL, QueueAffinity::ANY, nullptr, "IBL bake"));
+        JobPriority::NORMAL, QueueAffinity::BACKGROUND, nullptr, "IBL bake");
+    bakeJob.stackSize = FiberStackSize::SIZE_512_KB;
+    jobs().run(bakeJob);
 }
 
 uint32_t ImageBasedLighting::getIrradianceBindlessIndex()

@@ -83,7 +83,7 @@ void AccelerationStructureBuilder::kickDrain()
             // anything enqueued while this job was finishing saw a drain running, so it needs its own
             kickDrain();
         },
-        JobPriority::NORMAL, QueueAffinity::ANY, nullptr, "BLAS BUILD"));
+        JobPriority::NORMAL, QueueAffinity::FOREGROUND, nullptr, "BLAS BUILD"));
 }
 
 std::vector<AccelerationStructureBuilder::PendingMesh> AccelerationStructureBuilder::takeBatch(VkDeviceSize &scratchBytes)
