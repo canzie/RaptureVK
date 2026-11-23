@@ -41,8 +41,9 @@ struct MaterialBlobHeader {
 
 // The graph data arena is a byte pool sub-allocated in fixed blocks; a graph instance takes as
 // many blocks as its packed slice needs
-static constexpr uint32_t GRAPH_ARENA_BLOCKS = 512;
 static constexpr uint32_t GRAPH_BLOCK_BYTES = 32;
+static constexpr uint32_t GRAPH_BLOCKS_PER_MATERIAL = 8;
+static constexpr uint32_t GRAPH_ARENA_BLOCKS = MAX_MATERIALS * GRAPH_BLOCKS_PER_MATERIAL;
 
 static constexpr float GRID_DEFAULT_SPACING = 1.0f;
 static constexpr float GRID_DEFAULT_SUBDIVISIONS = 4.0f;

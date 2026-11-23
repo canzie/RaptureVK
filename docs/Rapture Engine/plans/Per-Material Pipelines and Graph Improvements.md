@@ -60,7 +60,7 @@ Each base material compiles to its own fragment shader: the existing G-buffer sh
 
 ### 2.3 Lifecycle
 
-- **Compile at save.** When a base material is saved, its shaders are compiled to SPIR-V and stored in the base material asset. A loaded base never runs glslang. glslang overflows a job fiber's 64 KB stack, so compiling happens on the main thread or a dedicated thread, never in a job.
+- **Compiled shaders in `.cache`.** A base's compiled SPIR-V is stored in a regenerable `.cache` directory, never in the asset, so a loaded base whose cache entry exists never runs glslang. Compiling runs as a background job on a 512 KB fiber; glslang peaks around 76 KB of stack.
 - **Load.** Loading a base creates its pipelines from the stored SPIR-V on the loading side. Instances of a base whose pipeline is not ready yet draw with the default material, the same way they already wait for textures.
 - **Pipeline cache.** A `VkPipelineCache` saved to disk (the engine has none yet) makes every creation after the first run on a machine nearly free.
 - **Unload.** A base's pipelines are destroyed once the frames in flight that used them have completed.
@@ -181,7 +181,7 @@ A volume material for local fog volumes fits the same model as clouds: a domain 
 ## 8. Still open
 
 - Whether lighting folded into the per-base GI pass gets the overhead down to the estimated ~0.5 ms on the real ProbeTrace.
-- Where compiled SPIR-V lives: in the base material's payload, or a cache keyed by a hash of the graph and the compiler version.
+- How the `.cache` entries for compiled shaders are keyed and invalidated. SPIR-V goes into a regenerable `.cache` directory keyed by a hash of the graph and the compiler version, never into the base material asset, so deleting the cache only costs a recompile. The `VkPipelineCache` goes next to it, per machine.
 - The ray traced mask's restricted form: whether one texture and channel covers the masked materials that actually get authored.
 - Pipeline creation for a base seen for the first time on a machine (~35 ms cold for raster plus GI): how much of it runs on the loading threads in parallel, and whether a level should warm the pipeline cache for its bases ahead of time.
 - Whether the path tracer's per-dispatch CPU cost matters once dispatches are recorded once (§2.5).

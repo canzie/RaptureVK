@@ -70,6 +70,10 @@ void MaterialInstance::setGraph(GraphId graphId, const GraphInstanceData &data, 
         m_graphData = MaterialManager::allocateGraphData(sizeBytes);
         if (m_graphData.isValid()) {
             MaterialManager::writeGraphData(m_graphData, data);
+        } else {
+            RP_CORE_ERROR("No room for the {} bytes of material data of '{}', it draws with its domain's default material",
+                          sizeBytes, m_name);
+            graphId = INVALID_GRAPH_ID;
         }
     }
 
