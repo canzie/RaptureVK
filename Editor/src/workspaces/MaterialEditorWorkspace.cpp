@@ -27,11 +27,13 @@
 
 enum MaterialEditorTooltip {
     MATERIAL_EDITOR_TOOLTIP_COMPILE,
+    MATERIAL_EDITOR_TOOLTIP_SAVE,
     MATERIAL_EDITOR_TOOLTIP_COUNT
 };
 
 static constexpr std::array<ControlTooltip, MATERIAL_EDITOR_TOOLTIP_COUNT> MATERIAL_EDITOR_TOOLTIPS = {{
     {.name = "Compile", .description = "Builds the material's shader from its graph"},
+    {.name = "Save", .description = "Writes the base material and its compiled graph to its file"},
 }};
 
 static constexpr std::string_view PREVIEW_SCENE_NAME = "MaterialPreview";
@@ -145,6 +147,13 @@ void MaterialEditorWorkspace::buildHotbar()
         }
     });
     ControlTooltip_attach(*compileButton, MATERIAL_EDITOR_TOOLTIPS[MATERIAL_EDITOR_TOOLTIP_COMPILE], m_editor);
+
+    IconLabelButton *saveButton = addHotbarButton("Save", Icons::SVG_SAVE, [this]() {
+        if (m_nodeEditor != nullptr) {
+            m_nodeEditor->saveBaseMaterial();
+        }
+    });
+    ControlTooltip_attach(*saveButton, MATERIAL_EDITOR_TOOLTIPS[MATERIAL_EDITOR_TOOLTIP_SAVE], m_editor);
     addHotbarSeparator();
 
     addFittedHotbarItem([this](Amethyst::UIScope &slot) {

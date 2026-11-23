@@ -81,6 +81,7 @@ bool SurfaceGraphManager::updateGraph(GraphId graphId, const MaterialGraph &grap
         m_graphs[graphId] = std::move(result);
     }
 
+    m_pipelines.retirePipelines(graphId);
     requestRasterPipelines(graphId);
     return true;
 }

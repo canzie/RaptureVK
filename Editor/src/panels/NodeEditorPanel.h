@@ -6,6 +6,7 @@
 
 #include <amethyst/Amethyst.h>
 #include <components/shape.h>
+#include <rapture/assets/asset_manager/Asset.h>
 #include <rapture/assets/asset_manager/AssetCommon.h>
 #include <rapture/assets/materials/graph/MaterialGraph.h>
 #include <rapture/assets/materials/graph/MaterialGraphTypes.h>
@@ -42,9 +43,14 @@ class NodeEditorPanel : public Panel {
     ~NodeEditorPanel() override;
 
     /**
-     * @brief Builds the current graph and compiles it into the material's shader
+     * @brief Builds the current graph and compiles it into the open material's base material
      */
     void compileGraph(void);
+
+    /**
+     * @brief Writes the open material's base material, with its last compiled graph, to its asset file
+     */
+    void saveBaseMaterial();
 
     /**
      * @brief Which texture source an editor-only texture node samples
@@ -551,7 +557,7 @@ class NodeEditorPanel : public Panel {
     std::unordered_set<uint32_t> m_selectedNodes;
     uint32_t m_primaryNodeId = 0;
 
-    Rapture::GraphId m_selectedGraphId = Rapture::INVALID_GRAPH_ID;
+    Rapture::AssetRef m_selectedMaterial;
 
     Rapture::EventSignal<void(Rapture::AssetHandle)> m_onMaterialSelectionChanged;
     Rapture::EventSignal<void(uint32_t)> m_onPrimaryNodeChanged;

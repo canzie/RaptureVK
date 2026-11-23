@@ -220,6 +220,19 @@ void MaterialPipelineManager::publishPipelines(GraphId graphId, uint64_t build, 
     }
 }
 
+void MaterialPipelineManager::retirePipelines(GraphId graphId)
+{
+    std::unique_lock lock(m_mutex);
+    if (graphId >= m_graphs.size()) {
+        return;
+    }
+    for (std::unique_ptr<MaterialPipeline> &pipeline : m_graphs[graphId].pipelines) {
+        if (pipeline != nullptr) {
+            m_retired.push_back({std::move(pipeline), UINT64_MAX});
+        }
+    }
+}
+
 void MaterialPipelineManager::setDomainFallback(GraphDomain domain, GraphId graphId)
 {
     jobs().waitFor(m_buildsInFlight, 0);

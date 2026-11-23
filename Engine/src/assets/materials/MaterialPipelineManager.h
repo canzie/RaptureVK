@@ -53,6 +53,12 @@ class MaterialPipelineManager {
     void buildRasterPipelines(GraphId graphId, GraphDomain domain, std::string gbufferSurfaceSource);
 
     /**
+     * @brief Stop drawing a graph with its current pipelines, so it draws with its domain fallback until a new build is ready
+     * @param graphId The graph whose pipelines no longer match its instances' data
+     */
+    void retirePipelines(GraphId graphId);
+
+    /**
      * @brief Make a graph the one its domain draws with while another graph's pipelines are not built yet
      *
      * Blocks until every requested build is done, so it is for the main thread only.

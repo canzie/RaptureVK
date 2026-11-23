@@ -39,6 +39,7 @@ MaterialInstance::MaterialInstance(Ref<AMaterial> material, const std::string &n
 
     m_name = name.empty() ? m_baseMaterial->getName() + "_instance" : name;
     m_bindlessIndex = MaterialManager::allocateSlot();
+    MaterialManager::registerInstance(this);
 
     GraphId graphId = m_baseMaterial->getGraphId();
     SurfaceGraphManager &graphs = MaterialManager::getSurfaceGraphManager();
@@ -50,6 +51,9 @@ MaterialInstance::MaterialInstance(Ref<AMaterial> material, const std::string &n
 
 MaterialInstance::~MaterialInstance()
 {
+    if (m_baseMaterial) {
+        MaterialManager::unregisterInstance(this);
+    }
     MaterialManager::removeInstanceAwaitingTextures(this);
     if (m_bindlessIndex != UINT32_MAX) {
         MaterialManager::freeSlot(m_bindlessIndex);
@@ -83,6 +87,41 @@ void MaterialInstance::setGraph(GraphId graphId, const GraphInstanceData &data, 
     AssetEvents::onMaterialInstanceChanged().publish(this);
 }
 
+void MaterialInstance::refreshFromBaseMaterial()
+{
+    std::map<ParameterId, ValueOverride> valueOverrides = std::move(m_valueOverrides);
+    std::map<ParameterId, Ref<ATexture>> textureOverrides = std::move(m_textureOverrides);
+    m_valueOverrides.clear();
+    m_textureOverrides.clear();
+    {
+        std::lock_guard<std::mutex> lock(m_pendingTexturesMutex);
+        m_pendingTextures.clear();
+    }
+
+    GraphId graphId = m_baseMaterial->getGraphId();
+    SurfaceGraphManager &graphs = MaterialManager::getSurfaceGraphManager();
+    m_slice = graphs.getDefaults(graphId);
+    setGraph(graphId, m_slice, graphs.getTextureRefs(graphId));
+
+    for (const auto &[id, override] : valueOverrides) {
+        const CompiledParameter *parameter = m_baseMaterial->findParameter(id);
+        if (parameter == nullptr || parameter->type != override.type) {
+            RP_CORE_INFO("'{}' drops its override of '{}', which its base material no longer has at the same type", m_name, id);
+            continue;
+        }
+        setValueParameter(id, override.value, graph_pinTypeComponents(parameter->type));
+    }
+
+    for (const auto &[id, texture] : textureOverrides) {
+        const CompiledParameter *parameter = m_baseMaterial->findParameter(id);
+        if (parameter == nullptr || parameter->type != PinType::TEXTURE) {
+            RP_CORE_INFO("'{}' drops its texture override of '{}', which its base material no longer has as a texture", m_name, id);
+            continue;
+        }
+        setParameter(id, texture);
+    }
+}
+
 Ref<ATexture> MaterialInstance::getTextureRef(const ParameterId &id) const
 {
     auto it = m_textureOverrides.find(id);
@@ -101,7 +140,7 @@ void MaterialInstance::setValueParameter(const ParameterId &id, const PinValue &
         return;
     }
 
-    m_valueOverrides[id] = value;
+    m_valueOverrides[id] = {value, parameter->type};
 
     // every member of the value shares its first bytes, so its leading words are the packed components
     uint32_t words[4] = {};
@@ -225,9 +264,9 @@ std::vector<uint8_t> MaterialInstance::serialize() const
     appendString(nameSection, m_name);
 
     std::vector<uint8_t> valueSection;
-    for (const auto &[param, value] : m_valueOverrides) {
+    for (const auto &[param, override] : m_valueOverrides) {
         appendString(valueSection, param);
-        appendBytes(valueSection, &value, sizeof(PinValue));
+        appendBytes(valueSection, &override.value, sizeof(PinValue));
     }
 
     std::vector<uint8_t> textureSection;

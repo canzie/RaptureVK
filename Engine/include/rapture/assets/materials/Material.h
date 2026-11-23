@@ -77,14 +77,24 @@ class BaseMaterial {
      */
     std::vector<MaterialParameterInfo> getParameters() const;
 
+    /**
+     * @brief Replace this base's graph, refreshing every live instance of it
+     *
+     * On a failed compile the base and its instances keep the previous graph.
+     * @param graph The new authored graph
+     * @return True if the graph compiled and replaced the previous one
+     */
+    bool setGraph(MaterialGraph graph);
+
+  private:
+    void rebuildParameters();
+
   private:
     std::string m_name;
     GraphId m_graphId;
     std::unordered_map<ParameterId, CompiledParameter> m_parameters;
     MaterialGraph m_graph;
 
-    friend class MaterialInstance;
-    friend class MaterialManager;
 };
 
 class MaterialManager {
@@ -167,6 +177,24 @@ class MaterialManager {
     static void destroyRetiredPipelines(uint64_t frameCount, uint32_t framesInFlight);
 
     /**
+     * @brief Refresh every live instance of a base material from its current graph
+     * @param base The base material whose instances are refreshed
+     */
+    static void refreshInstancesOfBase(const BaseMaterial &base);
+
+    /**
+     * @brief Adds a live instance to the ones of its base material
+     * @param instance The instance, which has a base material
+     */
+    static void registerInstance(MaterialInstance *instance);
+
+    /**
+     * @brief Drops an instance from the ones of its base material
+     * @param instance The instance to drop
+     */
+    static void unregisterInstance(MaterialInstance *instance);
+
+    /**
      * @brief Binds every texture a material instance is waiting on that has finished loading
      */
     static void bindLoadedPendingTextures();
@@ -196,6 +224,8 @@ class MaterialManager {
     static EventListenerId s_serializeListener;
     static EventListenerId s_registerListener;
     static EventListenerId s_registerCompleteListener;
+    static std::mutex s_instancesOfBaseMutex;
+    static std::unordered_map<const BaseMaterial *, std::vector<MaterialInstance *>> s_instancesOfBase;
     static std::mutex s_instancesAwaitingTexturesMutex;
     static std::vector<MaterialInstance *> s_instancesAwaitingTextures;
 };

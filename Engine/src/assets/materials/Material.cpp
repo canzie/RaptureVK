@@ -64,16 +64,36 @@ std::unique_ptr<SurfaceGraphManager> MaterialManager::s_surfaceGraphManager;
 EventListenerId MaterialManager::s_serializeListener = 0;
 EventListenerId MaterialManager::s_registerListener = 0;
 EventListenerId MaterialManager::s_registerCompleteListener = 0;
+std::mutex MaterialManager::s_instancesOfBaseMutex;
+std::unordered_map<const BaseMaterial *, std::vector<MaterialInstance *>> MaterialManager::s_instancesOfBase;
 std::mutex MaterialManager::s_instancesAwaitingTexturesMutex;
 std::vector<MaterialInstance *> MaterialManager::s_instancesAwaitingTextures;
 
 BaseMaterial::BaseMaterial(std::string name, GraphId graphId, MaterialGraph graph)
     : m_name(std::move(name)), m_graphId(graphId), m_graph(std::move(graph))
 {
+    rebuildParameters();
+}
+
+void BaseMaterial::rebuildParameters()
+{
+    m_parameters.clear();
     for (CompiledParameter &parameter : MaterialManager::getSurfaceGraphManager().getParameters(m_graphId)) {
         ParameterId id = parameter.name;
         m_parameters.emplace(std::move(id), std::move(parameter));
     }
+}
+
+bool BaseMaterial::setGraph(MaterialGraph graph)
+{
+    if (!MaterialManager::getSurfaceGraphManager().updateGraph(m_graphId, graph)) {
+        return false;
+    }
+
+    m_graph = std::move(graph);
+    rebuildParameters();
+    MaterialManager::refreshInstancesOfBase(*this);
+    return true;
 }
 
 const CompiledParameter *BaseMaterial::findParameter(const ParameterId &id) const
@@ -222,6 +242,7 @@ void MaterialManager::init()
 void MaterialManager::releaseGraphResources()
 {
     s_materialHandles.clear();
+    s_instancesOfBase.clear();
     s_surfaceGraphManager.reset();
 }
 
@@ -553,6 +574,37 @@ void MaterialManager::bindLoadedPendingTextures()
 {
     std::lock_guard<std::mutex> lock(s_instancesAwaitingTexturesMutex);
     std::erase_if(s_instancesAwaitingTextures, [](MaterialInstance *instance) { return !instance->bindLoadedPendingTextures(); });
+}
+
+void MaterialManager::refreshInstancesOfBase(const BaseMaterial &base)
+{
+    std::lock_guard<std::mutex> lock(s_instancesOfBaseMutex);
+    auto it = s_instancesOfBase.find(&base);
+    if (it == s_instancesOfBase.end()) {
+        return;
+    }
+    for (MaterialInstance *instance : it->second) {
+        instance->refreshFromBaseMaterial();
+    }
+}
+
+void MaterialManager::registerInstance(MaterialInstance *instance)
+{
+    std::lock_guard<std::mutex> lock(s_instancesOfBaseMutex);
+    s_instancesOfBase[instance->getBaseMaterial()].push_back(instance);
+}
+
+void MaterialManager::unregisterInstance(MaterialInstance *instance)
+{
+    std::lock_guard<std::mutex> lock(s_instancesOfBaseMutex);
+    auto it = s_instancesOfBase.find(instance->getBaseMaterial());
+    if (it == s_instancesOfBase.end()) {
+        return;
+    }
+    std::erase(it->second, instance);
+    if (it->second.empty()) {
+        s_instancesOfBase.erase(it);
+    }
 }
 
 void MaterialManager::addInstanceAwaitingTextures(MaterialInstance *instance)

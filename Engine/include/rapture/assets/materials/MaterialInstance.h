@@ -33,6 +33,7 @@ class MaterialInstance {
     ~MaterialInstance();
 
     BaseMaterial *getBaseMaterial() const { return m_baseMaterial ? &m_baseMaterial.get()->material() : nullptr; }
+    AssetHandle getBaseMaterialHandle() const { return m_baseMaterial ? m_baseMaterial.get()->handle() : INVALID_ASSET_HANDLE; }
 
     std::vector<uint8_t> serialize() const;
     static std::unique_ptr<MaterialInstance> deserialize(std::span<const uint8_t> blob);
@@ -90,7 +91,17 @@ class MaterialInstance {
      */
     void setGraph(GraphId graphId, const GraphInstanceData &data, std::vector<Ref<ATexture>> textures);
 
+    /**
+     * @brief Re-seed from the base material's current graph, keeping every override whose parameter still has its name and type
+     */
+    void refreshFromBaseMaterial();
+
   private:
+    struct ValueOverride {
+        PinValue value;
+        PinType type = PinType::FLOAT;
+    };
+
     void syncToGPU();
     void setValueParameter(const ParameterId &id, const PinValue &value, uint32_t components);
     void writeSlice(uint32_t offset, const uint32_t *words, uint32_t wordCount);
@@ -108,7 +119,7 @@ class MaterialInstance {
     std::mutex m_pendingTexturesMutex;
     bool m_awaitingTextures = false;
 
-    std::map<ParameterId, PinValue> m_valueOverrides;
+    std::map<ParameterId, ValueOverride> m_valueOverrides;
     std::map<ParameterId, Ref<ATexture>> m_textureOverrides;
     std::vector<Ref<ATexture>> m_graphTextureRefs;
 };

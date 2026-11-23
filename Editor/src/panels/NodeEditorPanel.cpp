@@ -614,7 +614,7 @@ void NodeEditorPanel::loadMaterial(Rapture::AssetHandle handle)
         return;
     }
 
-    m_selectedGraphId = base->getGraphId();
+    m_selectedMaterial = ref;
     loadGraph(base->getGraph());
 
     m_onMaterialSelectionChanged.fire(handle);
@@ -2066,9 +2066,19 @@ Rapture::MaterialGraph NodeEditorPanel::buildGraph() const
     return graph;
 }
 
+static Rapture::BaseMaterial *s_baseMaterialOfInstanceAsset(const Rapture::AssetRef &instanceAsset)
+{
+    if (!instanceAsset) {
+        return nullptr;
+    }
+    Rapture::AMaterialInstance *instance = instanceAsset->as<Rapture::AMaterialInstance>();
+    return instance != nullptr ? instance->material().getBaseMaterial() : nullptr;
+}
+
 void NodeEditorPanel::compileGraph()
 {
-    if (m_selectedGraphId == Rapture::INVALID_GRAPH_ID) {
+    Rapture::BaseMaterial *base = s_baseMaterialOfInstanceAsset(m_selectedMaterial);
+    if (base == nullptr) {
         RP_WARN("No material is open to compile into");
         m_onCompiled.fire(false, m_nodes.size());
         return;
@@ -2080,15 +2090,33 @@ void NodeEditorPanel::compileGraph()
         return;
     }
 
-    auto &graphs = Rapture::MaterialManager::getSurfaceGraphManager();
-    if (!graphs.updateGraph(m_selectedGraphId, graph)) {
+    if (!base->setGraph(std::move(graph))) {
         RP_ERROR("Graph compile failed");
         m_onCompiled.fire(false, m_nodes.size());
         return;
     }
 
+    auto &graphs = Rapture::MaterialManager::getSurfaceGraphManager();
     auto generatedDir = Rapture::EnginePaths::shaderDirectory() / "glsl/generated";
     graphs.writeGeneratedFiles(generatedDir);
     graphs.notifyShadersOfRegeneration();
     m_onCompiled.fire(true, m_nodes.size());
+}
+
+void NodeEditorPanel::saveBaseMaterial()
+{
+    if (!m_selectedMaterial) {
+        RP_WARN("No material is open to save");
+        return;
+    }
+    Rapture::AMaterialInstance *instance = m_selectedMaterial->as<Rapture::AMaterialInstance>();
+    Rapture::AssetHandle baseHandle = instance != nullptr ? instance->material().getBaseMaterialHandle() : Rapture::INVALID_ASSET_HANDLE;
+    const Rapture::AssetMetadata &metadata = Rapture::AssetManager::getAssetMetadata(baseHandle);
+    if (metadata.assetPath.empty()) {
+        RP_WARN("'{}' is a built-in material and has no file to save to", metadata.getName());
+        return;
+    }
+    if (!Rapture::AssetManager::saveAsset(baseHandle, metadata.assetPath.parent_path())) {
+        RP_ERROR("could not save '{}'", metadata.getName());
+    }
 }
