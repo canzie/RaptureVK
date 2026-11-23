@@ -160,6 +160,14 @@ void NodeRegistry::registerBuiltins()
                   .outputs = {{"out", PinType::VEC4}},
                   .glslTemplate = "{value}"});
 
+    // Parameters, named values an instance overrides
+    registerNode({.type = GraphNodeType::PARAMETER_FLOAT, .outputs = {{"out", PinType::FLOAT}}, .parameter = true});
+    registerNode({.type = GraphNodeType::PARAMETER_INT, .outputs = {{"out", PinType::INT}}, .parameter = true});
+    registerNode({.type = GraphNodeType::PARAMETER_VEC2, .outputs = {{"out", PinType::VEC2}}, .parameter = true});
+    registerNode({.type = GraphNodeType::PARAMETER_VEC3, .outputs = {{"out", PinType::VEC3}}, .parameter = true});
+    registerNode({.type = GraphNodeType::PARAMETER_VEC4, .outputs = {{"out", PinType::VEC4}}, .parameter = true});
+    registerNode({.type = GraphNodeType::PARAMETER_TEXTURE, .outputs = {{"out", PinType::TEXTURE}}, .parameter = true});
+
     // Texture sample
     registerNode({.type = GraphNodeType::TEXTURE_SAMPLE,
                   .inputs = {{"tex", PinType::TEXTURE}, {"uv", PinType::VEC2}},

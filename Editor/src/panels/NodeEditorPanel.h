@@ -236,6 +236,7 @@ class NodeEditorPanel : public Panel {
         Amethyst::Dropdown *variantDropdown = nullptr;
         uint32_t nextRowOrder = 0;
         std::unique_ptr<TextureNodeData> textureData;
+        Rapture::GraphParameter parameter;
     };
 
     /**

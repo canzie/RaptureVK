@@ -647,6 +647,7 @@ void NodeEditorPanel::loadGraph(const Rapture::MaterialGraph &graph)
 
         uint32_t spawnedId = spawnNode(node.type, pos);
         idMap[node.id] = spawnedId;
+        m_nodes.at(spawnedId).parameter = node.parameter;
 
         if (node.type == GNT::TEXTURE_SAMPLE && !node.inputTextures.empty() && node.inputTextures[0].get() != nullptr) {
             setImageTexture(spawnedId, node.inputTextures[0]);
@@ -2021,6 +2022,7 @@ Rapture::MaterialGraph NodeEditorPanel::buildGraph() const
         Rapture::GraphNode node;
         node.id = nodeId;
         node.type = view.type;
+        node.parameter = view.parameter;
 
         // every input's authored value is carried across, the compiler ignores it on wired pins
         const Rapture::NodeDefinition *def = Rapture::NodeRegistry::get(node.type);

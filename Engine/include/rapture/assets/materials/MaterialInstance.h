@@ -11,6 +11,7 @@
 #include <rapture/core/events/AssetEvents.h>
 
 #include <cstring>
+#include <map>
 #include <memory>
 #include <mutex>
 #include <span>
@@ -44,23 +45,28 @@ class MaterialInstance {
     template <typename T>
     void setParameter(const ParameterId &id, const T &value)
     {
-        writeSlice(id, &value, sizeof(T));
+        setValueParameter(id, PinValue(value), static_cast<uint32_t>(sizeof(T) / sizeof(uint32_t)));
     }
 
     template <typename T>
     T getParameter(const ParameterId &id) const
     {
         T value{};
-        uint32_t offset = 0;
-        if (!m_baseMaterial->tryGetOffset(id, offset)) {
+        const CompiledParameter *parameter = m_baseMaterial->findParameter(id);
+        if (parameter == nullptr) {
             return value;
         }
-        if (offset + sizeof(T) / sizeof(uint32_t) <= m_slice.size()) {
-            std::memcpy(&value, &m_slice[offset], sizeof(T));
+        if (parameter->offset + sizeof(T) / sizeof(uint32_t) <= m_slice.size()) {
+            std::memcpy(&value, &m_slice[parameter->offset], sizeof(T));
         }
         return value;
     }
 
+    /**
+     * @brief Override a texture parameter, replacing any earlier override of it
+     * @param id The texture parameter to set
+     * @param texture The texture to bind, null to go back to the base material's default
+     */
     void setParameter(const ParameterId &id, Ref<ATexture> texture);
 
     /**
@@ -70,9 +76,9 @@ class MaterialInstance {
     bool bindLoadedPendingTextures();
 
     /**
-     * @brief The texture bound to a texture parameter, for reading a material back into a graph
+     * @brief The texture overriding a texture parameter, for reading a material back into a graph
      * @param id The texture parameter to look up
-     * @return The bound texture, or null if none is set
+     * @return The overriding texture, or null if the parameter is not overridden
      */
     Ref<ATexture> getTextureRef(const ParameterId &id) const;
 
@@ -86,7 +92,9 @@ class MaterialInstance {
 
   private:
     void syncToGPU();
-    void writeSlice(const ParameterId &id, const void *data, size_t size);
+    void setValueParameter(const ParameterId &id, const PinValue &value, uint32_t components);
+    void writeSlice(uint32_t offset, const uint32_t *words, uint32_t wordCount);
+    void writeTextureIndex(const ParameterId &id, uint32_t bindlessIndex);
 
     std::string m_name;
     Ref<AMaterial> m_baseMaterial;
@@ -100,7 +108,8 @@ class MaterialInstance {
     std::mutex m_pendingTexturesMutex;
     bool m_awaitingTextures = false;
 
-    std::vector<std::pair<ParameterId, Ref<ATexture>>> m_textureRefs;
+    std::map<ParameterId, PinValue> m_valueOverrides;
+    std::map<ParameterId, Ref<ATexture>> m_textureOverrides;
     std::vector<Ref<ATexture>> m_graphTextureRefs;
 };
 

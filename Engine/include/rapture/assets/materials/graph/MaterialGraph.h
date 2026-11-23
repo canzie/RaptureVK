@@ -5,9 +5,11 @@
 #include <optional>
 #include <span>
 #include <string>
+#include <variant>
 #include <vector>
 
 #include <rapture/assets/asset_manager/Asset.h>
+#include <rapture/assets/materials/MaterialParameters.h>
 #include <rapture/assets/materials/graph/GraphDomain.h>
 #include <rapture/assets/materials/graph/MaterialGraphTypes.h>
 #include <rapture/assets/textures/ATexture.h>
@@ -17,6 +19,21 @@ namespace Rapture {
 class Texture;
 
 /**
+ * @brief A value a parameter can hold: a number or vector, or an asset
+ *
+ * Alternatives are serialized by index, so a new one is appended, never inserted.
+ */
+using GraphParameterValue = std::variant<PinValue, Ref<ATexture>>;
+
+/**
+ * @brief The name a parameter node is overridden by and the value it holds until it is
+ */
+struct GraphParameter {
+    ParameterId name = {};
+    GraphParameterValue defaultValue = {}; // a null texture uses the default texture
+};
+
+/**
  * @brief One placed node instance in a material graph
  */
 struct GraphNode {
@@ -24,6 +41,7 @@ struct GraphNode {
     GraphNodeType type = GraphNodeType::NONE;
     std::vector<std::optional<PinValue>> inputValues = {}; // authored numeric value per input pin, nullopt when unset
     std::vector<Ref<ATexture>> inputTextures = {};         // authored texture per texture input pin, null when unset
+    GraphParameter parameter = {};                         // only read on parameter nodes
 };
 
 /**

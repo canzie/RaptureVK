@@ -1,7 +1,7 @@
 /**
  * @brief Generated surface graph functions and their dispatcher
  * @author Rapture Material Graph Compiler
- * @version 4
+ * @version 5
  * @note DO NOT EDIT, this file is regenerated from material graphs
  */
 
@@ -27,19 +27,22 @@ return surf;
 SurfaceDataDiffuse evalSurfaceDiffuse_glTF_2(SurfaceInputs si, uint base){
 SurfaceDataDiffuse surf;
 vec4 _n0=vec4(uintBitsToFloat(u_graphPool.data[base + 11]), uintBitsToFloat(u_graphPool.data[base + 12]), uintBitsToFloat(u_graphPool.data[base + 13]), uintBitsToFloat(u_graphPool.data[base + 14]));
-vec2 _n1=si.uv;
-vec4 _n2=texture(u_textures[nonuniformEXT(u_graphPool.data[base + 15])], _n1);
-vec3 _n3=(_n2).xyz * (_n0).xyz;
-vec4 _n4=texture(u_textures[nonuniformEXT(u_graphPool.data[base + 10])], _n1);
-vec3 _n5=normalize(mat3(normalize(si.tangent), normalize(si.bitangent), normalize(si.worldNormal)) * reconstructNormalZ(((_n4).xyz).xy));
-vec3 _n6=vec3(uintBitsToFloat(u_graphPool.data[base + 1]), uintBitsToFloat(u_graphPool.data[base + 2]), uintBitsToFloat(u_graphPool.data[base + 3]));
-vec4 _n7=texture(u_textures[nonuniformEXT(u_graphPool.data[base + 4])], _n1);
-vec3 _n8=(_n7).xyz * _n6;
-float _n9=uintBitsToFloat(u_graphPool.data[base + 0]);
-surf.albedo=_n3;
-surf.normal=_n5;
-surf.emission=vec4(_n8, 1.0);
-surf.emissiveStrength=_n9;
+uint _n1=u_graphPool.data[base + 15];
+vec2 _n2=si.uv;
+vec4 _n3=texture(u_textures[nonuniformEXT(_n1)], _n2);
+vec3 _n4=(_n3).xyz * (_n0).xyz;
+uint _n5=u_graphPool.data[base + 10];
+vec4 _n6=texture(u_textures[nonuniformEXT(_n5)], _n2);
+vec3 _n7=normalize(mat3(normalize(si.tangent), normalize(si.bitangent), normalize(si.worldNormal)) * reconstructNormalZ(((_n6).xyz).xy));
+vec3 _n8=vec3(uintBitsToFloat(u_graphPool.data[base + 1]), uintBitsToFloat(u_graphPool.data[base + 2]), uintBitsToFloat(u_graphPool.data[base + 3]));
+uint _n9=u_graphPool.data[base + 4];
+vec4 _n10=texture(u_textures[nonuniformEXT(_n9)], _n2);
+vec3 _n11=(_n10).xyz * _n8;
+float _n12=uintBitsToFloat(u_graphPool.data[base + 0]);
+surf.albedo=_n4;
+surf.normal=_n7;
+surf.emission=vec4(_n11, 1.0);
+surf.emissiveStrength=_n12;
 return surf;
 }
 

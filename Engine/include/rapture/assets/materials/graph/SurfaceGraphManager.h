@@ -64,6 +64,13 @@ class SurfaceGraphManager {
     GraphSlotMapping getMapping(uint32_t graphId) const;
 
     /**
+     * @brief The parameters a graph exposes, for setting instance values by name
+     * @param graphId The graph to query
+     * @return The parameters, or empty if the id is unknown
+     */
+    std::vector<CompiledParameter> getParameters(uint32_t graphId) const;
+
+    /**
      * @brief The textures a graph references, to retain alongside a seeded instance
      * @param graphId The graph to query
      * @return The texture references, or empty if the id is unknown

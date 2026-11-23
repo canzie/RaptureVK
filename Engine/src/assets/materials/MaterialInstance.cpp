@@ -13,7 +13,7 @@ namespace Rapture {
 static constexpr uint32_t INSTANCE_BLOB_MAGIC = 0x494D5052; // "RPMI", identifies the blob as a material instance
 
 // Version packs major in the high 16 bits and minor in the low 16, matching the other asset blobs.
-static constexpr uint16_t INSTANCE_BLOB_VERSION_MAJOR = 1;
+static constexpr uint16_t INSTANCE_BLOB_VERSION_MAJOR = 2;
 static constexpr uint16_t INSTANCE_BLOB_VERSION_MINOR = 0;
 static constexpr uint32_t INSTANCE_BLOB_VERSION =
     (static_cast<uint32_t>(INSTANCE_BLOB_VERSION_MAJOR) << 16) | INSTANCE_BLOB_VERSION_MINOR;
@@ -21,10 +21,10 @@ static constexpr uint32_t INSTANCE_BLOB_VERSION =
 struct InstanceBlobHeader {
     uint32_t magic = INSTANCE_BLOB_MAGIC;
     uint32_t version = INSTANCE_BLOB_VERSION;
-    uint32_t sliceCount = 0;
+    uint32_t valueCount = 0;
     uint32_t textureCount = 0;
     uint32_t nameOffset = 0;
-    uint32_t sliceOffset = 0;
+    uint32_t valuesOffset = 0;
     uint32_t texturesOffset = 0;
     uint32_t reserved = 0;
 };
@@ -81,27 +81,60 @@ void MaterialInstance::setGraph(uint32_t graphId, const GraphInstanceData &data,
 
 Ref<ATexture> MaterialInstance::getTextureRef(const ParameterId &id) const
 {
-    for (const auto &entry : m_textureRefs) {
-        if (entry.first == id) {
-            return entry.second;
-        }
+    auto it = m_textureOverrides.find(id);
+    return it == m_textureOverrides.end() ? Ref<ATexture>{} : it->second;
+}
+
+void MaterialInstance::setValueParameter(const ParameterId &id, const PinValue &value, uint32_t components)
+{
+    const CompiledParameter *parameter = m_baseMaterial->findParameter(id);
+    if (parameter == nullptr) {
+        return;
     }
-    return {};
+    if (parameter->type == PinType::TEXTURE || graph_pinTypeComponents(parameter->type) != components) {
+        RP_CORE_ERROR("'{}' sets parameter '{}' with {} components, but it holds a {}", m_name, id, components,
+                      graph_pinTypeGlsl(parameter->type));
+        return;
+    }
+
+    m_valueOverrides[id] = value;
+
+    // every member of the value shares its first bytes, so its leading words are the packed components
+    uint32_t words[4] = {};
+    std::memcpy(words, &value, components * sizeof(uint32_t));
+    writeSlice(parameter->offset, words, components);
 }
 
 void MaterialInstance::setParameter(const ParameterId &id, Ref<ATexture> texturePtr)
 {
-    if (!texturePtr) {
+    const CompiledParameter *parameter = m_baseMaterial->findParameter(id);
+    if (parameter == nullptr) {
         return;
     }
+    if (parameter->type != PinType::TEXTURE) {
+        RP_CORE_ERROR("'{}' sets a texture on parameter '{}', which holds a {}", m_name, id, graph_pinTypeGlsl(parameter->type));
+        return;
+    }
+
+    {
+        std::lock_guard<std::mutex> lock(m_pendingTexturesMutex);
+        std::erase_if(m_pendingTextures, [&id](const PendingTexture &pending) { return pending.parameterId == id; });
+    }
+
+    if (!texturePtr) {
+        m_textureOverrides.erase(id);
+        GraphInstanceData defaults = MaterialManager::getSurfaceGraphManager().getDefaults(m_baseMaterial->getGraphId());
+        if (parameter->offset < defaults.size()) {
+            writeSlice(parameter->offset, &defaults[parameter->offset], 1);
+        }
+        return;
+    }
+
+    m_textureOverrides[id] = texturePtr;
     Texture *texture = texturePtr.operator->();
 
-    m_graphTextureRefs.push_back(texturePtr);
-    m_textureRefs.emplace_back(id, texturePtr);
-
     if (texture->isReady()) {
-        uint32_t bindlessIdx = texture->getBindlessIndex();
-        writeSlice(id, &bindlessIdx, sizeof(uint32_t));
+        writeTextureIndex(id, texture->getBindlessIndex());
         return;
     }
 
@@ -129,8 +162,7 @@ bool MaterialInstance::bindLoadedPendingTextures()
                                                    return false;
                                                }
 
-                                               uint32_t bindlessIdx = pending.texture->getBindlessIndex();
-                                               writeSlice(pending.parameterId, &bindlessIdx, sizeof(uint32_t));
+                                               writeTextureIndex(pending.parameterId, pending.texture->getBindlessIndex());
                                                return true;
                                            }),
                             m_pendingTextures.end());
@@ -139,23 +171,25 @@ bool MaterialInstance::bindLoadedPendingTextures()
     return m_awaitingTextures;
 }
 
-void MaterialInstance::writeSlice(const ParameterId &id, const void *data, size_t size)
+void MaterialInstance::writeTextureIndex(const ParameterId &id, uint32_t bindlessIndex)
 {
-    uint32_t offset = 0;
-    if (!m_baseMaterial->tryGetOffset(id, offset)) {
-        return;
+    const CompiledParameter *parameter = m_baseMaterial->findParameter(id);
+    if (parameter != nullptr) {
+        writeSlice(parameter->offset, &bindlessIndex, 1);
     }
+}
 
-    uint32_t words = static_cast<uint32_t>(size / sizeof(uint32_t));
-    if (offset + words > m_slice.size()) {
-        RP_CORE_ERROR("'{}' writes {} bytes to parameter '{}' at slot {}, past the {} slots its graph reserved", m_name, size, id,
-                      offset, m_slice.size());
+void MaterialInstance::writeSlice(uint32_t offset, const uint32_t *words, uint32_t wordCount)
+{
+    if (offset + wordCount > m_slice.size()) {
+        RP_CORE_ERROR("'{}' writes {} slots at slot {}, past the {} slots its graph reserved", m_name, wordCount, offset,
+                      m_slice.size());
         return;
     }
-    std::memcpy(&m_slice[offset], data, size);
+    std::memcpy(&m_slice[offset], words, wordCount * sizeof(uint32_t));
 
     if (m_graphData.isValid()) {
-        MaterialManager::writeGraphData(m_graphData, std::span<const uint32_t>(&m_slice[offset], words), offset);
+        MaterialManager::writeGraphData(m_graphData, std::span<const uint32_t>(&m_slice[offset], wordCount), offset);
     }
     AssetEvents::onMaterialInstanceChanged().publish(this);
 }
@@ -186,29 +220,30 @@ std::vector<uint8_t> MaterialInstance::serialize() const
     std::vector<uint8_t> nameSection;
     appendString(nameSection, m_name);
 
-    std::vector<uint8_t> sliceSection;
-    for (uint32_t value : m_slice) {
-        appendU32(sliceSection, value);
+    std::vector<uint8_t> valueSection;
+    for (const auto &[param, value] : m_valueOverrides) {
+        appendString(valueSection, param);
+        appendBytes(valueSection, &value, sizeof(PinValue));
     }
 
     std::vector<uint8_t> textureSection;
-    for (const auto &[param, texture] : m_textureRefs) {
+    for (const auto &[param, texture] : m_textureOverrides) {
         appendString(textureSection, param);
         appendU64(textureSection, texture ? texture.get()->handle() : INVALID_ASSET_HANDLE);
     }
 
     InstanceBlobHeader header;
-    header.sliceCount = static_cast<uint32_t>(m_slice.size());
-    header.textureCount = static_cast<uint32_t>(m_textureRefs.size());
+    header.valueCount = static_cast<uint32_t>(m_valueOverrides.size());
+    header.textureCount = static_cast<uint32_t>(m_textureOverrides.size());
     header.nameOffset = static_cast<uint32_t>(sizeof(InstanceBlobHeader) + baseSection.size());
-    header.sliceOffset = static_cast<uint32_t>(header.nameOffset + nameSection.size());
-    header.texturesOffset = static_cast<uint32_t>(header.sliceOffset + sliceSection.size());
+    header.valuesOffset = static_cast<uint32_t>(header.nameOffset + nameSection.size());
+    header.texturesOffset = static_cast<uint32_t>(header.valuesOffset + valueSection.size());
 
     std::vector<uint8_t> blob(sizeof(InstanceBlobHeader));
     std::memcpy(blob.data(), &header, sizeof(InstanceBlobHeader));
     blob.insert(blob.end(), baseSection.begin(), baseSection.end());
     blob.insert(blob.end(), nameSection.begin(), nameSection.end());
-    blob.insert(blob.end(), sliceSection.begin(), sliceSection.end());
+    blob.insert(blob.end(), valueSection.begin(), valueSection.end());
     blob.insert(blob.end(), textureSection.begin(), textureSection.end());
     return blob;
 }
@@ -270,15 +305,16 @@ std::unique_ptr<MaterialInstance> MaterialInstance::deserialize(std::span<const 
         return nullptr;
     }
 
-    offset = header.sliceOffset;
-    GraphInstanceData slice;
-    slice.reserve(header.sliceCount);
-    for (uint32_t i = 0; i < header.sliceCount; ++i) {
-        uint32_t value = 0;
-        if (!readU32(value)) {
+    offset = header.valuesOffset;
+    std::vector<std::pair<ParameterId, PinValue>> values;
+    values.reserve(header.valueCount);
+    for (uint32_t i = 0; i < header.valueCount; ++i) {
+        std::string param;
+        PinValue value;
+        if (!readString(param) || !read(&value, sizeof(PinValue))) {
             return nullptr;
         }
-        slice.push_back(value);
+        values.emplace_back(std::move(param), value);
     }
 
     offset = header.texturesOffset;
@@ -295,10 +331,13 @@ std::unique_ptr<MaterialInstance> MaterialInstance::deserialize(std::span<const 
 
     auto instance = std::make_unique<MaterialInstance>(base, name);
 
-    // Restore the scalar overrides before the texture slots are re-resolved to fresh bindless indices
-    if (slice.size() == instance->m_slice.size() && instance->m_graphData.isValid()) {
-        instance->m_slice = std::move(slice);
-        MaterialManager::writeGraphData(instance->m_graphData, instance->m_slice);
+    for (const auto &[param, value] : values) {
+        const CompiledParameter *parameter = base->findParameter(param);
+        if (parameter == nullptr) {
+            RP_CORE_WARN("Material instance '{}' overrides '{}', which its base material no longer exposes", name, param);
+            continue;
+        }
+        instance->setValueParameter(param, value, graph_pinTypeComponents(parameter->type));
     }
 
     for (const auto &[param, textureHandle] : textureDeps) {

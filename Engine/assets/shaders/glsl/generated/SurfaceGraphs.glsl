@@ -1,7 +1,7 @@
 /**
  * @brief Generated surface graph functions and their dispatcher
  * @author Rapture Material Graph Compiler
- * @version 4
+ * @version 5
  * @note DO NOT EDIT, this file is regenerated from material graphs
  */
 
@@ -37,33 +37,38 @@ return surf;
 SurfaceData evalSurface_glTF_2(SurfaceInputs si, uint base){
 SurfaceData surf;
 vec4 _n0=vec4(uintBitsToFloat(u_graphPool.data[base + 11]), uintBitsToFloat(u_graphPool.data[base + 12]), uintBitsToFloat(u_graphPool.data[base + 13]), uintBitsToFloat(u_graphPool.data[base + 14]));
-vec2 _n1=si.uv;
-vec4 _n2=texture(u_textures[nonuniformEXT(u_graphPool.data[base + 15])], _n1);
-vec3 _n3=(_n2).xyz * (_n0).xyz;
-vec4 _n4=texture(u_textures[nonuniformEXT(u_graphPool.data[base + 10])], _n1);
-vec3 _n5=normalize(mat3(normalize(si.tangent), normalize(si.bitangent), normalize(si.worldNormal)) * reconstructNormalZ(((_n4).xyz).xy));
-float _n6=uintBitsToFloat(u_graphPool.data[base + 9]);
-vec4 _n7=texture(u_textures[nonuniformEXT(u_graphPool.data[base + 8])], _n1);
-float _n8=(_n7).y;
-float _n9=(_n7).z;
-float _n10=_n8 * _n6;
-float _n11=uintBitsToFloat(u_graphPool.data[base + 7]);
-float _n12=_n9 * _n11;
-float _n13=uintBitsToFloat(u_graphPool.data[base + 5]);
-vec4 _n14=texture(u_textures[nonuniformEXT(u_graphPool.data[base + 6])], _n1);
-float _n15=(_n14).x * _n13;
-vec3 _n16=vec3(uintBitsToFloat(u_graphPool.data[base + 1]), uintBitsToFloat(u_graphPool.data[base + 2]), uintBitsToFloat(u_graphPool.data[base + 3]));
-vec4 _n17=texture(u_textures[nonuniformEXT(u_graphPool.data[base + 4])], _n1);
-vec3 _n18=(_n17).xyz * _n16;
-float _n19=uintBitsToFloat(u_graphPool.data[base + 0]);
-surf.albedo=_n3;
-surf.normal=_n5;
-surf.roughness=_n10;
-surf.metallic=_n12;
-surf.ao=_n15;
+uint _n1=u_graphPool.data[base + 15];
+vec2 _n2=si.uv;
+vec4 _n3=texture(u_textures[nonuniformEXT(_n1)], _n2);
+vec3 _n4=(_n3).xyz * (_n0).xyz;
+uint _n5=u_graphPool.data[base + 10];
+vec4 _n6=texture(u_textures[nonuniformEXT(_n5)], _n2);
+vec3 _n7=normalize(mat3(normalize(si.tangent), normalize(si.bitangent), normalize(si.worldNormal)) * reconstructNormalZ(((_n6).xyz).xy));
+float _n8=uintBitsToFloat(u_graphPool.data[base + 9]);
+uint _n9=u_graphPool.data[base + 8];
+vec4 _n10=texture(u_textures[nonuniformEXT(_n9)], _n2);
+float _n11=(_n10).y;
+float _n12=(_n10).z;
+float _n13=_n11 * _n8;
+float _n14=uintBitsToFloat(u_graphPool.data[base + 7]);
+float _n15=_n12 * _n14;
+float _n16=uintBitsToFloat(u_graphPool.data[base + 5]);
+uint _n17=u_graphPool.data[base + 6];
+vec4 _n18=texture(u_textures[nonuniformEXT(_n17)], _n2);
+float _n19=(_n18).x * _n16;
+vec3 _n20=vec3(uintBitsToFloat(u_graphPool.data[base + 1]), uintBitsToFloat(u_graphPool.data[base + 2]), uintBitsToFloat(u_graphPool.data[base + 3]));
+uint _n21=u_graphPool.data[base + 4];
+vec4 _n22=texture(u_textures[nonuniformEXT(_n21)], _n2);
+vec3 _n23=(_n22).xyz * _n20;
+float _n24=uintBitsToFloat(u_graphPool.data[base + 0]);
+surf.albedo=_n4;
+surf.normal=_n7;
+surf.roughness=_n13;
+surf.metallic=_n15;
+surf.ao=_n19;
 surf.specular=0.04;
-surf.emission=vec4(_n18, 1.0);
-surf.emissiveStrength=_n19;
+surf.emission=vec4(_n23, 1.0);
+surf.emissiveStrength=_n24;
 surf.shadingModelId=SM_OPENPBR_STANDARD;
 return surf;
 }

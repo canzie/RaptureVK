@@ -25,7 +25,7 @@ namespace Rapture {
 static constexpr uint32_t MATERIAL_BLOB_MAGIC = 0x424D5052; // "RPMB", identifies the blob as a base material
 
 // Version packs major in the high 16 bits and minor in the low 16, matching the other asset blobs.
-static constexpr uint16_t MATERIAL_BLOB_VERSION_MAJOR = 1;
+static constexpr uint16_t MATERIAL_BLOB_VERSION_MAJOR = 2;
 static constexpr uint16_t MATERIAL_BLOB_VERSION_MINOR = 0;
 static constexpr uint32_t MATERIAL_BLOB_VERSION =
     (static_cast<uint32_t>(MATERIAL_BLOB_VERSION_MAJOR) << 16) | MATERIAL_BLOB_VERSION_MINOR;
@@ -33,11 +33,9 @@ static constexpr uint32_t MATERIAL_BLOB_VERSION =
 struct MaterialBlobHeader {
     uint32_t magic = MATERIAL_BLOB_MAGIC;
     uint32_t version = MATERIAL_BLOB_VERSION;
-    uint32_t tableCount = 0;
     uint32_t nameOffset = 0;
-    uint32_t tableOffset = 0;
     uint32_t graphOffset = 0;
-    uint32_t reserved[2] = {};
+    uint32_t reserved[4] = {};
 };
 
 // The graph data arena is a byte pool sub-allocated in fixed blocks; a graph instance takes as
@@ -66,31 +64,27 @@ EventListenerId MaterialManager::s_registerCompleteListener = 0;
 std::mutex MaterialManager::s_instancesAwaitingTexturesMutex;
 std::vector<MaterialInstance *> MaterialManager::s_instancesAwaitingTextures;
 
-BaseMaterial::BaseMaterial(std::string name, uint32_t graphId, std::unordered_map<ParameterId, uint32_t> table, MaterialGraph graph)
-    : m_name(std::move(name)), m_graphId(graphId), m_table(std::move(table)), m_graph(std::move(graph))
+BaseMaterial::BaseMaterial(std::string name, uint32_t graphId, MaterialGraph graph)
+    : m_name(std::move(name)), m_graphId(graphId), m_graph(std::move(graph))
 {
+    for (CompiledParameter &parameter : MaterialManager::getSurfaceGraphManager().getParameters(m_graphId)) {
+        ParameterId id = parameter.name;
+        m_parameters.emplace(std::move(id), std::move(parameter));
+    }
 }
 
-bool BaseMaterial::tryGetOffset(const ParameterId &id, uint32_t &out) const
+const CompiledParameter *BaseMaterial::findParameter(const ParameterId &id) const
 {
-    auto it = m_table.find(id);
-    if (it == m_table.end()) return false;
-    out = it->second;
-    return true;
+    auto it = m_parameters.find(id);
+    return it == m_parameters.end() ? nullptr : &it->second;
 }
 
 std::vector<MaterialParameterInfo> BaseMaterial::getParameters() const
 {
-    // the table holds where each parameter is written, its type is the one of the slot it writes to
-    const GraphSlotMapping mapping = MaterialManager::getSurfaceGraphManager().getMapping(m_graphId);
-
     std::vector<MaterialParameterInfo> parameters;
-    parameters.reserve(m_table.size());
-    for (const auto &[id, offset] : m_table) {
-        auto slot = std::find_if(mapping.slots.begin(), mapping.slots.end(), [offset](const auto &entry) { return entry.second.offset == offset; });
-        if (slot != mapping.slots.end()) {
-            parameters.push_back({.id = id, .type = slot->second.type});
-        }
+    parameters.reserve(m_parameters.size());
+    for (const auto &[id, parameter] : m_parameters) {
+        parameters.push_back({.id = id, .type = parameter.type});
     }
     std::sort(parameters.begin(), parameters.end(), [](const MaterialParameterInfo &a, const MaterialParameterInfo &b) { return a.id < b.id; });
     return parameters;
@@ -111,24 +105,15 @@ std::vector<uint8_t> BaseMaterial::serialize() const
     std::vector<uint8_t> nameSection;
     appendString(nameSection, m_name);
 
-    std::vector<uint8_t> tableSection;
-    for (const auto &[param, slotOffset] : m_table) {
-        appendString(tableSection, param);
-        appendU32(tableSection, slotOffset);
-    }
-
     std::vector<uint8_t> graphSection = m_graph.serialize();
 
     MaterialBlobHeader header;
-    header.tableCount = static_cast<uint32_t>(m_table.size());
     header.nameOffset = sizeof(MaterialBlobHeader);
-    header.tableOffset = static_cast<uint32_t>(header.nameOffset + nameSection.size());
-    header.graphOffset = static_cast<uint32_t>(header.tableOffset + tableSection.size());
+    header.graphOffset = static_cast<uint32_t>(header.nameOffset + nameSection.size());
 
     std::vector<uint8_t> blob(sizeof(MaterialBlobHeader));
     std::memcpy(blob.data(), &header, sizeof(MaterialBlobHeader));
     blob.insert(blob.end(), nameSection.begin(), nameSection.end());
-    blob.insert(blob.end(), tableSection.begin(), tableSection.end());
     blob.insert(blob.end(), graphSection.begin(), graphSection.end());
     return blob;
 }
@@ -182,32 +167,19 @@ std::unique_ptr<BaseMaterial> BaseMaterial::deserialize(std::span<const uint8_t>
         return nullptr;
     }
 
-    offset = header.tableOffset;
-    std::unordered_map<ParameterId, uint32_t> table;
-    table.reserve(header.tableCount);
-    for (uint32_t i = 0; i < header.tableCount; ++i) {
-        std::string param;
-        uint32_t slotOffset = 0;
-        if (!readString(param) || !readU32(slotOffset)) {
-            RP_CORE_ERROR("Material blob parameter table is truncated");
-            return nullptr;
-        }
-        table.emplace(std::move(param), slotOffset);
-    }
-
     std::optional<MaterialGraph> graph = MaterialGraph::deserialize(blob.subspan(header.graphOffset));
     if (!graph) {
         return nullptr;
     }
 
-    // Recompile the graph to obtain a runtime id; the serialized table offsets match its layout
+    // Recompile the graph to obtain a runtime id
     uint32_t graphId = MaterialManager::getSurfaceGraphManager().registerGraph(*graph);
     if (graphId == UINT32_MAX) {
         RP_CORE_ERROR("Failed to recompile material graph for '{}'", name);
         return nullptr;
     }
 
-    return std::make_unique<BaseMaterial>(std::move(name), graphId, std::move(table), std::move(*graph));
+    return std::make_unique<BaseMaterial>(std::move(name), graphId, std::move(*graph));
 }
 
 void MaterialManager::init()
@@ -304,6 +276,16 @@ void MaterialManager::writeGraphData(const VirtualStorageBuffer::Allocation &all
     s_graphBuffer->write(allocation, std::as_bytes(data), static_cast<VkDeviceSize>(uintOffset) * sizeof(uint32_t));
 }
 
+static GraphNode s_makeParameterNode(uint32_t id, GraphNodeType type, const ParameterId &name, PinValue defaultValue)
+{
+    return {.id = id, .type = type, .parameter = {.name = name, .defaultValue = defaultValue}};
+}
+
+static GraphNode s_makeTextureParameterNode(uint32_t id, const ParameterId &name, Ref<ATexture> defaultTexture)
+{
+    return {.id = id, .type = GraphNodeType::PARAMETER_TEXTURE, .parameter = {.name = name, .defaultValue = std::move(defaultTexture)}};
+}
+
 static void s_createGltfBaseMaterial()
 {
     Ref<ATexture> white = AssetManager::importDefaultAsset(ASSET_TEXTURE).as<ATexture>();
@@ -318,68 +300,53 @@ static void s_createGltfBaseMaterial()
 
     graph.nodes.push_back({.id = 1, .type = GN::TEXCOORD});
 
-    graph.nodes.push_back({.id = 2, .type = GN::TEXTURE_SAMPLE, .inputTextures = {white}});
-    graph.nodes.push_back({.id = 3, .type = GN::CONSTANT_VEC4, .inputValues = {PinValue(glm::vec4(1.0f))}});
+    graph.nodes.push_back({.id = 2, .type = GN::TEXTURE_SAMPLE});
+    graph.nodes.push_back(s_makeParameterNode(3, GN::PARAMETER_VEC4, MP_ALBEDO, PinValue(glm::vec4(1.0f))));
     graph.nodes.push_back({.id = 4, .type = GN::MULTIPLY_VEC3});
 
-    graph.nodes.push_back({.id = 5, .type = GN::TEXTURE_SAMPLE, .inputTextures = {flatNormal}});
+    graph.nodes.push_back({.id = 5, .type = GN::TEXTURE_SAMPLE});
     graph.nodes.push_back({.id = 6, .type = GN::NORMAL_MAP_RG});
 
-    graph.nodes.push_back({.id = 7, .type = GN::TEXTURE_SAMPLE, .inputTextures = {white}});
+    graph.nodes.push_back({.id = 7, .type = GN::TEXTURE_SAMPLE});
     graph.nodes.push_back({.id = 8, .type = GN::SPLIT_VEC4});
-    graph.nodes.push_back({.id = 9, .type = GN::CONSTANT_FLOAT, .inputValues = {PinValue(1.0f)}});
+    graph.nodes.push_back(s_makeParameterNode(9, GN::PARAMETER_FLOAT, MP_ROUGHNESS, PinValue(1.0f)));
     graph.nodes.push_back({.id = 10, .type = GN::MULTIPLY_FLOAT});
-    graph.nodes.push_back({.id = 11, .type = GN::CONSTANT_FLOAT, .inputValues = {PinValue(1.0f)}});
+    graph.nodes.push_back(s_makeParameterNode(11, GN::PARAMETER_FLOAT, MP_METALLIC, PinValue(1.0f)));
     graph.nodes.push_back({.id = 12, .type = GN::MULTIPLY_FLOAT});
 
-    graph.nodes.push_back({.id = 13, .type = GN::TEXTURE_SAMPLE, .inputTextures = {white}});
-    graph.nodes.push_back({.id = 14, .type = GN::CONSTANT_FLOAT, .inputValues = {PinValue(1.0f)}});
+    graph.nodes.push_back({.id = 13, .type = GN::TEXTURE_SAMPLE});
+    graph.nodes.push_back(s_makeParameterNode(14, GN::PARAMETER_FLOAT, MP_AO, PinValue(1.0f)));
     graph.nodes.push_back({.id = 15, .type = GN::MULTIPLY_FLOAT});
 
-    graph.nodes.push_back({.id = 16, .type = GN::TEXTURE_SAMPLE, .inputTextures = {white}});
-    graph.nodes.push_back({.id = 17, .type = GN::CONSTANT_VEC3, .inputValues = {PinValue(glm::vec3(1.0f))}});
+    graph.nodes.push_back({.id = 16, .type = GN::TEXTURE_SAMPLE});
+    graph.nodes.push_back(s_makeParameterNode(17, GN::PARAMETER_VEC3, MP_EMISSIVE, PinValue(glm::vec3(1.0f))));
     graph.nodes.push_back({.id = 18, .type = GN::MULTIPLY_VEC3});
-    graph.nodes.push_back({.id = 19, .type = GN::CONSTANT_FLOAT, .inputValues = {PinValue(0.0f)}});
+    graph.nodes.push_back(s_makeParameterNode(19, GN::PARAMETER_FLOAT, MP_EMISSIVE_STRENGTH, PinValue(0.0f)));
 
     graph.nodes.push_back({.id = 20, .type = GN::SURFACE_OUTPUT});
     graph.outputNodeId = 20;
+
+    graph.nodes.push_back(s_makeTextureParameterNode(21, MP_ALBEDO_MAP, white));
+    graph.nodes.push_back(s_makeTextureParameterNode(22, MP_NORMAL_MAP, flatNormal));
+    graph.nodes.push_back(s_makeTextureParameterNode(23, MP_METALLIC_ROUGHNESS_MAP, white));
+    graph.nodes.push_back(s_makeTextureParameterNode(24, MP_AO_MAP, white));
+    graph.nodes.push_back(s_makeTextureParameterNode(25, MP_EMISSIVE_MAP, white));
 
     graph.connections = {
         {1, 0, 2, 1},   {1, 0, 5, 1},   {1, 0, 7, 1},   {1, 0, 13, 1},  {1, 0, 16, 1},  {2, 0, 4, 0},
         {3, 0, 4, 1},   {4, 0, 20, 0},  {5, 0, 6, 0},   {6, 0, 20, 1},  {7, 0, 8, 0},   {8, 1, 10, 0},
         {9, 0, 10, 1},  {10, 0, 20, 2}, {8, 2, 12, 0},  {11, 0, 12, 1}, {12, 0, 20, 3}, {13, 0, 15, 0},
         {14, 0, 15, 1}, {15, 0, 20, 4}, {16, 0, 18, 0}, {17, 0, 18, 1}, {18, 0, 20, 5}, {19, 0, 20, 6},
+        {21, 0, 2, 0},  {22, 0, 5, 0},  {23, 0, 7, 0},  {24, 0, 13, 0}, {25, 0, 16, 0},
     };
 
-    SurfaceGraphManager &graphs = MaterialManager::getSurfaceGraphManager();
-    uint32_t graphId = graphs.registerGraph(graph);
+    uint32_t graphId = MaterialManager::getSurfaceGraphManager().registerGraph(graph);
     if (graphId == UINT32_MAX) {
         RP_CORE_ERROR("Failed to compile the glTF base material graph");
         return;
     }
 
-    GraphSlotMapping mapping = graphs.getMapping(graphId);
-    std::unordered_map<ParameterId, uint32_t> table;
-    auto bind = [&](std::string_view id, uint32_t nodeId) {
-        auto slot = mapping.slots.find(Graph_pinKey(nodeId, 0));
-        if (slot != mapping.slots.end()) {
-            table[ParameterId(id)] = slot->second.offset;
-        }
-    };
-    bind(MP_ALBEDO_MAP, 2);
-    bind(MP_ALBEDO, 3);
-    bind(MP_NORMAL_MAP, 5);
-    bind(MP_METALLIC_ROUGHNESS_MAP, 7);
-    bind(MP_ROUGHNESS, 9);
-    bind(MP_METALLIC, 11);
-    bind(MP_AO_MAP, 13);
-    bind(MP_AO, 14);
-    bind(MP_EMISSIVE_MAP, 16);
-    bind(MP_EMISSIVE, 17);
-    bind(MP_EMISSIVE_STRENGTH, 19);
-
-    MaterialManager::createBuiltinMaterial("glTF Base Material", graphId, std::move(table), std::move(graph),
-                                           RE_GLTF_BASE_MATERIAL);
+    MaterialManager::createBuiltinMaterial("glTF Base Material", graphId, std::move(graph), RE_GLTF_BASE_MATERIAL);
 }
 
 // Both grids read a world position shifted by half a subdivision, which keeps a surface sitting on a
@@ -393,8 +360,9 @@ static void s_createGridMaterial()
     graph.domain = GD_SURFACE;
 
     graph.nodes.push_back({.id = 1, .type = GN::POSITION});
-    graph.nodes.push_back({.id = 2, .type = GN::CONSTANT_VEC3, .inputValues = {PinValue(glm::vec3(GRID_DEFAULT_SPACING))}});
-    graph.nodes.push_back({.id = 3, .type = GN::CONSTANT_VEC3, .inputValues = {PinValue(glm::vec3(GRID_DEFAULT_SUBDIVISIONS))}});
+    graph.nodes.push_back(s_makeParameterNode(2, GN::PARAMETER_VEC3, MP_GRID_SPACING, PinValue(glm::vec3(GRID_DEFAULT_SPACING))));
+    graph.nodes.push_back(
+        s_makeParameterNode(3, GN::PARAMETER_VEC3, MP_GRID_SUBDIVISIONS, PinValue(glm::vec3(GRID_DEFAULT_SUBDIVISIONS))));
     graph.nodes.push_back({.id = 4, .type = GN::DIVIDE_VEC3});
     graph.nodes.push_back({.id = 5, .type = GN::CONSTANT_VEC3, .inputValues = {PinValue(glm::vec3(0.5f))}});
     graph.nodes.push_back({.id = 6, .type = GN::MULTIPLY_VEC3});
@@ -417,16 +385,18 @@ static void s_createGridMaterial()
     graph.nodes.push_back({.id = 21, .type = GN::MAX_FLOAT});
     graph.nodes.push_back({.id = 22, .type = GN::MAX_FLOAT});
 
-    graph.nodes.push_back({.id = 23, .type = GN::CONSTANT_FLOAT, .inputValues = {PinValue(GRID_DEFAULT_LINE_WIDTH)}});
+    graph.nodes.push_back(s_makeParameterNode(23, GN::PARAMETER_FLOAT, MP_GRID_LINE_WIDTH, PinValue(GRID_DEFAULT_LINE_WIDTH)));
     graph.nodes.push_back({.id = 24, .type = GN::SUBTRACT_FLOAT});
     graph.nodes.push_back({.id = 25, .type = GN::SMOOTHSTEP_FLOAT});
-    graph.nodes.push_back({.id = 26, .type = GN::CONSTANT_FLOAT, .inputValues = {PinValue(GRID_DEFAULT_MINOR_LINE_WIDTH)}});
+    graph.nodes.push_back(
+        s_makeParameterNode(26, GN::PARAMETER_FLOAT, MP_GRID_MINOR_LINE_WIDTH, PinValue(GRID_DEFAULT_MINOR_LINE_WIDTH)));
     graph.nodes.push_back({.id = 27, .type = GN::SUBTRACT_FLOAT});
     graph.nodes.push_back({.id = 28, .type = GN::SMOOTHSTEP_FLOAT});
 
-    graph.nodes.push_back({.id = 29, .type = GN::CONSTANT_VEC3, .inputValues = {PinValue(GRID_DEFAULT_COLOR)}});
-    graph.nodes.push_back({.id = 30, .type = GN::CONSTANT_VEC3, .inputValues = {PinValue(GRID_DEFAULT_LINE_COLOR)}});
-    graph.nodes.push_back({.id = 31, .type = GN::CONSTANT_VEC3, .inputValues = {PinValue(GRID_DEFAULT_MINOR_LINE_COLOR)}});
+    graph.nodes.push_back(s_makeParameterNode(29, GN::PARAMETER_VEC3, MP_GRID_COLOR, PinValue(GRID_DEFAULT_COLOR)));
+    graph.nodes.push_back(s_makeParameterNode(30, GN::PARAMETER_VEC3, MP_GRID_LINE_COLOR, PinValue(GRID_DEFAULT_LINE_COLOR)));
+    graph.nodes.push_back(
+        s_makeParameterNode(31, GN::PARAMETER_VEC3, MP_GRID_MINOR_LINE_COLOR, PinValue(GRID_DEFAULT_MINOR_LINE_COLOR)));
     graph.nodes.push_back({.id = 32, .type = GN::MIX_VEC3});
     graph.nodes.push_back({.id = 33, .type = GN::MIX_VEC3});
 
@@ -448,30 +418,13 @@ static void s_createGridMaterial()
         {29, 0, 32, 0}, {31, 0, 32, 1}, {28, 0, 32, 2}, {32, 0, 33, 0}, {30, 0, 33, 1}, {25, 0, 33, 2}, {33, 0, 34, 0},
     };
 
-    SurfaceGraphManager &graphs = MaterialManager::getSurfaceGraphManager();
-    uint32_t graphId = graphs.registerGraph(graph);
+    uint32_t graphId = MaterialManager::getSurfaceGraphManager().registerGraph(graph);
     if (graphId == UINT32_MAX) {
         RP_CORE_ERROR("Failed to compile the grid material graph");
         return;
     }
 
-    GraphSlotMapping mapping = graphs.getMapping(graphId);
-    std::unordered_map<ParameterId, uint32_t> table;
-    auto bind = [&](std::string_view id, uint32_t nodeId) {
-        auto slot = mapping.slots.find(Graph_pinKey(nodeId, 0));
-        if (slot != mapping.slots.end()) {
-            table[ParameterId(id)] = slot->second.offset;
-        }
-    };
-    bind(MP_GRID_SPACING, 2);
-    bind(MP_GRID_SUBDIVISIONS, 3);
-    bind(MP_GRID_LINE_WIDTH, 23);
-    bind(MP_GRID_MINOR_LINE_WIDTH, 26);
-    bind(MP_GRID_COLOR, 29);
-    bind(MP_GRID_LINE_COLOR, 30);
-    bind(MP_GRID_MINOR_LINE_COLOR, 31);
-
-    MaterialManager::createBuiltinMaterial("Grid Material", graphId, std::move(table), std::move(graph), RE_GRID_MATERIAL);
+    MaterialManager::createBuiltinMaterial("Grid Material", graphId, std::move(graph), RE_GRID_MATERIAL);
 }
 
 void MaterialManager::createDefaultMaterials()
@@ -490,7 +443,7 @@ void MaterialManager::createDefaultMaterials()
         return;
     }
 
-    createBuiltinMaterial("Default Material", graphId, {}, std::move(graph), RE_DEFAULT_MATERIAL);
+    createBuiltinMaterial("Default Material", graphId, std::move(graph), RE_DEFAULT_MATERIAL);
 
     // The same bare output in the terrain domain, so terrain starts white and is authored from there
     MaterialGraph terrainGraph;
@@ -505,7 +458,7 @@ void MaterialManager::createDefaultMaterials()
         return;
     }
 
-    createBuiltinMaterial("Terrain Base Material", terrainGraphId, {}, std::move(terrainGraph), RE_TERRAIN_MATERIAL);
+    createBuiltinMaterial("Terrain Base Material", terrainGraphId, std::move(terrainGraph), RE_TERRAIN_MATERIAL);
 
     s_createGltfBaseMaterial();
     s_createGridMaterial();
@@ -522,8 +475,7 @@ Ref<AMaterial> MaterialManager::getMaterial(const std::string &name)
     return AssetManager::getAsset<AMaterial>(it->second);
 }
 
-Ref<AMaterial> MaterialManager::createMaterial(const std::string &name, uint32_t graphId,
-                                               std::unordered_map<ParameterId, uint32_t> table, MaterialGraph graph,
+Ref<AMaterial> MaterialManager::createMaterial(const std::string &name, uint32_t graphId, MaterialGraph graph,
                                                std::filesystem::path outputFolder)
 {
     RP_ASSERT(s_initialized, "Initialise the material manager first");
@@ -533,7 +485,7 @@ Ref<AMaterial> MaterialManager::createMaterial(const std::string &name, uint32_t
         return {};
     }
 
-    auto material = std::make_unique<BaseMaterial>(name, graphId, std::move(table), std::move(graph));
+    auto material = std::make_unique<BaseMaterial>(name, graphId, std::move(graph));
     AssetRef ref = AssetManager::importAsset(AssetImportDataRequest{
         .data = BaseMaterialImportData{std::move(material)}, .output = std::move(outputFolder), .name = name});
     if (!ref) {
@@ -544,8 +496,7 @@ Ref<AMaterial> MaterialManager::createMaterial(const std::string &name, uint32_t
     return ref.as<AMaterial>();
 }
 
-Ref<AMaterial> MaterialManager::createBuiltinMaterial(const std::string &name, uint32_t graphId,
-                                                      std::unordered_map<ParameterId, uint32_t> table, MaterialGraph graph,
+Ref<AMaterial> MaterialManager::createBuiltinMaterial(const std::string &name, uint32_t graphId, MaterialGraph graph,
                                                       AssetHandle reservedHandle)
 {
     RP_ASSERT(s_initialized, "Initialise the material manager first");
@@ -555,7 +506,7 @@ Ref<AMaterial> MaterialManager::createBuiltinMaterial(const std::string &name, u
         return {};
     }
 
-    auto material = std::make_unique<BaseMaterial>(name, graphId, std::move(table), std::move(graph));
+    auto material = std::make_unique<BaseMaterial>(name, graphId, std::move(graph));
     AssetRef ref =
         AssetManager::registerReservedAsset(reservedHandle, std::make_unique<AMaterial>(std::move(material)), name, ASSET_MATERIAL);
     if (!ref) {

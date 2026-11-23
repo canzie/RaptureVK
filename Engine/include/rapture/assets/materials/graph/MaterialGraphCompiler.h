@@ -8,6 +8,7 @@
 #include <vector>
 
 #include <rapture/assets/materials/GraphInstanceData.h>
+#include <rapture/assets/materials/MaterialParameters.h>
 #include <rapture/assets/materials/graph/GraphDomain.h>
 #include <rapture/assets/materials/graph/MaterialGraph.h>
 
@@ -20,7 +21,7 @@ class ATexture;
  *
  * Stamped into the generated file so stale or incompatible output can be detected.
  */
-constexpr uint32_t MATERIAL_GRAPH_COMPILER_VERSION = 4;
+constexpr uint32_t MATERIAL_GRAPH_COMPILER_VERSION = 5;
 
 /**
  * @brief Severity of a compile diagnostic, ordered least to most severe
@@ -46,7 +47,7 @@ using GraphBufferOffset = uint32_t;
 using GraphPinKey = uint64_t;
 
 /**
- * @brief Pack a node id and its input pin index into a single slot mapping key
+ * @brief Pack a node id and one of its pin indices into a single key
  * @param nodeId The owning node
  * @param pinIndex The input pin index on that node
  * @return The combined key
@@ -57,7 +58,7 @@ inline GraphPinKey Graph_pinKey(GraphNodeId nodeId, uint32_t pinIndex)
 }
 
 /**
- * @brief An authored pin value packed into the instance slice: where it sits and its pin type
+ * @brief A value packed into the instance slice: where it sits and its pin type
  */
 struct GraphPoolSlot {
     GraphBufferOffset offset = 0;
@@ -65,10 +66,19 @@ struct GraphPoolSlot {
 };
 
 /**
- * @brief Where each authored input pin's value lives in the instance slice, for editor writes
+ * @brief Where each authored inline pin value lives in the instance slice, for editor writes
  */
 struct GraphSlotMapping {
     std::unordered_map<GraphPinKey, GraphPoolSlot> slots;
+};
+
+/**
+ * @brief A parameter of a compiled graph: the name instances set it by and where its value sits in the slice
+ */
+struct CompiledParameter {
+    ParameterId name;
+    PinType type = PinType::FLOAT;
+    GraphBufferOffset offset = 0;
 };
 
 /**
@@ -92,7 +102,8 @@ struct CompileResult {
     uint32_t graphId = 0;                    // global identifier for the graph among all registered graphs
 
     GraphInstanceData defaults; // packed default slice, one uint per texture index and per value component
-    GraphSlotMapping mapping;
+    GraphSlotMapping mapping;                  // inline pin values, by (node, pin)
+    std::vector<CompiledParameter> parameters; // parameter nodes, by name
     std::vector<Ref<ATexture>> textureRefs; // holds every texture the slice references so it is not evicted
 
     /**

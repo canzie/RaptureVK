@@ -5,13 +5,14 @@
 #include <rapture/core/utils/Log.h>
 
 #include <cstring>
+#include <type_traits>
 
 namespace Rapture {
 
 static constexpr uint32_t GRAPH_BLOB_MAGIC = 0x52475052; // "RPGR", identifies the blob as a material graph
 
 // Version packs major in the high 16 bits and minor in the low 16, matching the other asset blobs.
-static constexpr uint16_t GRAPH_BLOB_VERSION_MAJOR = 1;
+static constexpr uint16_t GRAPH_BLOB_VERSION_MAJOR = 2;
 static constexpr uint16_t GRAPH_BLOB_VERSION_MINOR = 0;
 static constexpr uint32_t GRAPH_BLOB_VERSION = (static_cast<uint32_t>(GRAPH_BLOB_VERSION_MAJOR) << 16) | GRAPH_BLOB_VERSION_MINOR;
 
@@ -25,6 +26,11 @@ struct GraphBlobHeader {
     uint32_t connectionsOffset = 0; // byte offset of the connection section
     uint32_t reserved = 0;
 };
+
+static constexpr uint8_t PARAMETER_VALUE_NUMBER = 0;
+static constexpr uint8_t PARAMETER_VALUE_TEXTURE = 1;
+static_assert(std::is_same_v<std::variant_alternative_t<PARAMETER_VALUE_NUMBER, GraphParameterValue>, PinValue>);
+static_assert(std::is_same_v<std::variant_alternative_t<PARAMETER_VALUE_TEXTURE, GraphParameterValue>, Ref<ATexture>>);
 
 const GraphNode *MaterialGraph::findNode(uint32_t id) const
 {
@@ -69,6 +75,15 @@ std::vector<uint8_t> MaterialGraph::serialize() const
         for (const Ref<ATexture> &texture : node.inputTextures) {
             AssetHandle handle = texture ? texture.get()->handle() : INVALID_ASSET_HANDLE;
             appendU64(nodeSection, handle);
+        }
+
+        appendString(nodeSection, node.parameter.name);
+        uint8_t valueIndex = static_cast<uint8_t>(node.parameter.defaultValue.index());
+        appendBytes(nodeSection, &valueIndex, sizeof(valueIndex));
+        if (const PinValue *value = std::get_if<PinValue>(&node.parameter.defaultValue)) {
+            appendBytes(nodeSection, value, sizeof(PinValue));
+        } else if (const Ref<ATexture> *texture = std::get_if<Ref<ATexture>>(&node.parameter.defaultValue)) {
+            appendU64(nodeSection, *texture ? texture->get()->handle() : INVALID_ASSET_HANDLE);
         }
     }
 
@@ -189,6 +204,31 @@ std::optional<MaterialGraph> MaterialGraph::deserialize(std::span<const uint8_t>
             }
             node.inputTextures.push_back(handle != INVALID_ASSET_HANDLE ? AssetManager::getAsset<ATexture>(handle)
                                                                         : Ref<ATexture>{});
+        }
+
+        uint8_t valueIndex = 0;
+        if (!readString(node.parameter.name) || !read(&valueIndex, sizeof(valueIndex))) {
+            RP_CORE_ERROR("Graph blob node {} parameter is truncated", i);
+            return std::nullopt;
+        }
+        if (valueIndex == PARAMETER_VALUE_NUMBER) {
+            PinValue value;
+            if (!read(&value, sizeof(PinValue))) {
+                RP_CORE_ERROR("Graph blob node {} parameter value is truncated", i);
+                return std::nullopt;
+            }
+            node.parameter.defaultValue = value;
+        } else if (valueIndex == PARAMETER_VALUE_TEXTURE) {
+            uint64_t handle = INVALID_ASSET_HANDLE;
+            if (!readU64(handle)) {
+                RP_CORE_ERROR("Graph blob node {} parameter texture is truncated", i);
+                return std::nullopt;
+            }
+            node.parameter.defaultValue =
+                handle != INVALID_ASSET_HANDLE ? AssetManager::getAsset<ATexture>(handle) : Ref<ATexture>{};
+        } else {
+            RP_CORE_ERROR("Graph blob node {} parameter holds an unknown kind of value {}", i, valueIndex);
+            return std::nullopt;
         }
 
         graph.nodes.push_back(std::move(node));

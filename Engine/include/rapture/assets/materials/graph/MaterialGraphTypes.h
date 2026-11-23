@@ -34,6 +34,13 @@ enum class GraphNodeType {
     CONSTANT_VEC3,
     CONSTANT_VEC4,
 
+    PARAMETER_FLOAT,
+    PARAMETER_INT,
+    PARAMETER_VEC2,
+    PARAMETER_VEC3,
+    PARAMETER_VEC4,
+    PARAMETER_TEXTURE,
+
     TEXTURE_SAMPLE,
     TEXTURE_WHITE_NOISE,
     TEXTURE_PERLIN,
@@ -139,6 +146,7 @@ enum class GraphNodeType {
     X(POSITION)                                                                                                                   \
     X(NORMAL)                                                                                                                     \
     X(TANGENT) X(BITANGENT) X(TEXCOORD) X(CONSTANT_FLOAT) X(CONSTANT_INT) X(CONSTANT_VEC2) X(CONSTANT_VEC3) X(CONSTANT_VEC4)      \
+        X(PARAMETER_FLOAT) X(PARAMETER_INT) X(PARAMETER_VEC2) X(PARAMETER_VEC3) X(PARAMETER_VEC4) X(PARAMETER_TEXTURE)    \
         X(TEXTURE_SAMPLE) X(TEXTURE_WHITE_NOISE) X(TEXTURE_PERLIN) X(TEXTURE_SIMPLEX) X(TEXTURE_RIDGED) X(ADD_FLOAT) X(ADD_VEC3)  \
             X(ADD_INT) X(SUBTRACT_FLOAT) X(SUBTRACT_VEC3) X(SUBTRACT_INT) X(MULTIPLY_FLOAT) X(MULTIPLY_VEC3) X(MULTIPLY_INT)      \
                 X(DIVIDE_FLOAT) X(DIVIDE_VEC3) X(DIVIDE_INT) X(ABS_FLOAT) X(ABS_VEC3) X(ABS_INT) X(MIN_FLOAT) X(MIN_VEC3)         \
@@ -193,6 +201,7 @@ struct NodeDefinition {
     std::vector<PinDef> inputs = {};
     std::vector<PinDef> outputs = {};
     std::string glslTemplate = {}; // single output nodes: the RHS expression
+    bool parameter = false;        // a named value an instance overrides
 
     // Domain inputs the templates reference, scanned from them by NodeRegistry::registerNode.
     // A node is usable in a domain only if the domain provides every name here.

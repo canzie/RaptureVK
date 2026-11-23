@@ -6,6 +6,7 @@
 #include <rapture/assets/materials/MaterialData.h>
 #include <rapture/assets/materials/MaterialParameters.h>
 #include <rapture/assets/materials/graph/MaterialGraph.h>
+#include <rapture/assets/materials/graph/MaterialGraphCompiler.h>
 #include <rapture/core/events/Events.h>
 #include <rapture/gpu/buffers/VirtualStorageBuffer.h>
 
@@ -37,14 +38,14 @@ struct MaterialParameterInfo {
 
 class BaseMaterial {
   public:
-    BaseMaterial(std::string name, uint32_t graphId, std::unordered_map<ParameterId, uint32_t> table, MaterialGraph graph);
+    BaseMaterial(std::string name, uint32_t graphId, MaterialGraph graph);
     ~BaseMaterial() = default;
 
     const std::string &getName() const { return m_name; }
     uint32_t getGraphId() const { return m_graphId; }
 
     /**
-     * @brief Serializes this base material's graph and parameter table into a self-contained blob
+     * @brief Serializes this base material's graph into a self-contained blob
      * @return The serialized bytes
      */
     std::vector<uint8_t> serialize() const;
@@ -63,12 +64,11 @@ class BaseMaterial {
     const MaterialGraph &getGraph() const { return m_graph; }
 
     /**
-     * @brief Resolve the slice offset a parameter writes to
-     * @param id The parameter to resolve
-     * @param out Set to the uint offset within the instance slice when found
-     * @return True if this base exposes the parameter
+     * @brief Look up a parameter this base exposes
+     * @param id The parameter to look up
+     * @return The parameter, or nullptr if this base does not expose it
      */
-    bool tryGetOffset(const ParameterId &id, uint32_t &out) const;
+    const CompiledParameter *findParameter(const ParameterId &id) const;
 
     /**
      * @brief The parameters this base exposes, by name
@@ -79,7 +79,7 @@ class BaseMaterial {
   private:
     std::string m_name;
     uint32_t m_graphId;
-    std::unordered_map<ParameterId, uint32_t> m_table;
+    std::unordered_map<ParameterId, CompiledParameter> m_parameters;
     MaterialGraph m_graph;
 
     friend class MaterialInstance;
@@ -98,10 +98,9 @@ class MaterialManager {
     static void shutdown();
 
     static Ref<AMaterial> getMaterial(const std::string &name);
-    static Ref<AMaterial> createMaterial(const std::string &name, uint32_t graphId, std::unordered_map<ParameterId, uint32_t> table,
-                                         MaterialGraph graph, std::filesystem::path outputFolder);
-    static Ref<AMaterial> createBuiltinMaterial(const std::string &name, uint32_t graphId,
-                                                std::unordered_map<ParameterId, uint32_t> table, MaterialGraph graph,
+    static Ref<AMaterial> createMaterial(const std::string &name, uint32_t graphId, MaterialGraph graph,
+                                         std::filesystem::path outputFolder);
+    static Ref<AMaterial> createBuiltinMaterial(const std::string &name, uint32_t graphId, MaterialGraph graph,
                                                 AssetHandle reservedHandle);
     static uint32_t getDefaultTextureIndex();
     static void printMaterialNames();
