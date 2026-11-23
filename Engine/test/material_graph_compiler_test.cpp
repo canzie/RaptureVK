@@ -27,9 +27,6 @@ static constexpr uint32_t SINK_PIN_ROUGHNESS = 2;
 static constexpr uint32_t SINK_PIN_METALLIC = 3;
 static constexpr uint32_t SINK_PIN_EMISSION = 5;
 
-static constexpr size_t GBUFFER_PASS = 0;
-static constexpr size_t DIFFUSE_PASS = 1;
-
 class MaterialGraphCompilerTest : public ::testing::Test {
   protected:
     void SetUp() override { Rapture::GraphDomainRegistry::registerBuiltins(); }
@@ -89,7 +86,6 @@ TEST_F(MaterialGraphCompilerTest, EmitsTheExpectedFunctionForEveryPass)
 
     CompileResult result = compileGraph(graph);
     ASSERT_TRUE(result.success);
-    ASSERT_EQ(result.functions.size(), 2u);
 
     const std::string expectedGbuffer = "SurfaceData surf;\n"
                                         "float _n0=uintBitsToFloat(u_graphPool.data[base + 0]);\n"
@@ -106,8 +102,7 @@ TEST_F(MaterialGraphCompilerTest, EmitsTheExpectedFunctionForEveryPass)
                                         "surf.emissiveStrength=0.0;\n"
                                         "surf.shadingModelId=SM_OPENPBR_STANDARD;\n"
                                         "return surf;\n";
-    EXPECT_EQ(result.functions[GBUFFER_PASS].passIndex, GBUFFER_PASS);
-    EXPECT_EQ(result.functions[GBUFFER_PASS].glslBody, expectedGbuffer);
+    EXPECT_EQ(result.functions[Rapture::GP_GBUFFER].glslBody, expectedGbuffer);
 
     // roughness and metallic are not diffuse channels, so the nodes feeding them are not emitted
     const std::string expectedDiffuse = "SurfaceDataDiffuse surf;\n"
@@ -116,8 +111,7 @@ TEST_F(MaterialGraphCompilerTest, EmitsTheExpectedFunctionForEveryPass)
                                         "surf.emission=vec4(1.0);\n"
                                         "surf.emissiveStrength=0.0;\n"
                                         "return surf;\n";
-    EXPECT_EQ(result.functions[DIFFUSE_PASS].passIndex, DIFFUSE_PASS);
-    EXPECT_EQ(result.functions[DIFFUSE_PASS].glslBody, expectedDiffuse);
+    EXPECT_EQ(result.functions[Rapture::GP_DIFFUSE].glslBody, expectedDiffuse);
 
     EXPECT_EQ(result.defaults, (Rapture::GraphInstanceData{floatBits(0.25f), floatBits(0.75f)}));
 }
@@ -133,7 +127,7 @@ TEST_F(MaterialGraphCompilerTest, EmitsEveryNodeAfterTheNodesItReads)
 
     CompileResult result = compileGraph(graph);
     ASSERT_TRUE(result.success);
-    const std::string &glsl = result.functions[GBUFFER_PASS].glslBody;
+    const std::string &glsl = result.functions[Rapture::GP_GBUFFER].glslBody;
 
     size_t position = glsl.find("=si.worldPos;");
     size_t normal = glsl.find("=si.worldNormal;");
@@ -157,7 +151,7 @@ TEST_F(MaterialGraphCompilerTest, EmitsANodeReadByTwoConsumersOnce)
 
     CompileResult result = compileGraph(graph);
     ASSERT_TRUE(result.success);
-    const std::string &glsl = result.functions[GBUFFER_PASS].glslBody;
+    const std::string &glsl = result.functions[Rapture::GP_GBUFFER].glslBody;
 
     std::string_view uvRead = "=si.uv;";
     size_t first = glsl.find(uvRead);
@@ -176,7 +170,7 @@ TEST_F(MaterialGraphCompilerTest, EmitsOnlyTheOutputsOfAMultiOutputNodeThatAreWi
 
     CompileResult result = compileGraph(graph);
     ASSERT_TRUE(result.success);
-    const std::string &glsl = result.functions[GBUFFER_PASS].glslBody;
+    const std::string &glsl = result.functions[Rapture::GP_GBUFFER].glslBody;
 
     EXPECT_NE(glsl.find("float _n1=(_n0).z;"), std::string::npos);
     EXPECT_EQ(glsl.find(").x;"), std::string::npos);
@@ -203,7 +197,7 @@ TEST_F(MaterialGraphCompilerTest, ReportsAndSkipsNodesThatDoNotReachTheOutput)
 
     EXPECT_EQ(result.mapping.slots.count(Rapture::Graph_pinKey(2, 0)), 0u);
     EXPECT_EQ(result.defaults, (Rapture::GraphInstanceData{floatBits(0.5f)}));
-    EXPECT_EQ(result.functions[GBUFFER_PASS].glslBody.find("sin("), std::string::npos);
+    EXPECT_EQ(result.functions[Rapture::GP_GBUFFER].glslBody.find("sin("), std::string::npos);
 }
 
 TEST_F(MaterialGraphCompilerTest, CoercesAValueToThePinTypeItIsWiredInto)
@@ -231,9 +225,9 @@ TEST_F(MaterialGraphCompilerTest, CoercesAValueToThePinTypeItIsWiredInto)
 
         CompileResult result = compileGraph(graph);
         ASSERT_TRUE(result.success);
-        EXPECT_NE(result.functions[GBUFFER_PASS].glslBody.find(coercion.expectedField), std::string::npos)
+        EXPECT_NE(result.functions[Rapture::GP_GBUFFER].glslBody.find(coercion.expectedField), std::string::npos)
             << "expected '" << coercion.expectedField << "' in\n"
-            << result.functions[GBUFFER_PASS].glslBody;
+            << result.functions[Rapture::GP_GBUFFER].glslBody;
     }
 }
 
@@ -246,8 +240,8 @@ TEST_F(MaterialGraphCompilerTest, CoercesAVectorIntoAnIntPinThroughItsFirstChann
 
     CompileResult result = compileGraph(graph);
     ASSERT_TRUE(result.success);
-    EXPECT_NE(result.functions[GBUFFER_PASS].glslBody.find("int _n1=int((_n0).x) + 0;"), std::string::npos)
-        << result.functions[GBUFFER_PASS].glslBody;
+    EXPECT_NE(result.functions[Rapture::GP_GBUFFER].glslBody.find("int _n1=int((_n0).x) + 0;"), std::string::npos)
+        << result.functions[Rapture::GP_GBUFFER].glslBody;
 }
 
 TEST_F(MaterialGraphCompilerTest, BakesTheDefaultOfAnUnwiredUnauthoredPinAsALiteral)
@@ -258,8 +252,8 @@ TEST_F(MaterialGraphCompilerTest, BakesTheDefaultOfAnUnwiredUnauthoredPinAsALite
 
     CompileResult result = compileGraph(graph);
     ASSERT_TRUE(result.success);
-    EXPECT_NE(result.functions[GBUFFER_PASS].glslBody.find("float _n0=mix(0.0, 1.0, 0.5);"), std::string::npos)
-        << result.functions[GBUFFER_PASS].glslBody;
+    EXPECT_NE(result.functions[Rapture::GP_GBUFFER].glslBody.find("float _n0=mix(0.0, 1.0, 0.5);"), std::string::npos)
+        << result.functions[Rapture::GP_GBUFFER].glslBody;
     EXPECT_TRUE(result.mapping.slots.empty());
     EXPECT_TRUE(result.defaults.empty());
 }
@@ -299,7 +293,7 @@ TEST_F(MaterialGraphCompilerTest, PacksAnAuthoredIntAsItsIntegerValue)
     CompileResult result = compileGraph(graph);
     ASSERT_TRUE(result.success);
     EXPECT_EQ(result.defaults, (Rapture::GraphInstanceData{static_cast<uint32_t>(-3)}));
-    EXPECT_NE(result.functions[GBUFFER_PASS].glslBody.find("int _n0=int(u_graphPool.data[base + 0]);"), std::string::npos);
+    EXPECT_NE(result.functions[Rapture::GP_GBUFFER].glslBody.find("int _n0=int(u_graphPool.data[base + 0]);"), std::string::npos);
 }
 
 TEST_F(MaterialGraphCompilerTest, GivesNoSlotToAWiredPinEvenWhenItHasAnAuthoredValue)
@@ -326,11 +320,11 @@ TEST_F(MaterialGraphCompilerTest, ReadsAnAuthoredSinkPinFromItsSlot)
     ASSERT_TRUE(result.success);
     const auto &slot = result.mapping.slots.at(Rapture::Graph_pinKey(SINK_ID, SINK_PIN_ALBEDO));
     EXPECT_EQ(slot.offset, 0u);
-    EXPECT_NE(result.functions[GBUFFER_PASS].glslBody.find("surf.albedo=vec3(uintBitsToFloat(u_graphPool.data[base + 0]), "
+    EXPECT_NE(result.functions[Rapture::GP_GBUFFER].glslBody.find("surf.albedo=vec3(uintBitsToFloat(u_graphPool.data[base + 0]), "
                                                                "uintBitsToFloat(u_graphPool.data[base + 1]), "
                                                                "uintBitsToFloat(u_graphPool.data[base + 2]));"),
               std::string::npos)
-        << result.functions[GBUFFER_PASS].glslBody;
+        << result.functions[Rapture::GP_GBUFFER].glslBody;
 }
 
 TEST_F(MaterialGraphCompilerTest, GivesAParameterANamedSlotHoldingItsDefault)
@@ -347,9 +341,9 @@ TEST_F(MaterialGraphCompilerTest, GivesAParameterANamedSlotHoldingItsDefault)
     EXPECT_EQ(result.parameters[0].offset, 0u);
     EXPECT_TRUE(result.mapping.slots.empty());
     EXPECT_EQ(result.defaults, (Rapture::GraphInstanceData{floatBits(0.3f)}));
-    EXPECT_NE(result.functions[GBUFFER_PASS].glslBody.find("float _n0=uintBitsToFloat(u_graphPool.data[base + 0]);"),
+    EXPECT_NE(result.functions[Rapture::GP_GBUFFER].glslBody.find("float _n0=uintBitsToFloat(u_graphPool.data[base + 0]);"),
               std::string::npos)
-        << result.functions[GBUFFER_PASS].glslBody;
+        << result.functions[Rapture::GP_GBUFFER].glslBody;
 }
 
 TEST_F(MaterialGraphCompilerTest, PacksParametersAndInlineValuesInDependencyOrder)
@@ -382,7 +376,7 @@ TEST_F(MaterialGraphCompilerTest, FeedsATextureParameterIntoATextureSample)
     EXPECT_EQ(result.defaults, (Rapture::GraphInstanceData{Rapture::MaterialManager::getDefaultTextureIndex()}));
     EXPECT_TRUE(result.textureRefs.empty());
 
-    const std::string &glsl = result.functions[GBUFFER_PASS].glslBody;
+    const std::string &glsl = result.functions[Rapture::GP_GBUFFER].glslBody;
     EXPECT_NE(glsl.find("uint _n0=u_graphPool.data[base + 0];"), std::string::npos) << glsl;
     EXPECT_NE(glsl.find("vec4 _n1=texture(u_textures[nonuniformEXT(_n0)], vec2(0.0, 0.0));"), std::string::npos) << glsl;
 }
@@ -482,7 +476,6 @@ TEST_F(MaterialGraphCompilerTest, EmitsTheSameGlslForGraphsThatDifferOnlyInName)
     CompileResult renamedResult = compileGraph(renamed);
     ASSERT_TRUE(namedResult.success);
     ASSERT_TRUE(renamedResult.success);
-    ASSERT_EQ(namedResult.functions.size(), renamedResult.functions.size());
     for (size_t pass = 0; pass < namedResult.functions.size(); ++pass) {
         EXPECT_EQ(namedResult.functions[pass].glslBody, renamedResult.functions[pass].glslBody);
         EXPECT_EQ(namedResult.functions[pass].glslBody.find("my"), std::string::npos);
@@ -500,9 +493,8 @@ TEST_F(MaterialGraphCompilerTest, CompilesATerrainGraphAgainstTheTerrainInputs)
     CompileResult result = compileGraph(graph);
     ASSERT_TRUE(result.success);
     EXPECT_EQ(result.domain, Rapture::GD_TERRAIN);
-    ASSERT_EQ(result.functions.size(), 1u);
 
-    const std::string &glsl = result.functions[GBUFFER_PASS].glslBody;
+    const std::string &glsl = result.functions[Rapture::GP_GBUFFER].glslBody;
     EXPECT_EQ(glsl.rfind("TerrainSurfaceData surf;\n", 0), 0u) << glsl;
     EXPECT_NE(glsl.find("int _n0=int(si.lod);"), std::string::npos) << glsl;
     EXPECT_NE(glsl.find("surf.roughness=float(_n0);"), std::string::npos) << glsl;

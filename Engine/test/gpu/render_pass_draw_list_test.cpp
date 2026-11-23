@@ -1,6 +1,7 @@
 #include "windowless_application_environment.h"
 
 #include "assets/materials/MaterialPipelineManager.h"
+#include "renderer/deferred/GBufferPass.h"
 #include <rapture/assets/asset_manager/ReservedAssets.h>
 #include <rapture/assets/materials/Material.h>
 #include <rapture/renderer/FrustumDrawList.h>
@@ -27,10 +28,11 @@ class RenderPassDrawListTest : public WindowlessGpuTest {
     static std::vector<Rapture::GraphicsPipeline *> materialPipelineOfEveryPacket(const Rapture::FrustumDrawList &frustumDrawList)
     {
         Rapture::MaterialPipelineManager &materialPipelines = Rapture::MaterialManager::getPipelineManager();
+        materialPipelines.waitForBuilds();
         std::vector<Rapture::GraphicsPipeline *> pipelines;
         for (const Rapture::FrustumDrawList::DrawPacket &packet : frustumDrawList.getPackets(0)) {
-            const Rapture::MaterialPipeline *materialPipeline = materialPipelines.getPipeline(packet.materialGraphId, Rapture::MRP_GBUFFER);
-            pipelines.push_back(materialPipeline != nullptr ? materialPipeline->pipeline.get() : nullptr);
+            pipelines.push_back(materialPipelines.getPipeline<Rapture::GraphicsPipeline>(
+                packet.materialGraphId, Rapture::GBufferPass::getMeshMaterialPipelineKind()));
         }
         return pipelines;
     }

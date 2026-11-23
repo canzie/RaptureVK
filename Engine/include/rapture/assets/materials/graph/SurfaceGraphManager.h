@@ -2,7 +2,6 @@
 #define RAPTURE__SURFACE_GRAPH_MANAGER_H
 
 #include <cstdint>
-#include <filesystem>
 #include <shared_mutex>
 #include <string>
 #include <string_view>
@@ -23,27 +22,30 @@ class MaterialPipelineManager;
 constexpr std::string_view MATERIAL_SURFACE_INCLUDE = "MaterialSurface.glsl";
 
 /**
- * @brief Owns compiled surface graphs, requests their pipelines and emits the generated GLSL dispatcher files
- *
- * Each registered graph gets a graphId that doubles as its case in the dispatchers.
+ * @brief How many graphs can be registered, every graph id is below it
+ */
+constexpr uint32_t MAX_GRAPHS = 4096;
+
+/**
+ * @brief Owns compiled surface graphs and requests their pipelines
  */
 class SurfaceGraphManager {
   public:
     /**
      * @brief Create the manager
-     * @param pipelines The pipeline manager every compiled graph requests its raster pipelines from
+     * @param pipelines The pipeline manager every compiled graph requests its pipelines from
      */
     explicit SurfaceGraphManager(MaterialPipelineManager &pipelines);
 
     /**
-     * @brief Compile a graph, assign it a graphId and request its raster pipelines
+     * @brief Compile a graph, assign it a graphId and request its pipelines
      * @param graph The authored graph to compile
-     * @return The assigned graphId, or INVALID_GRAPH_ID if compilation failed
+     * @return The assigned graphId, or INVALID_GRAPH_ID if compilation failed or MAX_GRAPHS graphs are registered
      */
     GraphId registerGraph(const MaterialGraph &graph);
 
     /**
-     * @brief Recompile a graph in place under its existing graphId and request its new raster pipelines
+     * @brief Recompile a graph in place under its existing graphId and request its new pipelines
      * @param graphId The graph to replace
      * @param graph The new authored graph
      * @return True if it recompiled successfully
@@ -51,24 +53,18 @@ class SurfaceGraphManager {
     bool updateGraph(GraphId graphId, const MaterialGraph &graph);
 
     /**
-     * @brief Write the generated GLSL file of every pass that has a dispatcher
-     * @param directory Destination directory for the generated pass files
-     * @return True if every file was written
+     * @brief How many graphs are registered, every registered graph id is below it
+     * @return The graph count
      */
-    bool writeGeneratedFiles(const std::filesystem::path &directory);
-
-    /**
-     * @brief Fire a source-changed event for every generated pass file so dependent shaders reload
-     */
-    void notifyShadersOfRegeneration() const;
+    uint32_t getGraphCount() const;
 
     /**
      * @brief The GLSL of one graph's pass as a single base material: the pass output struct and the graph's function
      * @param graphId The graph to emit
-     * @param passIndex The domain pass to emit
-     * @return The source, or empty if the id or pass is unknown
+     * @param pass The pass to emit
+     * @return The source, or empty if the id is unknown
      */
-    std::string getMaterialSurfaceSource(GraphId graphId, size_t passIndex) const;
+    std::string getMaterialSurfaceSource(GraphId graphId, GraphPass pass) const;
 
     /**
      * @brief Default instance pool a graph expects, for seeding a MaterialInstance
@@ -99,7 +95,7 @@ class SurfaceGraphManager {
     std::vector<Ref<ATexture>> getTextureRefs(GraphId graphId) const;
 
   private:
-    void requestRasterPipelines(GraphId graphId);
+    void requestPipelines(GraphId graphId);
 
   private:
     mutable std::shared_mutex m_mutex;

@@ -109,7 +109,7 @@ void MaterialInstance::refreshFromBaseMaterial()
             RP_CORE_INFO("'{}' drops its override of '{}', which its base material no longer has at the same type", m_name, id);
             continue;
         }
-        setValueParameter(id, override.value, graph_pinTypeComponents(parameter->type));
+        setValueParameter(id, override.value, Graph_pinTypeComponents(parameter->type));
     }
 
     for (const auto &[id, texture] : textureOverrides) {
@@ -134,9 +134,9 @@ void MaterialInstance::setValueParameter(const ParameterId &id, const PinValue &
     if (parameter == nullptr) {
         return;
     }
-    if (parameter->type == PinType::TEXTURE || graph_pinTypeComponents(parameter->type) != components) {
+    if (parameter->type == PinType::TEXTURE || Graph_pinTypeComponents(parameter->type) != components) {
         RP_CORE_ERROR("'{}' sets parameter '{}' with {} components, but it holds a {}", m_name, id, components,
-                      graph_pinTypeGlsl(parameter->type));
+                      Graph_pinTypeGlsl(parameter->type));
         return;
     }
 
@@ -155,7 +155,7 @@ void MaterialInstance::setParameter(const ParameterId &id, Ref<ATexture> texture
         return;
     }
     if (parameter->type != PinType::TEXTURE) {
-        RP_CORE_ERROR("'{}' sets a texture on parameter '{}', which holds a {}", m_name, id, graph_pinTypeGlsl(parameter->type));
+        RP_CORE_ERROR("'{}' sets a texture on parameter '{}', which holds a {}", m_name, id, Graph_pinTypeGlsl(parameter->type));
         return;
     }
 
@@ -380,7 +380,7 @@ std::unique_ptr<MaterialInstance> MaterialInstance::deserialize(std::span<const 
             RP_CORE_WARN("Material instance '{}' overrides '{}', which its base material no longer exposes", name, param);
             continue;
         }
-        instance->setValueParameter(param, value, graph_pinTypeComponents(parameter->type));
+        instance->setValueParameter(param, value, Graph_pinTypeComponents(parameter->type));
     }
 
     for (const auto &[param, textureHandle] : textureDeps) {

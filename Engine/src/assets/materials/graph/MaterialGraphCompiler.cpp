@@ -122,12 +122,12 @@ static std::string s_coerce(std::string_view expr, PinType from, PinType to)
 {
     if (from == to) return std::string(expr);
 
-    uint32_t fromComponents = graph_pinTypeComponents(from);
-    uint32_t toComponents = graph_pinTypeComponents(to);
+    uint32_t fromComponents = Graph_pinTypeComponents(from);
+    uint32_t toComponents = Graph_pinTypeComponents(to);
 
     // A scalar source converts or splats through the target type constructor
     if (fromComponents == 1) {
-        return std::string(graph_pinTypeGlsl(to)) + "(" + std::string(expr) + ")";
+        return std::string(Graph_pinTypeGlsl(to)) + "(" + std::string(expr) + ")";
     }
     // A vector into a scalar takes the first channel, converting to int if needed
     if (toComponents == 1) {
@@ -175,7 +175,7 @@ static std::string s_poolRead(GraphBufferOffset offset, PinType type)
 // Write a value's component bit patterns into the slice, growing it to fit
 static void s_packValue(GraphInstanceData &slice, GraphBufferOffset offset, const PinValue &value, PinType type)
 {
-    uint32_t components = graph_pinTypeComponents(type);
+    uint32_t components = Graph_pinTypeComponents(type);
     if (slice.size() < offset + components) slice.resize(offset + components, 0u);
 
     if (type == PinType::INT) {
@@ -417,7 +417,7 @@ static void s_reportDeadNodes(const GraphContext &ctx, const std::vector<uint32_
 static GraphBufferOffset s_reserveSlot(GraphInstanceData &defaults, GraphBufferOffset &next, PinType type)
 {
     GraphBufferOffset offset = next;
-    next += graph_pinTypeComponents(type);
+    next += Graph_pinTypeComponents(type);
     if (defaults.size() < next) {
         defaults.resize(next, 0u);
     }
@@ -562,7 +562,7 @@ static std::string s_emitLocals(const GraphContext &ctx, const std::vector<uint3
             } else {
                 expr = s_emitNodeExpr(ctx, *def, *node, layout, emitted, exprTemplate);
             }
-            body += std::string(graph_pinTypeGlsl(outPin.type)) + " " + var + "=" + expr + ";\n";
+            body += std::string(Graph_pinTypeGlsl(outPin.type)) + " " + var + "=" + expr + ";\n";
             emitted[Graph_pinKey(nodeId, pin)] = {std::move(var), outPin.type};
         }
     }
@@ -622,7 +622,7 @@ static std::string s_emitFieldValue(const GraphContext &ctx, const GraphOutputFi
 /**
  * @brief The nodes feeding the sink pins this pass's fields drive, its topo roots
  */
-static std::vector<uint32_t> s_passRoots(const GraphContext &ctx, const GraphPass &pass)
+static std::vector<uint32_t> s_passRoots(const GraphContext &ctx, const GraphPassDefinition &pass)
 {
     std::vector<uint32_t> roots;
     for (const auto &field : pass.fields) {
@@ -640,7 +640,7 @@ static std::vector<uint32_t> s_passRoots(const GraphContext &ctx, const GraphPas
 /**
  * @brief Compile one pass to its GLSL function body: DCE from the pass roots, locals, then field writes
  */
-static CompiledFunction s_emitPass(const GraphContext &ctx, const GraphPass &pass, size_t passIndex, const SliceLayout &layout)
+static CompiledFunction s_emitPass(const GraphContext &ctx, const GraphPassDefinition &pass, const SliceLayout &layout)
 {
     std::vector<uint32_t> order;
     s_topoSort(ctx, s_passRoots(ctx, pass), order);
@@ -652,7 +652,6 @@ static CompiledFunction s_emitPass(const GraphContext &ctx, const GraphPass &pas
     }
 
     CompiledFunction function;
-    function.passIndex = passIndex;
     function.glslBody = std::string(pass.structName) + " surf;\n" + body + "return surf;\n";
     return function;
 }
@@ -713,8 +712,8 @@ CompileResult MaterialGraphCompiler::compile(const MaterialGraph &graph)
     SliceLayout layout;
     s_assignResources(ctx, fullOrder, layout, result);
 
-    for (size_t passIndex = 0; passIndex < domain->passes.size(); ++passIndex) {
-        result.functions.push_back(s_emitPass(ctx, domain->passes[passIndex], passIndex, layout));
+    for (uint32_t pass = 0; pass < GP_COUNT; ++pass) {
+        result.functions[pass] = s_emitPass(ctx, domain->passes[pass], layout);
     }
 
     result.success = true;

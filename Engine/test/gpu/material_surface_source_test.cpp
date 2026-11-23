@@ -34,7 +34,7 @@ class MaterialSurfaceSource : public WindowlessGpuTest {
      * @return The path of the written shader
      */
     static std::filesystem::path writeShaderCallingTheMaterialFunction(const Rapture::GraphDomainDefinition &domain,
-                                                                        const Rapture::GraphPass &pass)
+                                                                        const Rapture::GraphPassDefinition &pass)
     {
         std::string source = "#version 460\n"
                              "#extension GL_EXT_nonuniform_qualifier : require\n"
@@ -72,9 +72,9 @@ class MaterialSurfaceSource : public WindowlessGpuTest {
         ASSERT_NE(domain, nullptr);
 
         Rapture::ShaderCompiler compiler;
-        for (size_t passIndex = 0; passIndex < domain->passes.size(); ++passIndex) {
-            const Rapture::GraphPass &pass = domain->passes[passIndex];
-            std::string surfaceSource = graphs.getMaterialSurfaceSource(graphId, passIndex);
+        for (uint32_t passIndex = 0; passIndex < Rapture::GP_COUNT; ++passIndex) {
+            const Rapture::GraphPassDefinition &pass = domain->passes[passIndex];
+            std::string surfaceSource = graphs.getMaterialSurfaceSource(graphId, static_cast<Rapture::GraphPass>(passIndex));
             ASSERT_FALSE(surfaceSource.empty());
 
             Rapture::ShaderCompileInfo compileInfo;
@@ -112,18 +112,14 @@ TEST_F(MaterialSurfaceSource, NamesTheFunctionByThePassNotTheGraph)
     Rapture::GraphId graphId = graphIdOfBase(Rapture::RE_GLTF_BASE_MATERIAL);
     ASSERT_NE(graphId, Rapture::INVALID_GRAPH_ID);
 
-    std::string source = Rapture::MaterialManager::getSurfaceGraphManager().getMaterialSurfaceSource(graphId, 0);
+    std::string source = Rapture::MaterialManager::getSurfaceGraphManager().getMaterialSurfaceSource(graphId, Rapture::GP_GBUFFER);
     EXPECT_NE(source.find("SurfaceData evalMaterialSurface(SurfaceInputs si, uint base){\n"), std::string::npos) << source;
     EXPECT_EQ(source.find("evalSurface_"), std::string::npos) << source;
     EXPECT_EQ(source.find("glTF"), std::string::npos) << source;
 }
 
-TEST_F(MaterialSurfaceSource, IsEmptyForAnUnknownGraphOrPass)
+TEST_F(MaterialSurfaceSource, IsEmptyForAnUnknownGraph)
 {
     Rapture::SurfaceGraphManager &graphs = Rapture::MaterialManager::getSurfaceGraphManager();
-    EXPECT_TRUE(graphs.getMaterialSurfaceSource(Rapture::INVALID_GRAPH_ID, 0).empty());
-
-    Rapture::GraphId graphId = graphIdOfBase(Rapture::RE_TERRAIN_MATERIAL);
-    ASSERT_NE(graphId, Rapture::INVALID_GRAPH_ID);
-    EXPECT_TRUE(graphs.getMaterialSurfaceSource(graphId, 1).empty());
+    EXPECT_TRUE(graphs.getMaterialSurfaceSource(Rapture::INVALID_GRAPH_ID, Rapture::GP_GBUFFER).empty());
 }

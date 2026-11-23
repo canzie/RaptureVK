@@ -1,7 +1,7 @@
 #ifndef RAPTURE__GRAPH_DOMAIN_H
 #define RAPTURE__GRAPH_DOMAIN_H
 
-#include <cstddef>
+#include <array>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -23,9 +23,13 @@ enum GraphDomain {
 };
 
 /**
- * @brief The pass index every domain keeps its G-buffer pass at
+ * @brief The surface functions a graph compiles to: the full G-buffer surface and the reduced diffuse surface
  */
-constexpr size_t GRAPH_GBUFFER_PASS = 0;
+enum GraphPass {
+    GP_GBUFFER,
+    GP_DIFFUSE,
+    GP_COUNT
+};
 
 #define RP_GRAPH_DOMAINS(X) X(GD_SURFACE) X(GD_TERRAIN)
 
@@ -63,27 +67,20 @@ struct GraphInputDef {
 struct GraphOutputField {
     std::string_view name = {};
     PinType type = PinType::FLOAT;
-    std::string_view fallback = {};         // value when the field's sink pin is unconnected in a known graph
-    std::string_view errorFallback = {};    // value in the unknown-graph dispatcher fallback, empty uses fallback
+    std::string_view fallback = {};         // value when the field's sink pin is unconnected
     bool constant = false;                  // no sink pin, always the fallback
     std::string_view glslTypeOverride = {}; // struct field type when it is not a PinType
 };
 
 /**
- * @brief One generated GLSL pass of a domain: an output struct, a material function, and optionally a dispatcher file
+ * @brief How one domain emits one pass: an output struct and a material function
  *
  * Each graph compiles to one function per pass, all reading the same instance slice. The struct
- * definition, the per-field assignments, and the dispatcher fallback all derive from fields.
- * A pass without a fileName has no dispatcher and is only compiled per base material.
+ * definition and the per-field assignments derive from fields.
  */
-struct GraphPass {
-    std::string_view id;             // e.g. "gbuffer"
+struct GraphPassDefinition {
     std::string_view structName;     // output struct, e.g. "SurfaceData"
     std::string_view materialFunctionName; // one base material's function, e.g. "evalMaterialSurface"
-    std::string_view funcPrefix;     // per-graph function prefix in the dispatcher file, e.g. "evalSurfaceDiffuse_"
-    std::string_view dispatcherName; // e.g. "evalSurfaceGraphDiffuse"
-    std::string_view fileName;       // generated dispatcher file, e.g. "SurfaceGraphsDiffuse.glsl"
-    std::string_view guard;          // include guard macro of the dispatcher file
     std::vector<GraphOutputField> fields;
 };
 
@@ -95,7 +92,7 @@ struct GraphDomainDefinition {
     GraphNodeType sinkType = GraphNodeType::SURFACE_OUTPUT;
     std::string_view inputStructName;  // generated function parameter type, e.g. "SurfaceInputs"
     std::vector<GraphInputDef> inputs; // what {$name} in a node template may resolve to
-    std::vector<GraphPass> passes;     // passes[0] is the full pass
+    std::array<GraphPassDefinition, GP_COUNT> passes;
 
     /**
      * @brief Look up an input this domain provides

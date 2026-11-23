@@ -1,6 +1,9 @@
 #include <rapture/app/Application.h>
 
+#include "assets/materials/MaterialPipelineManager.h"
 #include "core/jobs/JobSystem.h"
+#include "renderer/deferred/GBufferPass.h"
+#include "renderer/gi/ddgi/DynamicDiffuseGI.h"
 #include <rapture/assets/asset_manager/AssetManager.h>
 #include <rapture/assets/materials/Material.h>
 #include <rapture/core/events/Events.h>
@@ -94,6 +97,12 @@ Application::Application(const ApplicationConfig &config) : m_running(true), m_i
     m_viewportManager = std::make_unique<ViewportManager>(m_vulkanContext->getRenderContext());
 
     MaterialManager::init();
+
+    MaterialPipelineManager &materialPipelines = MaterialManager::getPipelineManager();
+    GBufferPass::registerMaterialPipelines(materialPipelines);
+    DynamicDiffuseGI::registerMaterialPipelines(materialPipelines);
+    // the builtin base materials draw from the first frame
+    materialPipelines.waitForBuilds();
 
     AssetManager::registerBuiltinAssets();
 

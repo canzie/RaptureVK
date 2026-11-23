@@ -8,6 +8,7 @@
 #include <rapture/assets/materials/Material.h>
 #include <rapture/assets/materials/MaterialInstance.h>
 #include <rapture/core/ecs/entity_accessor.h>
+#include <rapture/core/utils/EnginePaths.h>
 #include <rapture/core/utils/TracyProfiler.h>
 #include <rapture/renderer/generators/terrain/TerrainTypes.h>
 #include <rapture/scene/components/Components.h>
@@ -16,6 +17,7 @@
 #include <cstdint>
 #include <cstdio>
 #include <cstring>
+#include <string_view>
 
 namespace Rapture {
 
@@ -43,6 +45,163 @@ struct TerrainGBufferPushConstants {
 };
 
 static constexpr uint32_t GBUFFER_ATTACHMENT_COUNT = 4;
+
+static constexpr std::string_view GLSL_SHADER_DIRECTORY = "glsl";
+static constexpr std::string_view MESH_VERTEX_SHADER = "GBuffer.vs.glsl";
+static constexpr std::string_view MESH_FRAGMENT_SHADER = "GBuffer.fs.glsl";
+static constexpr std::string_view TERRAIN_VERTEX_SHADER = "terrain/terrain_gbuffer.vs.glsl";
+static constexpr std::string_view TERRAIN_FRAGMENT_SHADER = "terrain/terrain_gbuffer.fs.glsl";
+static constexpr std::string_view SKINNED_MESH_MACRO = "IS_SKINNED_MESH";
+
+MaterialPipelineKind GBufferPass::s_meshPipelineKind = INVALID_MATERIAL_PIPELINE_KIND;
+MaterialPipelineKind GBufferPass::s_skinnedMeshPipelineKind = INVALID_MATERIAL_PIPELINE_KIND;
+MaterialPipelineKind GBufferPass::s_terrainPipelineKind = INVALID_MATERIAL_PIPELINE_KIND;
+
+/**
+ * @brief Create the G-buffer pipeline state around a compiled material shader
+ */
+static std::unique_ptr<GraphicsPipeline> s_createGBufferPipeline(Shader &shader, bool terrain)
+{
+    VulkanContext &vc = Application::getInstance().getVulkanContext();
+
+    std::vector<VkDynamicState> dynamicStates = {VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR};
+    if (!terrain) {
+        dynamicStates.push_back(VK_DYNAMIC_STATE_VERTEX_INPUT_EXT);
+    } else if (vc.isExtendedDynamicState3Enabled()) {
+        dynamicStates.push_back(VK_DYNAMIC_STATE_POLYGON_MODE_EXT);
+    }
+
+    VkPipelineDynamicStateCreateInfo dynamicState{};
+    dynamicState.sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO;
+    dynamicState.dynamicStateCount = static_cast<uint32_t>(dynamicStates.size());
+    dynamicState.pDynamicStates = dynamicStates.data();
+
+    // vertices are pulled in the vertex shader, and terrain builds them from gl_VertexIndex and the heightmap
+    VkPipelineVertexInputStateCreateInfo vertexInputInfo{};
+    vertexInputInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
+
+    VkPipelineInputAssemblyStateCreateInfo inputAssembly{};
+    inputAssembly.sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO;
+    inputAssembly.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
+    inputAssembly.primitiveRestartEnable = VK_FALSE;
+
+    // viewport and scissor are dynamic, these only fill the counts
+    VkViewport viewport{0.0f, 0.0f, 1.0f, 1.0f, 0.0f, 1.0f};
+    VkRect2D scissor{{0, 0}, {1, 1}};
+
+    VkPipelineViewportStateCreateInfo viewportState{};
+    viewportState.sType = VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO;
+    viewportState.viewportCount = 1;
+    viewportState.pViewports = &viewport;
+    viewportState.scissorCount = 1;
+    viewportState.pScissors = &scissor;
+
+    VkPipelineRasterizationStateCreateInfo rasterizer{};
+    rasterizer.sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO;
+    rasterizer.depthClampEnable = VK_FALSE;
+    rasterizer.rasterizerDiscardEnable = VK_FALSE;
+    rasterizer.polygonMode = VK_POLYGON_MODE_FILL;
+    rasterizer.lineWidth = 1.0f;
+    rasterizer.cullMode = VK_CULL_MODE_BACK_BIT;
+    rasterizer.frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE;
+    rasterizer.depthBiasEnable = VK_FALSE;
+
+    VkPipelineMultisampleStateCreateInfo multisampling{};
+    multisampling.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO;
+    multisampling.sampleShadingEnable = VK_FALSE;
+    multisampling.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
+
+    const FramebufferSpecification framebufferSpec = GBufferPass::getFramebufferSpecification();
+
+    VkPipelineColorBlendAttachmentState colorBlendAttachment{};
+    colorBlendAttachment.colorWriteMask =
+        VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
+    colorBlendAttachment.blendEnable = VK_FALSE;
+    std::vector<VkPipelineColorBlendAttachmentState> colorBlendAttachments(framebufferSpec.colorAttachments.size(),
+                                                                           colorBlendAttachment);
+
+    VkPipelineColorBlendStateCreateInfo colorBlending{};
+    colorBlending.sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO;
+    colorBlending.logicOpEnable = VK_FALSE;
+    colorBlending.logicOp = VK_LOGIC_OP_COPY;
+    colorBlending.attachmentCount = static_cast<uint32_t>(colorBlendAttachments.size());
+    colorBlending.pAttachments = colorBlendAttachments.data();
+
+    VkPipelineDepthStencilStateCreateInfo depthStencil{};
+    depthStencil.sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO;
+    depthStencil.depthTestEnable = VK_TRUE;
+    depthStencil.depthWriteEnable = VK_TRUE;
+    depthStencil.depthCompareOp = VK_COMPARE_OP_LESS_OR_EQUAL;
+    depthStencil.depthBoundsTestEnable = VK_FALSE;
+    depthStencil.stencilTestEnable = VK_FALSE;
+    depthStencil.minDepthBounds = 0.0f;
+    depthStencil.maxDepthBounds = 1.0f;
+
+    GraphicsPipelineConfiguration config;
+    config.dynamicState = dynamicState;
+    config.inputAssemblyState = inputAssembly;
+    config.viewportState = viewportState;
+    config.rasterizationState = rasterizer;
+    config.multisampleState = multisampling;
+    config.colorBlendState = colorBlending;
+    config.vertexInputState = vertexInputInfo;
+    config.depthStencilState = depthStencil;
+    config.framebufferSpec = framebufferSpec;
+    config.shader = &shader;
+
+    return std::make_unique<GraphicsPipeline>(config);
+}
+
+/**
+ * @brief Compile one base material's G-buffer shader and build its pipeline
+ */
+static std::unique_ptr<MaterialPipeline> s_buildGBufferMaterialPipeline(ShaderCompileInfo compileInfo, std::string_view vertexShader,
+                                                                        std::string_view fragmentShader, bool terrain)
+{
+    const std::filesystem::path glslDirectory = EnginePaths::shaderDirectory() / GLSL_SHADER_DIRECTORY;
+    compileInfo.includePath = glslDirectory;
+
+    const std::filesystem::path fragmentPath = glslDirectory / fragmentShader;
+    auto built = std::make_unique<MaterialPipeline>();
+    auto shader = std::make_unique<Shader>(glslDirectory / vertexShader, fragmentPath, std::move(compileInfo));
+    if (!shader->isReady()) {
+        RP_CORE_ERROR("Failed to compile the material shader from {}", fragmentPath.string());
+        return nullptr;
+    }
+
+    built->pipeline = s_createGBufferPipeline(*shader, terrain);
+    built->shader = std::move(shader);
+    return built;
+}
+
+void GBufferPass::registerMaterialPipelines(MaterialPipelineManager &pipelines)
+{
+    s_meshPipelineKind = pipelines.registerPipelineKind({
+        .domain = GD_SURFACE,
+        .graphPass = GP_GBUFFER,
+        .buildPipeline =
+            [](ShaderCompileInfo compileInfo) {
+                return s_buildGBufferMaterialPipeline(std::move(compileInfo), MESH_VERTEX_SHADER, MESH_FRAGMENT_SHADER, false);
+            },
+    });
+    s_skinnedMeshPipelineKind = pipelines.registerPipelineKind({
+        .domain = GD_SURFACE,
+        .graphPass = GP_GBUFFER,
+        .buildPipeline =
+            [](ShaderCompileInfo compileInfo) {
+                compileInfo.macros.emplace_back(std::string(SKINNED_MESH_MACRO));
+                return s_buildGBufferMaterialPipeline(std::move(compileInfo), MESH_VERTEX_SHADER, MESH_FRAGMENT_SHADER, false);
+            },
+    });
+    s_terrainPipelineKind = pipelines.registerPipelineKind({
+        .domain = GD_TERRAIN,
+        .graphPass = GP_GBUFFER,
+        .buildPipeline =
+            [](ShaderCompileInfo compileInfo) {
+                return s_buildGBufferMaterialPipeline(std::move(compileInfo), TERRAIN_VERTEX_SHADER, TERRAIN_FRAGMENT_SHADER, true);
+            },
+    });
+}
 
 GBufferPass::GBufferPass(float width, float height, uint32_t framesInFlight)
     : m_width(width), m_height(height), m_framesInFlight(framesInFlight), m_currentFrame(0)
@@ -161,9 +320,8 @@ void GBufferPass::recordEntityCommands(CommandBuffer *secondaryCb, const RenderP
     m_pipelineOfPacket.clear();
     for (const FrustumDrawList::DrawPacket &packet : packets) {
         bool hasJoints = vertexInputs[packet.vertexInputIndex].hasJoints;
-        const MaterialPipeline *materialPipeline =
-            materialPipelines.getPipeline(packet.materialGraphId, hasJoints ? MRP_SKINNED_GBUFFER : MRP_GBUFFER);
-        m_pipelineOfPacket.push_back(materialPipeline != nullptr ? materialPipeline->pipeline.get() : nullptr);
+        MaterialPipelineKind kind = hasJoints ? s_skinnedMeshPipelineKind : s_meshPipelineKind;
+        m_pipelineOfPacket.push_back(materialPipelines.getPipeline<GraphicsPipeline>(packet.materialGraphId, kind));
     }
     m_drawList->build(*cameraDrawList, currentFrame, m_pipelineOfPacket);
 
@@ -341,13 +499,13 @@ void GBufferPass::recordTerrainCommands(CommandBuffer *commandBuffer, Scene &act
         return;
     }
 
-    const MaterialPipeline *terrainPipeline =
-        MaterialManager::getPipelineManager().getPipeline(terrain.getMaterial()->getData().graphId, MRP_TERRAIN_GBUFFER);
+    GraphicsPipeline *terrainPipeline = MaterialManager::getPipelineManager().getPipeline<GraphicsPipeline>(
+        terrain.getMaterial()->getData().graphId, s_terrainPipelineKind);
     if (terrainPipeline == nullptr) {
         return;
     }
 
-    terrainPipeline->pipeline->bind(commandBuffer->getCommandBufferVk());
+    terrainPipeline->bind(commandBuffer->getCommandBufferVk());
 
     auto &app = Application::getInstance();
     auto &vc = app.getVulkanContext();
@@ -370,9 +528,9 @@ void GBufferPass::recordTerrainCommands(CommandBuffer *commandBuffer, Scene &act
     scissor.extent = {static_cast<uint32_t>(m_width), static_cast<uint32_t>(m_height)};
     vkCmdSetScissor(commandBuffer->getCommandBufferVk(), 0, 1, &scissor);
 
-    m_rc->descriptorManager->bindSet(0, commandBuffer, *terrainPipeline->pipeline); // Camera + chunk data SSBOs
-    m_rc->descriptorManager->bindSet(1, commandBuffer, *terrainPipeline->pipeline); // Materials
-    m_rc->descriptorManager->bindSet(3, commandBuffer, *terrainPipeline->pipeline); // Bindless textures
+    m_rc->descriptorManager->bindSet(0, commandBuffer, *terrainPipeline); // Camera + chunk data SSBOs
+    m_rc->descriptorManager->bindSet(1, commandBuffer, *terrainPipeline); // Materials
+    m_rc->descriptorManager->bindSet(3, commandBuffer, *terrainPipeline); // Bindless textures
 
     const auto &terrainConfig = terrain.getConfig();
 
@@ -417,8 +575,8 @@ void GBufferPass::recordTerrainCommands(CommandBuffer *commandBuffer, Scene &act
         pc.terrainWorldSize = terrainConfig.terrainWorldSize;
         pc.materialIndex = materialIndex;
 
-        vkCmdPushConstants(commandBuffer->getCommandBufferVk(), terrainPipeline->pipeline->getPipelineLayoutVk(),
-                           terrainPipeline->pipeline->getPushConstantStages(), 0, sizeof(TerrainGBufferPushConstants), &pc);
+        vkCmdPushConstants(commandBuffer->getCommandBufferVk(), terrainPipeline->getPipelineLayoutVk(),
+                           terrainPipeline->getPushConstantStages(), 0, sizeof(TerrainGBufferPushConstants), &pc);
 
         VkBuffer indirectBuffer = cullBuffers->indirectBuffers[lod]->getBufferVk();
         VkDeviceSize countOffset = lod * sizeof(uint32_t);

@@ -104,18 +104,17 @@ static void s_validateDomain(const GraphDomainDefinition &domain)
         return;
     }
 
-    for (const auto &pass : domain.passes) {
+    for (const GraphPassDefinition &pass : domain.passes) {
+        RP_ASSERT(!pass.structName.empty() && !pass.materialFunctionName.empty() && !pass.fields.empty(),
+                  "graph domain '{}' leaves the pass emitting '{}' undefined", domainName, pass.structName);
         for (const auto &field : pass.fields) {
-            // A fallback is emitted verbatim into both the pass function and the dispatcher, so it
-            // reads the domain's inputs through the same {$name} indirection a node template does
-            for (std::string_view text : {field.fallback, field.errorFallback}) {
-                std::string probe(text);
-                std::string missing = Graph_substituteDomainInputs(probe, domain);
-                RP_ASSERT(missing.empty(),
-                          "graph domain '{}' pass '{}' field '{}' falls back on the input '{}', which the domain does not "
-                          "provide",
-                          domainName, pass.id, field.name, missing);
-            }
+            // A fallback is emitted verbatim into the pass function, so it reads the domain's inputs
+            // through the same {$name} indirection a node template does
+            std::string probe(field.fallback);
+            std::string missing = Graph_substituteDomainInputs(probe, domain);
+            RP_ASSERT(missing.empty(),
+                      "graph domain '{}' pass '{}' field '{}' falls back on the input '{}', which the domain does not provide",
+                      domainName, pass.structName, field.name, missing);
 
             if (field.constant) {
                 continue;
@@ -127,13 +126,13 @@ static void s_validateDomain(const GraphDomainDefinition &domain)
                     break;
                 }
             }
-            RP_ASSERT(pin != nullptr, "graph domain '{}' pass '{}' binds field '{}' with no matching sink pin", domainName, pass.id,
+            RP_ASSERT(pin != nullptr, "graph domain '{}' pass '{}' binds field '{}' with no matching sink pin", domainName, pass.structName,
                       field.name);
             if (pin == nullptr) {
                 continue;
             }
             RP_ASSERT(pin->type == field.type, "graph domain '{}' pass '{}' field '{}' is typed '{}' but its sink pin is '{}'",
-                      domainName, pass.id, field.name, graph_pinTypeGlsl(field.type), graph_pinTypeGlsl(pin->type));
+                      domainName, pass.structName, field.name, Graph_pinTypeGlsl(field.type), Graph_pinTypeGlsl(pin->type));
         }
     }
 }
@@ -174,47 +173,49 @@ void GraphDomainRegistry::registerDomain(GraphDomainDefinition domain)
 static std::vector<GraphOutputField> s_surfaceOutputFields()
 {
     return {
-        {.name = "albedo", .type = PinType::VEC3, .fallback = "vec3(1.0)", .errorFallback = "vec3(1.0, 0.0, 1.0)"},
+        {.name = "albedo", .type = PinType::VEC3, .fallback = "vec3(1.0)"},
         {.name = "normal", .type = PinType::VEC3, .fallback = "normalize({$worldNormal})"},
         {.name = "roughness", .type = PinType::FLOAT, .fallback = "0.5"},
         {.name = "metallic", .type = PinType::FLOAT, .fallback = "0.0"},
         {.name = "ao", .type = PinType::FLOAT, .fallback = "1.0"},
         // Dielectric F0, already folded from OpenPBR's specular_weight and specular_ior. 0.04 is ior 1.5
         {.name = "specular", .type = PinType::FLOAT, .fallback = "0.04"},
-        {.name = "emission", .type = PinType::VEC4, .fallback = "vec4(1.0)", .errorFallback = "vec4(0.0)"},
+        {.name = "emission", .type = PinType::VEC4, .fallback = "vec4(1.0)"},
         {.name = "emissiveStrength", .type = PinType::FLOAT, .fallback = "0.0"},
         {.name = "shadingModelId", .fallback = "SM_OPENPBR_STANDARD", .constant = true, .glslTypeOverride = "uint"},
     };
 }
 
 /**
- * @brief The Surface domain: mesh geometry with a uv and a tangent frame, rastered and ray traced
+ * @brief The fields of the reduced diffuse pass: albedo and emission only, mesh normal, no PBR channels
+ *
+ * Its smaller root set lets the compiler prune any node feeding only the dropped channels.
+ */
+static std::vector<GraphOutputField> s_diffuseOutputFields()
+{
+    return {
+        {.name = "albedo", .type = PinType::VEC3, .fallback = "vec3(1.0)"},
+        {.name = "normal", .type = PinType::VEC3, .fallback = "normalize({$worldNormal})"},
+        {.name = "emission", .type = PinType::VEC4, .fallback = "vec4(1.0)"},
+        {.name = "emissiveStrength", .type = PinType::FLOAT, .fallback = "0.0"},
+    };
+}
+
+/**
+ * @brief The Surface domain: mesh geometry with a uv and a tangent frame
  */
 static void s_registerSurfaceDomain()
 {
     // The full G-buffer pass: every surface channel, plus the constant shading model id
-    GraphPass gbuffer;
-    gbuffer.id = "gbuffer";
+    GraphPassDefinition gbuffer;
     gbuffer.structName = "SurfaceData";
     gbuffer.materialFunctionName = "evalMaterialSurface";
     gbuffer.fields = s_surfaceOutputFields();
 
-    // The reduced diffuse pass for RT/DDGI: albedo and emission only, mesh normal, no PBR channels.
-    // Its smaller root set lets the compiler prune any node feeding only the dropped channels.
-    GraphPass diffuse;
-    diffuse.id = "diffuse";
+    GraphPassDefinition diffuse;
     diffuse.structName = "SurfaceDataDiffuse";
-    diffuse.funcPrefix = "evalSurfaceDiffuse_";
-    diffuse.dispatcherName = "evalSurfaceGraphDiffuse";
     diffuse.materialFunctionName = "evalMaterialSurfaceDiffuse";
-    diffuse.fileName = "SurfaceGraphsDiffuse.glsl";
-    diffuse.guard = "SURFACE_GRAPHS_DIFFUSE_GLSL";
-    diffuse.fields = {
-        {.name = "albedo", .type = PinType::VEC3, .fallback = "vec3(1.0)", .errorFallback = "vec3(1.0, 0.0, 1.0)"},
-        {.name = "normal", .type = PinType::VEC3, .fallback = "normalize({$worldNormal})"},
-        {.name = "emission", .type = PinType::VEC4, .fallback = "vec4(1.0)", .errorFallback = "vec4(0.0)"},
-        {.name = "emissiveStrength", .type = PinType::FLOAT, .fallback = "0.0"},
-    };
+    diffuse.fields = s_diffuseOutputFields();
 
     GraphDomainDefinition surface;
     surface.id = GD_SURFACE;
@@ -227,24 +228,29 @@ static void s_registerSurfaceDomain()
         {.name = "tangent", .type = PinType::VEC3, .glslExpr = "si.tangent"},
         {.name = "bitangent", .type = PinType::VEC3, .glslExpr = "si.bitangent"},
     };
-    surface.passes = {std::move(gbuffer), std::move(diffuse)};
+    surface.passes[GP_GBUFFER] = std::move(gbuffer);
+    surface.passes[GP_DIFFUSE] = std::move(diffuse);
 
     GraphDomainRegistry::registerDomain(std::move(surface));
 }
 
 /**
- * @brief The Terrain domain: heightmap chunks with no vertex attributes, raster only
+ * @brief The Terrain domain: heightmap chunks with no vertex attributes
  *
  * A sampled noise field costs nothing unless a node reads it, since an input is an expression
  * substituted into the node that names it, not a field computed ahead of the call.
  */
 static void s_registerTerrainDomain()
 {
-    GraphPass gbuffer;
-    gbuffer.id = "gbuffer";
+    GraphPassDefinition gbuffer;
     gbuffer.structName = "TerrainSurfaceData";
     gbuffer.materialFunctionName = "evalMaterialTerrainSurface";
     gbuffer.fields = s_surfaceOutputFields();
+
+    GraphPassDefinition diffuse;
+    diffuse.structName = "TerrainSurfaceDataDiffuse";
+    diffuse.materialFunctionName = "evalMaterialTerrainSurfaceDiffuse";
+    diffuse.fields = s_diffuseOutputFields();
 
     GraphDomainDefinition terrain;
     terrain.id = GD_TERRAIN;
@@ -265,7 +271,8 @@ static void s_registerTerrainDomain()
          .type = PinType::FLOAT,
          .glslExpr = "texture(u_textures[nonuniformEXT(si.peaksValleysTex)], si.uv).r"},
     };
-    terrain.passes = {std::move(gbuffer)};
+    terrain.passes[GP_GBUFFER] = std::move(gbuffer);
+    terrain.passes[GP_DIFFUSE] = std::move(diffuse);
 
     GraphDomainRegistry::registerDomain(std::move(terrain));
 }

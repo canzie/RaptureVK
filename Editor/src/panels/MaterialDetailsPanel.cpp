@@ -133,7 +133,7 @@ class MaterialSection : public PropertySection {
                 }
 
                 s_readParameter(m_material, parameter, m_values[i]);
-                const std::span<float> values(m_values[i].data(), Rapture::graph_pinTypeComponents(parameter.type));
+                const std::span<float> values(m_values[i].data(), Rapture::Graph_pinTypeComponents(parameter.type));
                 rowFloatFields(t, label, values, parameter.type == Rapture::PinType::INT,
                                [this, i]() { s_writeParameter(m_material, m_parameters[i], m_values[i]); });
             }

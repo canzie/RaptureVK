@@ -46,7 +46,7 @@ void Graph_scanRequiredInputs(std::string_view templateStr, std::vector<std::str
     }
 }
 
-const char *graph_pinTypeGlsl(PinType type)
+const char *Graph_pinTypeGlsl(PinType type)
 {
     switch (type) {
     case PinType::FLOAT:
@@ -65,7 +65,7 @@ const char *graph_pinTypeGlsl(PinType type)
     return "vec4";
 }
 
-uint32_t graph_pinTypeComponents(PinType type)
+uint32_t Graph_pinTypeComponents(PinType type)
 {
     switch (type) {
     case PinType::FLOAT:

@@ -241,7 +241,7 @@ class ShaderStackUsage : public WindowlessGpuTest {
         if (material) {
             compileInfo.inMemoryIncludes.emplace(std::string(Rapture::MATERIAL_SURFACE_INCLUDE),
                                                  Rapture::MaterialManager::getSurfaceGraphManager().getMaterialSurfaceSource(
-                                                     material->getGraphId(), Rapture::GRAPH_GBUFFER_PASS));
+                                                     material->getGraphId(), Rapture::GP_GBUFFER));
         }
         return compileInfo;
     }

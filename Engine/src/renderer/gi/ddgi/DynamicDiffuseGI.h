@@ -11,6 +11,7 @@
 #include <glm/glm.hpp>
 
 #include <rapture/gpu/buffers/Buffers.h>
+#include <rapture/gpu/buffers/StorageBuffer.h>
 #include <rapture/gpu/buffers/UniformBuffer.h>
 #include <rapture/gpu/command_buffers/CommandBuffer.h>
 #include <rapture/gpu/command_buffers/CommandPool.h>
@@ -19,6 +20,7 @@
 #include <rapture/gpu/textures/Texture.h>
 #include <rapture/scene/Scene.h>
 
+#include "assets/materials/MaterialPipelineManager.h"
 #include "core/utils/TextureFlattener.h"
 #include <rapture/gpu/pipelines/ComputePipeline.h>
 #include <rapture/gpu/vulkan_context/VulkanQueue.h>
@@ -55,6 +57,12 @@ class DynamicDiffuseGI {
   public:
     DynamicDiffuseGI(uint32_t framesInFlight);
     ~DynamicDiffuseGI();
+
+    /**
+     * @brief Register the pipeline every base material shades its probe ray hits with
+     * @param pipelines The manager owning it
+     */
+    static void registerMaterialPipelines(MaterialPipelineManager &pipelines);
 
     /**
      * @brief Records and submits one probe update, skipped while the previous update is still being recorded
@@ -110,7 +118,9 @@ class DynamicDiffuseGI {
     void recordAndSubmitProbeUpdate(Scene &scene, uint32_t frameIndex);
 
     void beginWritingProbeTextureSet(CommandBuffer *commandBuffer, ProbeTextureSet &writtenSet);
-    void castRays(Scene &scene, CommandBuffer *commandBuffer, uint32_t frameIndex, const ProbeTextureSet &publishedSet);
+    void traceProbeRays(Scene &scene, CommandBuffer *commandBuffer, uint32_t frameIndex, const ProbeTextureSet &publishedSet);
+    void sortProbeHitsByGraph(CommandBuffer *commandBuffer);
+    void shadeProbeHits(Scene &scene, CommandBuffer *commandBuffer, uint32_t frameIndex, const ProbeTextureSet &publishedSet);
     void relocateProbes(CommandBuffer *commandBuffer, uint32_t frameIndex, const ProbeTextureSet &publishedSet,
                         ProbeTextureSet &writtenSet);
     void classifyProbes(CommandBuffer *commandBuffer, uint32_t frameIndex, ProbeTextureSet &writtenSet);
@@ -122,6 +132,7 @@ class DynamicDiffuseGI {
                              const TextureSpecification &distanceSpec, const TextureSpecification &classificationSpec,
                              const TextureSpecification &offsetSpec);
     void initProbeInfoBuffer();
+    void initProbeHitBuffers();
 
     void createPipelines();
 
@@ -134,12 +145,16 @@ class DynamicDiffuseGI {
     Ref<AShader> m_DDGI_ProbeDistanceBlendingShader;
     Ref<AShader> m_DDGI_ProbeRelocationShader;
     Ref<AShader> m_DDGI_ProbeClassificationShader;
+    Ref<AShader> m_probeHitRangesShader;
+    Ref<AShader> m_probeHitScatterShader;
 
     std::unique_ptr<ComputePipeline> m_DDGI_ProbeTracePipeline;
     std::unique_ptr<ComputePipeline> m_DDGI_ProbeIrradianceBlendingPipeline;
     std::unique_ptr<ComputePipeline> m_DDGI_ProbeDistanceBlendingPipeline;
     std::unique_ptr<ComputePipeline> m_DDGI_ProbeRelocationPipeline;
     std::unique_ptr<ComputePipeline> m_DDGI_ProbeClassificationPipeline;
+    std::unique_ptr<ComputePipeline> m_probeHitRangesPipeline;
+    std::unique_ptr<ComputePipeline> m_probeHitScatterPipeline;
 
     ProbeVolume m_ProbeVolume;
 
@@ -151,6 +166,13 @@ class DynamicDiffuseGI {
     std::atomic<bool> m_isProbeUpdateRecording{false};
 
     std::shared_ptr<Texture> m_RayDataTexture;
+
+    uint32_t m_probeRayCount = 0;
+    std::unique_ptr<StorageBuffer> m_probeHitSortKeyBuffer;
+    std::unique_ptr<StorageBuffer> m_probeRayHitBuffer;
+    std::unique_ptr<StorageBuffer> m_probeHitGraphRangeBuffer;
+    std::unique_ptr<StorageBuffer> m_probeHitRayListBuffer;
+    std::unique_ptr<StorageBuffer> m_probeHitShadingDispatchBuffer;
 
     std::unique_ptr<FlattenTexture> m_IrradianceTextureFlattened;
     std::unique_ptr<FlattenTexture> m_DistanceTextureFlattened;
@@ -179,6 +201,8 @@ class DynamicDiffuseGI {
     std::unique_ptr<Texture> m_defaultSkyboxTexture;
 
     std::shared_ptr<DescriptorSet> m_probeTraceDescriptorSet;
+
+    static MaterialPipelineKind s_probeHitShadingPipelineKind;
 };
 
 } // namespace Rapture

@@ -230,14 +230,14 @@ void Graph_scanRequiredInputs(std::string_view templateStr, std::vector<std::str
  * @param type The pin type
  * @return The matching GLSL type keyword ("float", "vec2", "vec3", "vec4")
  */
-const char *graph_pinTypeGlsl(PinType type);
+const char *Graph_pinTypeGlsl(PinType type);
 
 /**
  * @brief Number of components in a pin type
  * @param type The pin type
  * @return The component count, 1 to 4
  */
-uint32_t graph_pinTypeComponents(PinType type);
+uint32_t Graph_pinTypeComponents(PinType type);
 
 /**
  * @brief Stable serialization name for a node type

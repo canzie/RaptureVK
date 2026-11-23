@@ -15,7 +15,6 @@
 #include <rapture/assets/materials/graph/MaterialGraphCompiler.h>
 #include <rapture/assets/materials/graph/NodeRegistry.h>
 #include <rapture/assets/materials/graph/SurfaceGraphManager.h>
-#include <rapture/core/utils/EnginePaths.h>
 #include <rapture/core/utils/Log.h>
 #include <rapture/gpu/textures/Texture.h>
 #include <rapture/renderer/generators/textures/ProceduralTextures.h>
@@ -1184,7 +1183,7 @@ void NodeEditorPanel::addConstantRows(uint32_t nodeId)
     Rapture::PinValue *value = m_pins[valuePinId].value.get();
     const Rapture::PinType type = def->outputs[0].type;
     const bool wholeNumbers = type == Rapture::PinType::INT;
-    const uint32_t components = Rapture::graph_pinTypeComponents(type);
+    const uint32_t components = Rapture::Graph_pinTypeComponents(type);
     const float fieldLeft = NODE_ROW_INSET + NODE_AXIS_LABEL_WIDTH + NODE_AXIS_FIELD_GAP;
 
     for (uint32_t c = 0; c < components; ++c) {
@@ -1271,7 +1270,7 @@ uint32_t NodeEditorPanel::addPinRow(uint32_t nodeId, std::string_view name, Rapt
         pin.value = std::make_unique<Rapture::PinValue>(defaultValue);
     }
 
-    if (!isOutput && type != Rapture::PinType::TEXTURE && Rapture::graph_pinTypeComponents(type) == 1) {
+    if (!isOutput && type != Rapture::PinType::TEXTURE && Rapture::Graph_pinTypeComponents(type) == 1) {
         const bool wholeNumbers = type == Rapture::PinType::INT;
         auto *field = row->add<Amethyst::DragFloat>();
         field->setClasses({"property-input-field", "graph-node-field"});
@@ -1905,7 +1904,7 @@ std::vector<NodeEditorPanel::NodeValueRow> NodeEditorPanel::getNodeValueRows(uin
         }
         rows.push_back({
             .label = constant ? std::string("Value") : pin.name,
-            .values = std::span<float>(&pin.value->v4[0], Rapture::graph_pinTypeComponents(pin.type)),
+            .values = std::span<float>(&pin.value->v4[0], Rapture::Graph_pinTypeComponents(pin.type)),
             .wholeNumbers = pin.type == Rapture::PinType::INT,
             .connected = isPinConnected(pinId),
         });
@@ -2096,10 +2095,6 @@ void NodeEditorPanel::compileGraph()
         return;
     }
 
-    auto &graphs = Rapture::MaterialManager::getSurfaceGraphManager();
-    auto generatedDir = Rapture::EnginePaths::shaderDirectory() / "glsl/generated";
-    graphs.writeGeneratedFiles(generatedDir);
-    graphs.notifyShadersOfRegeneration();
     m_onCompiled.fire(true, m_nodes.size());
 }
 

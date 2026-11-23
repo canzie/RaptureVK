@@ -7,6 +7,7 @@
 #include <rapture/renderer/FrustumDrawList.h>
 #include <rapture/renderer/passes/RenderPass.h>
 
+#include "assets/materials/MaterialPipelineManager.h"
 #include "gpu/descriptors/DescriptorManager.h"
 #include "renderer/generators/terrain/TerrainGenerator.h"
 #include "scene/cameras/CameraCommon.h"
@@ -34,6 +35,18 @@ class GBufferPass : public RenderPass {
     ~GBufferPass();
 
     static FramebufferSpecification getFramebufferSpecification();
+
+    /**
+     * @brief Register the pipelines every base material draws into the G-buffer with
+     * @param pipelines The manager owning them
+     */
+    static void registerMaterialPipelines(MaterialPipelineManager &pipelines);
+
+    /**
+     * @brief The kind of pipeline a mesh without joints draws into the G-buffer with
+     * @return The kind
+     */
+    static MaterialPipelineKind getMeshMaterialPipelineKind() { return s_meshPipelineKind; }
 
     CommandBufferLease record(const RenderPassContext &context, const SecondaryBufferInheritance &inheritance) override;
     void onResize(uint32_t width, uint32_t height) override;
@@ -93,6 +106,10 @@ class GBufferPass : public RenderPass {
 
     std::unique_ptr<RenderPassDrawList> m_drawList;
     std::vector<GraphicsPipeline *> m_pipelineOfPacket;
+
+    static MaterialPipelineKind s_meshPipelineKind;
+    static MaterialPipelineKind s_skinnedMeshPipelineKind;
+    static MaterialPipelineKind s_terrainPipelineKind;
 };
 
 } // namespace Rapture

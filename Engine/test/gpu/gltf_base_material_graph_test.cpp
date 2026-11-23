@@ -13,9 +13,6 @@
 #include <string>
 #include <variant>
 
-static constexpr size_t GBUFFER_PASS = 0;
-static constexpr size_t DIFFUSE_PASS = 1;
-
 class GltfBaseMaterialGraph : public WindowlessGpuTest {
   protected:
     static Rapture::CompileResult compileGltfBaseGraph()
@@ -75,7 +72,7 @@ TEST_F(GltfBaseMaterialGraph, CompilesToTheExpectedGbufferFunction)
         "surf.emissiveStrength=_n24;\n"
         "surf.shadingModelId=SM_OPENPBR_STANDARD;\n"
         "return surf;\n";
-    EXPECT_EQ(result.functions[GBUFFER_PASS].glslBody, expected);
+    EXPECT_EQ(result.functions[Rapture::GP_GBUFFER].glslBody, expected);
 }
 
 TEST_F(GltfBaseMaterialGraph, CompilesToTheExpectedDiffuseFunction)
@@ -106,7 +103,7 @@ TEST_F(GltfBaseMaterialGraph, CompilesToTheExpectedDiffuseFunction)
         "surf.emission=vec4(_n11, 1.0);\n"
         "surf.emissiveStrength=_n12;\n"
         "return surf;\n";
-    EXPECT_EQ(result.functions[DIFFUSE_PASS].glslBody, expected);
+    EXPECT_EQ(result.functions[Rapture::GP_DIFFUSE].glslBody, expected);
 }
 
 TEST_F(GltfBaseMaterialGraph, ExposesEveryGltfParameterAtItsType)

@@ -2,15 +2,12 @@
 
 #include <rapture/assets/textures/ATexture.h>
 
-#include <fstream>
+#include <array>
 #include <mutex>
 #include <string>
 #include <string_view>
-#include <unordered_set>
 
 #include "assets/materials/MaterialPipelineManager.h"
-#include "core/events/ShaderEvents.h"
-#include <rapture/app/Application.h>
 #include <rapture/assets/materials/graph/GraphDomain.h>
 #include <rapture/assets/materials/graph/MaterialGraphTypes.h>
 #include <rapture/core/utils/Log.h>
@@ -53,12 +50,16 @@ GraphId SurfaceGraphManager::registerGraph(const MaterialGraph &graph)
     GraphId graphId = 0;
     {
         std::unique_lock lock(m_mutex);
+        if (m_graphs.size() >= MAX_GRAPHS) {
+            RP_CORE_ERROR("Cannot register surface graph '{}', all {} graph ids are taken", graph.name, MAX_GRAPHS);
+            return INVALID_GRAPH_ID;
+        }
         graphId = static_cast<GraphId>(m_graphs.size());
         result.graphId = graphId;
         m_graphs.push_back(std::move(result));
     }
 
-    requestRasterPipelines(graphId);
+    requestPipelines(graphId);
     return graphId;
 }
 
@@ -82,38 +83,34 @@ bool SurfaceGraphManager::updateGraph(GraphId graphId, const MaterialGraph &grap
     }
 
     m_pipelines.retirePipelines(graphId);
-    requestRasterPipelines(graphId);
+    requestPipelines(graphId);
     return true;
 }
 
-void SurfaceGraphManager::requestRasterPipelines(GraphId graphId)
+uint32_t SurfaceGraphManager::getGraphCount() const
+{
+    std::shared_lock lock(m_mutex);
+    return static_cast<uint32_t>(m_graphs.size());
+}
+
+void SurfaceGraphManager::requestPipelines(GraphId graphId)
 {
     GraphDomain domain = GD_SURFACE;
     {
         std::shared_lock lock(m_mutex);
         domain = m_graphs[graphId].domain;
     }
-    m_pipelines.buildRasterPipelines(graphId, domain, getMaterialSurfaceSource(graphId, GRAPH_GBUFFER_PASS));
+    std::array<std::string, GP_COUNT> surfaceSources;
+    for (uint32_t pass = 0; pass < GP_COUNT; ++pass) {
+        surfaceSources[pass] = getMaterialSurfaceSource(graphId, static_cast<GraphPass>(pass));
+    }
+    m_pipelines.buildPipelines(graphId, domain, std::move(surfaceSources));
 }
 
 // The struct field type: a pin type, or an explicit override for a non-pin field like the model id
 static std::string_view s_fieldGlslType(const GraphOutputField &field)
 {
-    return field.glslTypeOverride.empty() ? std::string_view(graph_pinTypeGlsl(field.type)) : field.glslTypeOverride;
-}
-
-static std::string s_dispatchedFunctionName(const GraphPass &pass, GraphId graphId)
-{
-    return std::string(pass.funcPrefix) + std::to_string(graphId);
-}
-
-// The dispatcher fallback for a field: its debug errorFallback if set, else its normal fallback, with
-// its domain input references bound the same way a node template's are
-static std::string s_fieldFallback(const GraphOutputField &field, const GraphDomainDefinition &domain)
-{
-    std::string expr(field.errorFallback.empty() ? field.fallback : field.errorFallback);
-    Graph_substituteDomainInputs(expr, domain);
-    return expr;
+    return field.glslTypeOverride.empty() ? std::string_view(Graph_pinTypeGlsl(field.type)) : field.glslTypeOverride;
 }
 
 static std::string s_emitFileHeader(std::string_view brief)
@@ -129,7 +126,7 @@ static std::string s_emitFileHeader(std::string_view brief)
 }
 
 // The pass output struct, the single source of truth the generated functions and consumers share
-static std::string s_emitPassStruct(const GraphPass &pass)
+static std::string s_emitPassStruct(const GraphPassDefinition &pass)
 {
     std::string out = "struct " + std::string(pass.structName) + " {\n";
     for (const auto &field : pass.fields) {
@@ -139,98 +136,14 @@ static std::string s_emitPassStruct(const GraphPass &pass)
     return out;
 }
 
-static std::string s_emitGraphFunction(const GraphPass &pass, const GraphDomainDefinition &domain, std::string_view functionName,
+static std::string s_emitGraphFunction(const GraphPassDefinition &pass, const GraphDomainDefinition &domain, std::string_view functionName,
                                        const CompiledFunction &function)
 {
     return std::string(pass.structName) + " " + std::string(functionName) + "(" + std::string(domain.inputStructName) +
            " si, uint base){\n" + function.glslBody + "}\n\n";
 }
 
-/**
- * @brief Build the generated file for one pass: its struct, every graph's function, and the dispatcher
- * @param graphs The registered graphs
- * @param domain The domain owning this pass
- * @param pass The pass to emit
- * @param passIndex The pass index, selecting each graph's function
- * @return The file contents
- */
-static std::string s_emitPassFile(const std::vector<CompileResult> &graphs, const GraphDomainDefinition &domain, const GraphPass &pass,
-                                  size_t passIndex)
-{
-    std::string out = s_emitFileHeader("Generated surface graph functions and their dispatcher");
-    out += "#ifndef " + std::string(pass.guard) + "\n";
-    out += "#define " + std::string(pass.guard) + "\n\n";
-    out += s_emitPassStruct(pass);
-
-    for (const auto &graph : graphs) {
-        if (graph.domain == domain.id && passIndex < graph.functions.size()) {
-            out += s_emitGraphFunction(pass, domain, s_dispatchedFunctionName(pass, graph.graphId), graph.functions[passIndex]);
-        }
-    }
-
-    out += std::string(pass.structName) + " " + std::string(pass.dispatcherName) + "(uint graphId, " +
-           std::string(domain.inputStructName) + " si, uint base) {\n";
-    out += "    switch (graphId) {\n";
-    for (const auto &graph : graphs) {
-        if (graph.domain == domain.id && passIndex < graph.functions.size()) {
-            out += "        case " + std::to_string(graph.graphId) + "u: return " + s_dispatchedFunctionName(pass, graph.graphId) +
-                   "(si, base);\n";
-        }
-    }
-    out += "    }\n\n";
-    out += "    " + std::string(pass.structName) + " surf;\n";
-    for (const auto &field : pass.fields) {
-        out += "    surf." + std::string(field.name) + " = " + s_fieldFallback(field, domain) + ";\n";
-    }
-    out += "    return surf;\n";
-    out += "}\n\n";
-    out += "#endif // " + std::string(pass.guard) + "\n";
-    return out;
-}
-
-static bool s_writeFile(const std::filesystem::path &path, const std::string &content)
-{
-    std::ofstream file(path, std::ios::trunc);
-    if (!file.is_open()) {
-        RP_CORE_ERROR("Failed to open generated surface graph file for writing: {}", path.string());
-        return false;
-    }
-    file << content;
-    return true;
-}
-
-bool SurfaceGraphManager::writeGeneratedFiles(const std::filesystem::path &directory)
-{
-    std::shared_lock lock(m_mutex);
-    bool ok = true;
-    for (const auto &domain : GraphDomainRegistry::all()) {
-        for (size_t passIndex = 0; passIndex < domain.passes.size(); ++passIndex) {
-            const GraphPass &pass = domain.passes[passIndex];
-            if (pass.fileName.empty()) {
-                continue;
-            }
-            std::string content = s_emitPassFile(m_graphs, domain, pass, passIndex);
-            ok = s_writeFile(directory / std::string(pass.fileName), content) && ok;
-        }
-    }
-    return ok;
-}
-
-void SurfaceGraphManager::notifyShadersOfRegeneration() const
-{
-    Application::getInstance().getVulkanContext().waitIdle();
-
-    std::unordered_set<std::string_view> fired;
-    for (const auto &domain : GraphDomainRegistry::all()) {
-        for (const GraphPass &pass : domain.passes) {
-            if (!pass.fileName.empty() && fired.insert(pass.fileName).second) {
-                ShaderEvents::onShaderSourceChanged().publish(pass.fileName);
-            }
-        }
-    }
-}
-
-std::string SurfaceGraphManager::getMaterialSurfaceSource(GraphId graphId, size_t passIndex) const
+std::string SurfaceGraphManager::getMaterialSurfaceSource(GraphId graphId, GraphPass pass) const
 {
     std::shared_lock lock(m_mutex);
     if (graphId >= m_graphs.size()) {
@@ -238,16 +151,16 @@ std::string SurfaceGraphManager::getMaterialSurfaceSource(GraphId graphId, size_
     }
     const CompileResult &graph = m_graphs[graphId];
     const GraphDomainDefinition *domain = GraphDomainRegistry::forId(graph.domain);
-    if (domain == nullptr || passIndex >= domain->passes.size() || passIndex >= graph.functions.size()) {
+    if (domain == nullptr) {
         return {};
     }
-    const GraphPass &pass = domain->passes[passIndex];
+    const GraphPassDefinition &definition = domain->passes[pass];
 
     std::string out = s_emitFileHeader("One base material's surface function");
     out += "#ifndef MATERIAL_SURFACE_GLSL\n";
     out += "#define MATERIAL_SURFACE_GLSL\n\n";
-    out += s_emitPassStruct(pass);
-    out += s_emitGraphFunction(pass, *domain, pass.materialFunctionName, graph.functions[passIndex]);
+    out += s_emitPassStruct(definition);
+    out += s_emitGraphFunction(definition, *domain, definition.materialFunctionName, graph.functions[pass]);
     out += "#endif // MATERIAL_SURFACE_GLSL\n";
     return out;
 }

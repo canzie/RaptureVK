@@ -2,11 +2,14 @@
 
 #include <rapture/core/utils/EnginePaths.h>
 
+#include "assets/materials/MaterialPipelineManager.h"
 #include "gpu/descriptors/DescriptorManager.h"
 #include "renderer/gi/ddgi/DDGICommon.h"
 #include <rapture/app/Application.h>
 #include <rapture/assets/asset_manager/Asset.h>
 #include <rapture/assets/asset_manager/AssetManager.h>
+#include <rapture/assets/materials/Material.h>
+#include <rapture/assets/materials/graph/SurfaceGraphManager.h>
 #include <rapture/gpu/command_buffers/CommandPool.h>
 #include <rapture/gpu/descriptors/DescriptorBinding.h>
 #include <rapture/gpu/descriptors/DescriptorSet.h>
@@ -18,31 +21,77 @@
 #include <rapture/scene/render_data/SceneRenderData.h>
 
 #include <rapture/core/utils/TracyProfiler.h>
+#include <rapture/core/utils/rp_assert.h>
 
 #include <array>
 #include <cmath>
 #include <glm/gtc/constants.hpp>
 #include <glm/gtc/quaternion.hpp>
+#include <initializer_list>
 #include <memory>
 #include <random>
+#include <string_view>
 #include <thread>
 
 namespace Rapture {
 
+static constexpr std::string_view PROBE_HIT_SHADING_SHADER = "glsl/ddgi/ProbeHitShading.cs.glsl";
+static constexpr std::string_view PROBE_HIT_RANGES_MACRO = "DDGI_PROBE_HIT_RANGES";
+static constexpr std::string_view PROBE_HIT_SCATTER_MACRO = "DDGI_PROBE_HIT_SCATTER";
+
+// Matches local_size_x of the scatter kernel (ProbeHitSort.cs.glsl)
+static constexpr uint32_t PROBE_HIT_SCATTER_GROUP_SIZE = 64;
+
+// Mirror of ProbeHitSortKey (ProbeHitCommon.glsl)
+struct ProbeHitSortKey {
+    alignas(4) uint32_t graph;
+    alignas(4) uint32_t rankInGraph;
+};
+
+// Mirror of ProbeRayHit (ProbeHitCommon.glsl)
+struct ProbeRayHit {
+    alignas(4) uint32_t instanceCustomIndex;
+    alignas(4) uint32_t geometryIndex;
+    alignas(4) uint32_t primitiveIndex;
+    alignas(4) uint32_t packedBarycentrics;
+    alignas(4) float hitDistance;
+};
+
 // Push constants for DDGI compute shaders
 struct DDGITracePushConstants {
     uint32_t skyboxTextureIndex;
+    uint32_t tlasIndex;
+    uint32_t probeOffsetHandle;
+    uint32_t probeClassificationHandle;
+    float skyIntensity;
+    uint32_t volumeSlot;
+    uint32_t probeHitSortKeyBufferIndex;
+    uint32_t probeRayHitBufferIndex;
+    uint32_t graphRangeBufferIndex;
+};
+
+struct DDGIProbeHitSortPushConstants {
+    uint32_t probeHitSortKeyBufferIndex;
+    uint32_t graphRangeBufferIndex;
+    uint32_t rayListBufferIndex;
+    uint32_t shadingDispatchBufferIndex;
+    uint32_t rayCount;
+};
+
+struct DDGIProbeHitShadingPushConstants {
     uint32_t lightDataSSBOIndex;
     uint32_t lightStaticCount;
     uint32_t lightDynamicOffset;
     uint32_t lightDynamicCount;
     uint32_t prevRadianceIndex;
     uint32_t prevVisibilityIndex;
-    uint32_t tlasIndex;
     uint32_t probeOffsetHandle;
     uint32_t probeClassificationHandle;
-    float skyIntensity;
     uint32_t volumeSlot;
+    uint32_t probeRayHitBufferIndex;
+    uint32_t graphRangeBufferIndex;
+    uint32_t rayListBufferIndex;
+    uint32_t graph;
 };
 
 struct DDGIBlendPushConstants {
@@ -67,6 +116,49 @@ struct DDGIRelocatePushConstants {
 static constexpr VkPipelineStageFlags PROBE_TEXTURE_READER_STAGES =
     VK_PIPELINE_STAGE_VERTEX_SHADER_BIT | VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT;
 
+static void s_recordMemoryBarrier(CommandBuffer *commandBuffer, VkPipelineStageFlags srcStages, VkAccessFlags srcAccess,
+                                  VkPipelineStageFlags dstStages, VkAccessFlags dstAccess)
+{
+    VkMemoryBarrier barrier{};
+    barrier.sType = VK_STRUCTURE_TYPE_MEMORY_BARRIER;
+    barrier.srcAccessMask = srcAccess;
+    barrier.dstAccessMask = dstAccess;
+    vkCmdPipelineBarrier(commandBuffer->getCommandBufferVk(), srcStages, dstStages, 0, 1, &barrier, 0, nullptr, 0, nullptr);
+}
+
+MaterialPipelineKind DynamicDiffuseGI::s_probeHitShadingPipelineKind = INVALID_MATERIAL_PIPELINE_KIND;
+
+/**
+ * @brief Compile one base material's probe hit shading shader and build its pipeline
+ */
+static std::unique_ptr<MaterialPipeline> s_buildProbeHitShadingPipeline(ShaderCompileInfo compileInfo)
+{
+    compileInfo.includePath = EnginePaths::shaderDirectory() / "glsl";
+
+    const std::filesystem::path shaderPath = EnginePaths::shaderDirectory() / PROBE_HIT_SHADING_SHADER;
+    auto shader = std::make_unique<Shader>(shaderPath, std::move(compileInfo));
+    if (!shader->isReady()) {
+        RP_CORE_ERROR("Failed to compile the material shader from {}", shaderPath.string());
+        return nullptr;
+    }
+
+    ComputePipelineConfiguration config;
+    config.shader = shader.get();
+    auto built = std::make_unique<MaterialPipeline>();
+    built->pipeline = std::make_unique<ComputePipeline>(config);
+    built->shader = std::move(shader);
+    return built;
+}
+
+void DynamicDiffuseGI::registerMaterialPipelines(MaterialPipelineManager &pipelines)
+{
+    s_probeHitShadingPipelineKind = pipelines.registerPipelineKind({
+        .domain = GD_SURFACE,
+        .graphPass = GP_DIFFUSE,
+        .buildPipeline = s_buildProbeHitShadingPipeline,
+    });
+}
+
 DynamicDiffuseGI::DynamicDiffuseGI(uint32_t framesInFlight)
     : m_DDGI_ProbeTraceShader(nullptr), m_DDGI_ProbeIrradianceBlendingShader(nullptr), m_DDGI_ProbeDistanceBlendingShader(nullptr),
       m_DDGI_ProbeRelocationShader(nullptr), m_DDGI_ProbeClassificationShader(nullptr), m_DDGI_ProbeTracePipeline(nullptr),
@@ -88,6 +180,7 @@ DynamicDiffuseGI::DynamicDiffuseGI(uint32_t framesInFlight)
 
     initProbeInfoBuffer();
     initTextures();
+    initProbeHitBuffers();
 }
 
 DynamicDiffuseGI::~DynamicDiffuseGI() {}
@@ -109,9 +202,15 @@ void DynamicDiffuseGI::createPipelines()
     ShaderImportConfig shaderBaseProbeConfig;
     shaderBaseProbeConfig.compileInfo.includePath = shaderDir / "glsl/ddgi/";
 
-    // ProbeTrace pulls in common/ and generated/ surface graph headers, so it resolves includes from the glsl root
+    // the probe ray shaders pull in common/ headers, so they resolve includes from the glsl root
     ShaderImportConfig probeTraceConfigImport;
     probeTraceConfigImport.compileInfo.includePath = shaderDir / "glsl/";
+    ShaderImportConfig probeHitRangesConfig;
+    probeHitRangesConfig.compileInfo.includePath = shaderDir / "glsl/";
+    probeHitRangesConfig.compileInfo.macros.emplace_back(std::string(PROBE_HIT_RANGES_MACRO));
+    ShaderImportConfig probeHitScatterConfig;
+    probeHitScatterConfig.compileInfo.includePath = shaderDir / "glsl/";
+    probeHitScatterConfig.compileInfo.macros.emplace_back(std::string(PROBE_HIT_SCATTER_MACRO));
 
     m_DDGI_ProbeTraceShader =
         AssetManager::importAsset<AShader>(shaderDir / "glsl/ddgi/ProbeTrace.cs.glsl", probeTraceConfigImport);
@@ -123,6 +222,8 @@ void DynamicDiffuseGI::createPipelines()
         AssetManager::importAsset<AShader>(shaderDir / "glsl/ddgi/ProbeRelocation.cs.glsl", shaderBaseProbeConfig);
     m_DDGI_ProbeClassificationShader =
         AssetManager::importAsset<AShader>(shaderDir / "glsl/ddgi/ProbeClassification.cs.glsl", shaderBaseProbeConfig);
+    m_probeHitRangesShader = AssetManager::importAsset<AShader>(shaderDir / "glsl/ddgi/ProbeHitSort.cs.glsl", probeHitRangesConfig);
+    m_probeHitScatterShader = AssetManager::importAsset<AShader>(shaderDir / "glsl/ddgi/ProbeHitSort.cs.glsl", probeHitScatterConfig);
 
     ComputePipelineConfiguration probeTraceConfig;
     probeTraceConfig.shader = m_DDGI_ProbeTraceShader.operator->();
@@ -134,12 +235,18 @@ void DynamicDiffuseGI::createPipelines()
     probeRelocationConfig.shader = m_DDGI_ProbeRelocationShader.operator->();
     ComputePipelineConfiguration probeClassificationConfig;
     probeClassificationConfig.shader = m_DDGI_ProbeClassificationShader.operator->();
+    ComputePipelineConfiguration probeHitRangesPipelineConfig;
+    probeHitRangesPipelineConfig.shader = m_probeHitRangesShader.operator->();
+    ComputePipelineConfiguration probeHitScatterPipelineConfig;
+    probeHitScatterPipelineConfig.shader = m_probeHitScatterShader.operator->();
 
     m_DDGI_ProbeTracePipeline = std::make_unique<ComputePipeline>(probeTraceConfig);
     m_DDGI_ProbeIrradianceBlendingPipeline = std::make_unique<ComputePipeline>(probeIrradianceBlendingConfig);
     m_DDGI_ProbeDistanceBlendingPipeline = std::make_unique<ComputePipeline>(probeDistanceBlendingConfig);
     m_DDGI_ProbeRelocationPipeline = std::make_unique<ComputePipeline>(probeRelocationConfig);
     m_DDGI_ProbeClassificationPipeline = std::make_unique<ComputePipeline>(probeClassificationConfig);
+    m_probeHitRangesPipeline = std::make_unique<ComputePipeline>(probeHitRangesPipelineConfig);
+    m_probeHitScatterPipeline = std::make_unique<ComputePipeline>(probeHitScatterPipelineConfig);
 }
 
 DDGIProbeTextureIndices DynamicDiffuseGI::getPublishedProbeTextureIndices() const
@@ -306,7 +413,18 @@ void DynamicDiffuseGI::recordAndSubmitProbeUpdate(Scene &scene, uint32_t frameIn
 
     {
         RAPTURE_PROFILE_GPU_SCOPE(commandBuffer->getCommandBufferVk(), "DynamicDiffuseGI::populateProbesCompute");
-        castRays(scene, commandBuffer, frameIndex, publishedSet);
+        {
+            RAPTURE_PROFILE_GPU_SCOPE(commandBuffer->getCommandBufferVk(), "DynamicDiffuseGI::traceProbeRays");
+            traceProbeRays(scene, commandBuffer, frameIndex, publishedSet);
+        }
+        {
+            RAPTURE_PROFILE_GPU_SCOPE(commandBuffer->getCommandBufferVk(), "DynamicDiffuseGI::sortProbeHitsByGraph");
+            sortProbeHitsByGraph(commandBuffer);
+        }
+        {
+            RAPTURE_PROFILE_GPU_SCOPE(commandBuffer->getCommandBufferVk(), "DynamicDiffuseGI::shadeProbeHits");
+            shadeProbeHits(scene, commandBuffer, frameIndex, publishedSet);
+        }
     }
 
     if (m_RayDataTextureFlattened) {
@@ -451,23 +569,15 @@ void DynamicDiffuseGI::updateSkybox(Scene &scene)
     }
 }
 
-void DynamicDiffuseGI::castRays(Scene &scene, CommandBuffer *commandBuffer, uint32_t frameIndex, const ProbeTextureSet &publishedSet)
+void DynamicDiffuseGI::traceProbeRays(Scene &scene, CommandBuffer *commandBuffer, uint32_t frameIndex,
+                                      const ProbeTextureSet &publishedSet)
 {
-
     RAPTURE_PROFILE_FUNCTION();
-
-    // Get TLAS from scene
-    auto tlas = scene.getTLAS();
-    if (!tlas || !tlas->isBuilt()) {
-        // RP_CORE_WARN("DynamicDiffuseGI::castRays - Scene TLAS is not built");
-        return;
-    }
 
     // NOTE: probeRayRotation is regenerated every frame in populateProbesCompute
     // (fresh uniform-random rotation, Arvo's method). Convergence relies on the
     // hysteresis blend averaging these stochastic estimates over time.
 
-    // === BARRIER PHASE 1: Prepare for trace shader ===
     // the published probe textures it reads are already in the shader read layout
     VkImageMemoryBarrier rayDataWriteBarrier = m_RayDataTexture->getImageMemoryBarrier(
         VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_IMAGE_LAYOUT_GENERAL, VK_ACCESS_SHADER_READ_BIT, VK_ACCESS_SHADER_WRITE_BIT);
@@ -475,54 +585,127 @@ void DynamicDiffuseGI::castRays(Scene &scene, CommandBuffer *commandBuffer, uint
     vkCmdPipelineBarrier(commandBuffer->getCommandBufferVk(), VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
                          VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, 0, 0, nullptr, 0, nullptr, 1, &rayDataWriteBarrier);
 
-    // Bind the compute pipeline
+    // the previous update's sort and shading are done with the hit counts before they are cleared
+    s_recordMemoryBarrier(commandBuffer, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_DRAW_INDIRECT_BIT,
+                          VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
+                          VK_ACCESS_TRANSFER_WRITE_BIT);
+    vkCmdFillBuffer(commandBuffer->getCommandBufferVk(), m_probeHitGraphRangeBuffer->getBufferVk(),
+                    m_probeHitGraphRangeBuffer->getOffset(), MAX_GRAPHS * sizeof(uint32_t), 0);
+    s_recordMemoryBarrier(commandBuffer, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_ACCESS_TRANSFER_WRITE_BIT,
+                          VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT);
+
     m_DDGI_ProbeTracePipeline->bind(commandBuffer->getCommandBufferVk());
 
-    // Use the new descriptor manager system
     // Set 0: Common resources (camera, lights, shadows, probe volume)
     m_rc->descriptorManager->bindSet(0, commandBuffer, *m_DDGI_ProbeTracePipeline);
-
-    // Set 1: Material header SSBO + graph pool, read by the generated diffuse surface graph
+    // Set 1: Material header SSBO, read to find the graph of a hit
     m_rc->descriptorManager->bindSet(1, commandBuffer, *m_DDGI_ProbeTracePipeline);
-
-    // Set 2: Object/Mesh resources (mesh data SSBO)
-    // m_rc->descriptorManager->bindSet(2, currentCommandBuffer, *m_DDGI_ProbeTracePipeline);
-
     // Set 3: Bindless arrays
     m_rc->descriptorManager->bindSet(3, commandBuffer, *m_DDGI_ProbeTracePipeline);
-
     // Set 4: DDGI specific storage images
     m_probeTraceDescriptorSet->bind(commandBuffer->getCommandBufferVk(), *m_DDGI_ProbeTracePipeline);
 
-    auto &renderData = *(scene.getRenderData());
-    auto &lightStore = renderData.getLights();
-
     DDGITracePushConstants pushConstants = {};
-    pushConstants.lightDataSSBOIndex = lightStore.getDescriptorIndex(frameIndex);
-    pushConstants.lightStaticCount = lightStore.getPartition(MOBILITY_STATIC).getCount();
-    pushConstants.lightDynamicOffset = lightStore.getGlobalSlot(MOBILITY_DYNAMIC, 0);
-    pushConstants.lightDynamicCount = lightStore.getPartition(MOBILITY_DYNAMIC).getCount();
     pushConstants.skyboxTextureIndex = m_skyboxTexture ? m_skyboxTexture->getBindlessIndex() : 0;
-    pushConstants.tlasIndex = tlas->getBindlessIndex();
-    pushConstants.prevRadianceIndex = publishedSet.indices.irradiance;
-    pushConstants.prevVisibilityIndex = publishedSet.indices.visibility;
+    pushConstants.tlasIndex = scene.getTLAS()->getBindlessIndex();
     pushConstants.probeOffsetHandle = publishedSet.indices.offset;
     pushConstants.probeClassificationHandle = publishedSet.indices.classification;
     pushConstants.skyIntensity = m_skyIntensity;
     pushConstants.volumeSlot = frameIndex;
+    pushConstants.probeHitSortKeyBufferIndex = m_probeHitSortKeyBuffer->getBindlessIndex();
+    pushConstants.probeRayHitBufferIndex = m_probeRayHitBuffer->getBindlessIndex();
+    pushConstants.graphRangeBufferIndex = m_probeHitGraphRangeBuffer->getBindlessIndex();
 
     vkCmdPushConstants(commandBuffer->getCommandBufferVk(), m_DDGI_ProbeTracePipeline->getPipelineLayoutVk(),
                        VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(DDGITracePushConstants), &pushConstants);
 
-    // Dispatch the compute shader
     // Workgroup size is 16x16x1 based on shader, dispatch based on probe grid dimensions
-    uint32_t workGroupsX = m_ProbeVolume.gridDimensions.x;
-    uint32_t workGroupsY = m_ProbeVolume.gridDimensions.z;
-    uint32_t workGroupsZ = m_ProbeVolume.gridDimensions.y;
+    vkCmdDispatch(commandBuffer->getCommandBufferVk(), m_ProbeVolume.gridDimensions.x, m_ProbeVolume.gridDimensions.z,
+                  m_ProbeVolume.gridDimensions.y);
 
-    vkCmdDispatch(commandBuffer->getCommandBufferVk(), workGroupsX, workGroupsY, workGroupsZ);
+    s_recordMemoryBarrier(commandBuffer, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_ACCESS_SHADER_WRITE_BIT,
+                          VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_ACCESS_SHADER_READ_BIT);
+}
 
-    // === BARRIER PHASE 2: After trace shader - transition ray data for reading ===
+void DynamicDiffuseGI::sortProbeHitsByGraph(CommandBuffer *commandBuffer)
+{
+    RAPTURE_PROFILE_FUNCTION();
+
+    DDGIProbeHitSortPushConstants pushConstants = {};
+    pushConstants.probeHitSortKeyBufferIndex = m_probeHitSortKeyBuffer->getBindlessIndex();
+    pushConstants.graphRangeBufferIndex = m_probeHitGraphRangeBuffer->getBindlessIndex();
+    pushConstants.rayListBufferIndex = m_probeHitRayListBuffer->getBindlessIndex();
+    pushConstants.shadingDispatchBufferIndex = m_probeHitShadingDispatchBuffer->getBindlessIndex();
+    pushConstants.rayCount = m_probeRayCount;
+
+    m_probeHitRangesPipeline->bind(commandBuffer->getCommandBufferVk());
+    m_rc->descriptorManager->bindSet(1, commandBuffer, *m_probeHitRangesPipeline);
+    m_rc->descriptorManager->bindSet(3, commandBuffer, *m_probeHitRangesPipeline);
+    vkCmdPushConstants(commandBuffer->getCommandBufferVk(), m_probeHitRangesPipeline->getPipelineLayoutVk(),
+                       VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(DDGIProbeHitSortPushConstants), &pushConstants);
+    vkCmdDispatch(commandBuffer->getCommandBufferVk(), 1, 1, 1);
+
+    s_recordMemoryBarrier(commandBuffer, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_ACCESS_SHADER_WRITE_BIT,
+                          VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_ACCESS_SHADER_READ_BIT);
+
+    m_probeHitScatterPipeline->bind(commandBuffer->getCommandBufferVk());
+    m_rc->descriptorManager->bindSet(1, commandBuffer, *m_probeHitScatterPipeline);
+    m_rc->descriptorManager->bindSet(3, commandBuffer, *m_probeHitScatterPipeline);
+    vkCmdPushConstants(commandBuffer->getCommandBufferVk(), m_probeHitScatterPipeline->getPipelineLayoutVk(),
+                       VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(DDGIProbeHitSortPushConstants), &pushConstants);
+    vkCmdDispatch(commandBuffer->getCommandBufferVk(), (m_probeRayCount + PROBE_HIT_SCATTER_GROUP_SIZE - 1) / PROBE_HIT_SCATTER_GROUP_SIZE,
+                  1, 1);
+
+    // covers the shading dispatch sizes written by the ranges kernel as well
+    s_recordMemoryBarrier(commandBuffer, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_ACCESS_SHADER_WRITE_BIT,
+                          VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_DRAW_INDIRECT_BIT,
+                          VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_INDIRECT_COMMAND_READ_BIT);
+}
+
+void DynamicDiffuseGI::shadeProbeHits(Scene &scene, CommandBuffer *commandBuffer, uint32_t frameIndex,
+                                      const ProbeTextureSet &publishedSet)
+{
+    RAPTURE_PROFILE_FUNCTION();
+
+    auto &lightStore = scene.getRenderData()->getLights();
+
+    DDGIProbeHitShadingPushConstants pushConstants = {};
+    pushConstants.lightDataSSBOIndex = lightStore.getDescriptorIndex(frameIndex);
+    pushConstants.lightStaticCount = lightStore.getPartition(MOBILITY_STATIC).getCount();
+    pushConstants.lightDynamicOffset = lightStore.getGlobalSlot(MOBILITY_DYNAMIC, 0);
+    pushConstants.lightDynamicCount = lightStore.getPartition(MOBILITY_DYNAMIC).getCount();
+    pushConstants.prevRadianceIndex = publishedSet.indices.irradiance;
+    pushConstants.prevVisibilityIndex = publishedSet.indices.visibility;
+    pushConstants.probeOffsetHandle = publishedSet.indices.offset;
+    pushConstants.probeClassificationHandle = publishedSet.indices.classification;
+    pushConstants.volumeSlot = frameIndex;
+    pushConstants.probeRayHitBufferIndex = m_probeRayHitBuffer->getBindlessIndex();
+    pushConstants.graphRangeBufferIndex = m_probeHitGraphRangeBuffer->getBindlessIndex();
+    pushConstants.rayListBufferIndex = m_probeHitRayListBuffer->getBindlessIndex();
+
+    const MaterialPipelineManager &materialPipelines = MaterialManager::getPipelineManager();
+    const uint32_t graphCount = MaterialManager::getSurfaceGraphManager().getGraphCount();
+    for (GraphId graph = 0; graph < graphCount; ++graph) {
+        ComputePipeline *shadingPipeline = materialPipelines.getPipeline<ComputePipeline>(graph, s_probeHitShadingPipelineKind);
+        if (shadingPipeline == nullptr) {
+            continue;
+        }
+        ComputePipeline &pipeline = *shadingPipeline;
+
+        pipeline.bind(commandBuffer->getCommandBufferVk());
+        m_rc->descriptorManager->bindSet(0, commandBuffer, pipeline);
+        m_rc->descriptorManager->bindSet(1, commandBuffer, pipeline);
+        m_rc->descriptorManager->bindSet(3, commandBuffer, pipeline);
+        m_probeTraceDescriptorSet->bind(commandBuffer->getCommandBufferVk(), pipeline);
+
+        pushConstants.graph = graph;
+        vkCmdPushConstants(commandBuffer->getCommandBufferVk(), pipeline.getPipelineLayoutVk(), VK_SHADER_STAGE_COMPUTE_BIT, 0,
+                           sizeof(DDGIProbeHitShadingPushConstants), &pushConstants);
+
+        VkDeviceSize dispatchOffset = m_probeHitShadingDispatchBuffer->getOffset() + graph * sizeof(VkDispatchIndirectCommand);
+        vkCmdDispatchIndirect(commandBuffer->getCommandBufferVk(), m_probeHitShadingDispatchBuffer->getBufferVk(), dispatchOffset);
+    }
+
     VkImageMemoryBarrier rayDataReadBarrier = m_RayDataTexture->getImageMemoryBarrier(
         VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_ACCESS_SHADER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT);
 
@@ -714,6 +897,26 @@ void DynamicDiffuseGI::initProbeTextureSet(ProbeTextureSet &set, const TextureSp
         s_createProbeStorageImageDescriptorSet(DDGIDescriptorSetBindingLocation::PROBE_RELOCATION, *set.offset);
     set.classificationDescriptorSet =
         s_createProbeStorageImageDescriptorSet(DDGIDescriptorSetBindingLocation::PROBE_CLASSIFICATION, *set.classification);
+}
+
+void DynamicDiffuseGI::initProbeHitBuffers()
+{
+    const glm::uvec3 grid = m_ProbeVolume.gridDimensions;
+    m_probeRayCount = grid.x * grid.y * grid.z * static_cast<uint32_t>(m_ProbeVolume.probeNumRays);
+
+    m_probeHitSortKeyBuffer = std::make_unique<StorageBuffer>(m_probeRayCount * sizeof(ProbeHitSortKey), BufferUsage::STATIC, m_allocator);
+    m_probeRayHitBuffer = std::make_unique<StorageBuffer>(m_probeRayCount * sizeof(ProbeRayHit), BufferUsage::STATIC, m_allocator);
+    m_probeHitGraphRangeBuffer = std::make_unique<StorageBuffer>(2 * MAX_GRAPHS * sizeof(uint32_t), BufferUsage::STATIC, m_allocator);
+    m_probeHitRayListBuffer = std::make_unique<StorageBuffer>(m_probeRayCount * sizeof(uint32_t), BufferUsage::STATIC, m_allocator);
+    m_probeHitShadingDispatchBuffer = std::make_unique<StorageBuffer>(MAX_GRAPHS * sizeof(VkDispatchIndirectCommand), BufferUsage::STATIC,
+                                                                      m_allocator, VK_BUFFER_USAGE_INDIRECT_BUFFER_BIT);
+
+    for (StorageBuffer *buffer : {m_probeHitSortKeyBuffer.get(), m_probeRayHitBuffer.get(), m_probeHitGraphRangeBuffer.get(), m_probeHitRayListBuffer.get(),
+                                  m_probeHitShadingDispatchBuffer.get()}) {
+        const uint32_t bindlessIndex = buffer->getBindlessIndex();
+        RP_ASSERT(bindlessIndex != UINT32_MAX, "probe hit buffer of {} bytes got no bindless index", buffer->getSize());
+        (void)bindlessIndex;
+    }
 }
 
 void DynamicDiffuseGI::updateProbeVolume(uint32_t frameIndex)

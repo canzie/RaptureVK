@@ -1,6 +1,7 @@
 #ifndef RAPTURE__MATERIAL_GRAPH_COMPILER_H
 #define RAPTURE__MATERIAL_GRAPH_COMPILER_H
 
+#include <array>
 #include <cstdint>
 #include <rapture/assets/asset_manager/Asset.h>
 #include <string>
@@ -82,10 +83,9 @@ struct CompiledParameter {
 };
 
 /**
- * @brief One compiled pass of a graph: which pass it fills and the GLSL body of its function
+ * @brief One compiled pass of a graph: the GLSL body of its function
  */
 struct CompiledFunction {
-    size_t passIndex = 0; // index into the graph's domain passes
     std::string glslBody;
 };
 
@@ -97,7 +97,7 @@ struct CompileResult {
     std::vector<MaterialCompilerDiagnostic> diagnostics;
 
     GraphDomain domain = GD_SURFACE;     // the domain the graph belongs to
-    std::vector<CompiledFunction> functions; // one per domain pass, sharing the slice layout below
+    std::array<CompiledFunction, GP_COUNT> functions; // one per pass, sharing the slice layout below
     GraphId graphId = 0;                    // global identifier for the graph among all registered graphs
 
     GraphInstanceData defaults; // packed default slice, one uint per texture index and per value component

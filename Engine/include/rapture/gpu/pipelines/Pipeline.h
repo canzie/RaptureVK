@@ -8,6 +8,8 @@ namespace Rapture {
 
 class PipelineBase {
   public:
+    virtual ~PipelineBase() = default;
+
     virtual VkPipelineLayout getPipelineLayoutVk() const = 0;
     virtual VkPipeline getPipelineVk() const = 0;
     virtual VkPipelineBindPoint getPipelineBindPoint() const = 0;

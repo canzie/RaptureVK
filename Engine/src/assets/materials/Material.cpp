@@ -10,7 +10,6 @@
 #include <rapture/assets/materials/graph/SurfaceGraphManager.h>
 #include <rapture/assets/textures/ATexture.h>
 #include <rapture/core/events/ProjectEvents.h>
-#include <rapture/core/utils/EnginePaths.h>
 #include <rapture/core/utils/Log.h>
 #include <rapture/core/utils/rp_assert.h>
 #include <rapture/gpu/buffers/VirtualStorageBuffer.h>
@@ -503,8 +502,6 @@ void MaterialManager::createDefaultMaterials()
 
     s_createGltfBaseMaterial();
     s_createGridMaterial();
-
-    s_surfaceGraphManager->writeGeneratedFiles(EnginePaths::shaderDirectory() / "glsl/generated");
 }
 
 Ref<AMaterial> MaterialManager::getMaterial(const std::string &name)
