@@ -10,6 +10,16 @@
 
 namespace Rapture {
 
+/**
+ * @brief Identifies a compiled material graph
+ */
+using GraphId = uint32_t;
+
+/**
+ * @brief A graph id that names no compiled graph
+ */
+constexpr GraphId INVALID_GRAPH_ID = UINT32_MAX;
+
 enum class PinType {
     FLOAT,
     INT,

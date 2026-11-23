@@ -273,7 +273,7 @@ void TerrainGenerator::initComputePipeline()
 
     ComputePipelineConfiguration pipelineConfig;
     pipelineConfig.shader = m_chunkComputeShader.operator->();
-    m_chunkComputePipeline = std::make_shared<ComputePipeline>(pipelineConfig);
+    m_chunkComputePipeline = std::make_unique<ComputePipeline>(pipelineConfig);
 }
 
 void TerrainGenerator::dispatchChunkUpdate(const glm::vec3 &cameraPos)
@@ -302,7 +302,7 @@ void TerrainGenerator::dispatchChunkUpdate(const glm::vec3 &cameraPos)
     VkCommandBuffer cmd = commandBuffer->getCommandBufferVk();
 
     m_chunkComputePipeline->bind(cmd);
-    rc.descriptorManager->bindSet(3, commandBuffer, m_chunkComputePipeline);
+    rc.descriptorManager->bindSet(3, commandBuffer, *m_chunkComputePipeline);
 
     struct ChunkUpdatePushConstants {
         uint32_t chunkDataBufferIndex;
@@ -465,15 +465,12 @@ void TerrainGenerator::createTerrainMaterials()
                      .as<AMaterialInstance>();
 
     SurfaceGraphManager &graphs = MaterialManager::getSurfaceGraphManager();
-    uint32_t graphId = graphs.registerGraph(s_buildTerrainGraph());
-    if (graphId == UINT32_MAX) {
+    GraphId graphId = graphs.registerGraph(s_buildTerrainGraph());
+    if (graphId == INVALID_GRAPH_ID) {
         RP_CORE_ERROR("Failed to compile the terrain material graph, terrain keeps its base material");
         return;
     }
     m_material->setGraph(graphId, graphs.getDefaults(graphId), graphs.getTextureRefs(graphId));
-
-    // the generated dispatcher switches on the id this registration just handed out, so it is rewritten to match
-    graphs.writeGeneratedFiles(EnginePaths::shaderDirectory() / "glsl/generated");
 
     RP_CORE_INFO("Terrain material created: index={}, graph={}", m_material->getBindlessIndex(), graphId);
 }

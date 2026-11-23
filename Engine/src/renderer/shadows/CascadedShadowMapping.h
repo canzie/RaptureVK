@@ -144,7 +144,7 @@ class CascadedShadowMap {
     std::shared_ptr<Texture> m_shadowTextureArray;
 
     std::unique_ptr<FlattenTexture> m_flattenedShadowTexture;
-    std::shared_ptr<GraphicsPipeline> m_pipeline;
+    std::unique_ptr<GraphicsPipeline> m_pipeline;
 
     std::vector<std::shared_ptr<UniformBuffer>> m_cascadeMatricesBuffers;
     std::vector<uint32_t> m_cascadeMatricesIndices;
@@ -155,7 +155,7 @@ class CascadedShadowMap {
     Ref<AShader> m_shader;
 
     // Terrain shadow rendering
-    std::shared_ptr<GraphicsPipeline> m_terrainPipeline;
+    std::unique_ptr<GraphicsPipeline> m_terrainPipeline;
     Ref<AShader> m_terrainShader;
 
     Frustum m_shadowFrustum;

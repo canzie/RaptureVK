@@ -77,8 +77,8 @@ class ViewAtmosphereLookupTablesPass : public ComputePass {
 
     Ref<AShader> m_skyViewShader;
     Ref<AShader> m_aerialPerspectiveShader;
-    std::shared_ptr<ComputePipeline> m_skyViewPipeline;
-    std::shared_ptr<ComputePipeline> m_aerialPerspectivePipeline;
+    std::unique_ptr<ComputePipeline> m_skyViewPipeline;
+    std::unique_ptr<ComputePipeline> m_aerialPerspectivePipeline;
 
     std::unique_ptr<Texture> m_skyViewLut;
     std::unique_ptr<Texture> m_aerialPerspectiveVolume;

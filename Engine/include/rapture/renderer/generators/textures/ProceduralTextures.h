@@ -333,7 +333,7 @@ class ProceduralTexture {
     void reflectParameters();
 
     Ref<AShader> m_shader;
-    std::shared_ptr<ComputePipeline> m_pipeline;
+    std::unique_ptr<ComputePipeline> m_pipeline;
     std::shared_ptr<DescriptorSet> m_descriptorSet;
     Texture *m_texture;
     Ref<ATexture> m_textureAsset;

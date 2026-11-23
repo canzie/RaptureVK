@@ -1,6 +1,7 @@
 #ifndef RAPTURE__GRAPH_DOMAIN_H
 #define RAPTURE__GRAPH_DOMAIN_H
 
+#include <cstddef>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -15,11 +16,16 @@ namespace Rapture {
  * A domain is an input set plus an output pass set. Two domains may share a sink node type when
  * they produce the same channels from different inputs.
  */
-enum GraphDomainId {
+enum GraphDomain {
     GD_SURFACE,
     GD_TERRAIN,
     GD_COUNT
 };
+
+/**
+ * @brief The pass index every domain keeps its G-buffer pass at
+ */
+constexpr size_t GRAPH_GBUFFER_PASS = 0;
 
 #define RP_GRAPH_DOMAINS(X) X(GD_SURFACE) X(GD_TERRAIN)
 
@@ -28,14 +34,14 @@ enum GraphDomainId {
  * @param id The domain id
  * @return The enum spelling of the id, "GD_SURFACE" for an unknown value
  */
-const char *Graph_domainName(GraphDomainId id);
+const char *Graph_domainName(GraphDomain id);
 
 /**
  * @brief Resolve a domain from its serialization name
  * @param name The enum spelling to look up
  * @return The matching domain, or GD_SURFACE when the name is unknown
  */
-GraphDomainId Graph_domainFromName(std::string_view name);
+GraphDomain Graph_domainFromName(std::string_view name);
 
 /**
  * @brief One named value a domain hands to node templates, referenced as {$name}
@@ -64,26 +70,28 @@ struct GraphOutputField {
 };
 
 /**
- * @brief One generated GLSL pass of a domain: an output struct, a dispatcher, and its target file
+ * @brief One generated GLSL pass of a domain: an output struct, a material function, and optionally a dispatcher file
  *
  * Each graph compiles to one function per pass, all reading the same instance slice. The struct
  * definition, the per-field assignments, and the dispatcher fallback all derive from fields.
+ * A pass without a fileName has no dispatcher and is only compiled per base material.
  */
 struct GraphPass {
-    std::string_view id;             // baked into the function name, e.g. "gbuffer"
+    std::string_view id;             // e.g. "gbuffer"
     std::string_view structName;     // output struct, e.g. "SurfaceData"
-    std::string_view funcPrefix;     // per-graph function prefix, e.g. "evalSurface_"
-    std::string_view dispatcherName; // e.g. "evalSurfaceGraph"
-    std::string_view fileName;       // generated file, e.g. "SurfaceGraphs.glsl"
-    std::string_view guard;          // include guard macro
+    std::string_view materialFunctionName; // one base material's function, e.g. "evalMaterialSurface"
+    std::string_view funcPrefix;     // per-graph function prefix in the dispatcher file, e.g. "evalSurfaceDiffuse_"
+    std::string_view dispatcherName; // e.g. "evalSurfaceGraphDiffuse"
+    std::string_view fileName;       // generated dispatcher file, e.g. "SurfaceGraphsDiffuse.glsl"
+    std::string_view guard;          // include guard macro of the dispatcher file
     std::vector<GraphOutputField> fields;
 };
 
 /**
  * @brief A material family: a sink node type, the inputs it provides, and its passes
  */
-struct GraphDomain {
-    GraphDomainId id = GD_SURFACE;
+struct GraphDomainDefinition {
+    GraphDomain id = GD_SURFACE;
     GraphNodeType sinkType = GraphNodeType::SURFACE_OUTPUT;
     std::string_view inputStructName;  // generated function parameter type, e.g. "SurfaceInputs"
     std::vector<GraphInputDef> inputs; // what {$name} in a node template may resolve to
@@ -104,7 +112,7 @@ struct GraphDomain {
  * @param missing When non-null, set to the first input name the domain lacks
  * @return True if the node can compile in this domain
  */
-bool Graph_nodeFitsDomain(const NodeDefinition &def, const GraphDomain &domain, std::string_view *missing = nullptr);
+bool Graph_nodeFitsDomain(const NodeDefinition &def, const GraphDomainDefinition &domain, std::string_view *missing = nullptr);
 
 /**
  * @brief Rewrite every {$name} in an expression to the domain's expression for that input
@@ -112,7 +120,7 @@ bool Graph_nodeFitsDomain(const NodeDefinition &def, const GraphDomain &domain, 
  * @param domain The domain providing the inputs
  * @return Empty on success, or the first input name the domain does not provide
  */
-std::string Graph_substituteDomainInputs(std::string &expr, const GraphDomain &domain);
+std::string Graph_substituteDomainInputs(std::string &expr, const GraphDomainDefinition &domain);
 
 /**
  * @brief Catalogue of graph domains keyed by domain id
@@ -127,19 +135,19 @@ class GraphDomainRegistry {
      * @param id The domain to look up
      * @return The domain, or nullptr if it is not registered
      */
-    static const GraphDomain *forId(GraphDomainId id);
+    static const GraphDomainDefinition *forId(GraphDomain id);
 
     /**
      * @brief All registered domains, for enumerating passes and generated files
      * @return The domain list
      */
-    static const std::vector<GraphDomain> &all();
+    static const std::vector<GraphDomainDefinition> &all();
 
     /**
      * @brief Add or replace a domain (keyed by its id)
      * @param domain The domain to register
      */
-    static void registerDomain(GraphDomain domain);
+    static void registerDomain(GraphDomainDefinition domain);
 
     /**
      * @brief Register the built-in node set and the Surface domain (idempotent)

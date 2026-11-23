@@ -67,7 +67,7 @@ GizmoDrawPass::GizmoDrawPass(const GizmoDrawPassConfig &config, const GizmoDrawL
 GizmoDrawPass::~GizmoDrawPass()
 {
     m_segmentPipeline.reset();
-    for (std::shared_ptr<GraphicsPipeline> &pipeline : m_trianglePipelines) {
+    for (std::unique_ptr<GraphicsPipeline> &pipeline : m_trianglePipelines) {
         pipeline.reset();
     }
 }
@@ -228,19 +228,19 @@ void GizmoDrawPass::createPipelines()
     config.framebufferSpec = framebufferSpec;
 
     config.shader = &m_segmentShader.get()->shader();
-    m_segmentPipeline = std::make_shared<GraphicsPipeline>(config);
+    m_segmentPipeline = std::make_unique<GraphicsPipeline>(config);
 
     config.shader = &m_triangleShader.get()->shader();
-    m_trianglePipelines[GIZMO_SHADING_MODE_SOLID] = std::make_shared<GraphicsPipeline>(config);
+    m_trianglePipelines[GIZMO_SHADING_MODE_SOLID] = std::make_unique<GraphicsPipeline>(config);
 
     rasterizer.polygonMode = VK_POLYGON_MODE_LINE;
     config.rasterizationState = rasterizer;
-    m_trianglePipelines[GIZMO_SHADING_MODE_WIREFRAME] = std::make_shared<GraphicsPipeline>(config);
+    m_trianglePipelines[GIZMO_SHADING_MODE_WIREFRAME] = std::make_unique<GraphicsPipeline>(config);
 
     rasterizer.polygonMode = VK_POLYGON_MODE_FILL;
     config.rasterizationState = rasterizer;
     config.shader = &m_shadedTriangleShader.get()->shader();
-    m_trianglePipelines[GIZMO_SHADING_MODE_SHADED] = std::make_shared<GraphicsPipeline>(config);
+    m_trianglePipelines[GIZMO_SHADING_MODE_SHADED] = std::make_unique<GraphicsPipeline>(config);
 }
 
 void GizmoDrawPass::updateAttachments(const RenderPassContext &context)
@@ -419,10 +419,10 @@ CommandBufferLease GizmoDrawPass::record(const RenderPassContext &context, const
                 continue;
             }
 
-            const std::shared_ptr<GraphicsPipeline> &pipeline = m_trianglePipelines[shading];
+            const std::unique_ptr<GraphicsPipeline> &pipeline = m_trianglePipelines[shading];
             pipeline->bind(cb);
-            m_rc->descriptorManager->bindSet(0, commandBuffer, pipeline);
-            m_shapeSets[m_currentSlot]->bind(cb, pipeline);
+            m_rc->descriptorManager->bindSet(0, commandBuffer, *pipeline);
+            m_shapeSets[m_currentSlot]->bind(cb, *pipeline);
 
             pushConstants.shapeOffset = vertexBase + vertices.first;
             vkCmdPushConstants(cb, pipeline->getPipelineLayoutVk(), VK_SHADER_STAGE_VERTEX_BIT, 0, sizeof(GizmoPushConstants),
@@ -432,8 +432,8 @@ CommandBufferLease GizmoDrawPass::record(const RenderPassContext &context, const
 
         if (range.segments.count > 0) {
             m_segmentPipeline->bind(cb);
-            m_rc->descriptorManager->bindSet(0, commandBuffer, m_segmentPipeline);
-            m_shapeSets[m_currentSlot]->bind(cb, m_segmentPipeline);
+            m_rc->descriptorManager->bindSet(0, commandBuffer, *m_segmentPipeline);
+            m_shapeSets[m_currentSlot]->bind(cb, *m_segmentPipeline);
 
             pushConstants.shapeOffset = range.segments.first;
             vkCmdPushConstants(cb, m_segmentPipeline->getPipelineLayoutVk(), VK_SHADER_STAGE_VERTEX_BIT, 0,

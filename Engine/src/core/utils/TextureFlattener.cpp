@@ -20,8 +20,8 @@ namespace Rapture {
 // Static member definitions
 std::map<FlattenerDataType, Ref<AShader>> TextureFlattener::s_flattenShaders;
 Ref<AShader> TextureFlattener::s_flattenDepthShader;
-std::map<FlattenerDataType, std::shared_ptr<ComputePipeline>> TextureFlattener::s_flattenPipelines;
-std::shared_ptr<ComputePipeline> TextureFlattener::s_flattenDepthPipeline = nullptr;
+std::map<FlattenerDataType, std::unique_ptr<ComputePipeline>> TextureFlattener::s_flattenPipelines;
+std::unique_ptr<ComputePipeline> TextureFlattener::s_flattenDepthPipeline = nullptr;
 bool TextureFlattener::s_initialized = false;
 
 void TextureFlattener::shutdown()
@@ -131,17 +131,17 @@ void FlattenTexture::update(CommandBuffer *commandBuffer)
                          nullptr, static_cast<uint32_t>(preBarriers.size()), preBarriers.data());
 
     // Bind the appropriate compute pipeline
-    std::shared_ptr<ComputePipeline> pipeline;
+    ComputePipeline *pipeline = nullptr;
     if (isDepthTexture) {
-        pipeline = TextureFlattener::s_flattenDepthPipeline;
+        pipeline = TextureFlattener::s_flattenDepthPipeline.get();
     } else {
-        pipeline = TextureFlattener::s_flattenPipelines[m_dataType];
+        pipeline = TextureFlattener::s_flattenPipelines[m_dataType].get();
     }
     pipeline->bind(commandBuffer->getCommandBufferVk());
 
     // Bind descriptor sets
-    Application::getRenderContext().descriptorManager->bindSet(3, commandBuffer, pipeline); // Bindless textures
-    m_descriptorSet->bind(commandBuffer->getCommandBufferVk(), pipeline);                   // Custom output texture
+    Application::getRenderContext().descriptorManager->bindSet(3, commandBuffer, *pipeline); // Bindless textures
+    m_descriptorSet->bind(commandBuffer->getCommandBufferVk(), *pipeline);                   // Custom output texture
 
     // Set push constants with bindless indices and texture dimensions
     TextureFlattener::FlattenPushConstants pushConstants;
@@ -234,7 +234,7 @@ void TextureFlattener::initializeSharedResources()
     // Create compute pipelines
     ComputePipelineConfiguration flattenDepthConfig;
     flattenDepthConfig.shader = s_flattenDepthShader.operator->();
-    s_flattenDepthPipeline = std::make_shared<ComputePipeline>(flattenDepthConfig);
+    s_flattenDepthPipeline = std::make_unique<ComputePipeline>(flattenDepthConfig);
 
     s_initialized = true;
     RP_CORE_INFO("Initialized shared resources (depth shader)");
@@ -270,7 +270,7 @@ void TextureFlattener::getOrCreateShaderAndPipeline(FlattenerDataType dataType)
 
         ComputePipelineConfiguration pipelineConfig;
         pipelineConfig.shader = shader.operator->();
-        s_flattenPipelines[dataType] = std::make_shared<ComputePipeline>(pipelineConfig);
+        s_flattenPipelines[dataType] = std::make_unique<ComputePipeline>(pipelineConfig);
 
         RP_CORE_INFO("Created shader and pipeline for data type {}", (int)dataType);
     }

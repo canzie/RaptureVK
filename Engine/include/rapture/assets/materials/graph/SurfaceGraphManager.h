@@ -3,6 +3,9 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <shared_mutex>
+#include <string>
+#include <string_view>
 #include <rapture/assets/asset_manager/Asset.h>
 #include <vector>
 
@@ -12,33 +15,43 @@
 namespace Rapture {
 
 class ATexture;
+class MaterialPipelineManager;
 
 /**
- * @brief Owns compiled surface graphs and emits the generated GLSL dispatcher file
+ * @brief The include name a pass shader reads one base material's surface function through
+ */
+constexpr std::string_view MATERIAL_SURFACE_INCLUDE = "MaterialSurface.glsl";
+
+/**
+ * @brief Owns compiled surface graphs, requests their pipelines and emits the generated GLSL dispatcher files
  *
- * Each registered graph gets a graphId that doubles as its case in evalSurfaceGraph.
+ * Each registered graph gets a graphId that doubles as its case in the dispatchers.
  */
 class SurfaceGraphManager {
   public:
-    SurfaceGraphManager();
-
     /**
-     * @brief Compile a graph and assign it a graphId
-     * @param graph The authored graph to compile
-     * @return The assigned graphId, or UINT32_MAX if compilation failed
+     * @brief Create the manager
+     * @param pipelines The pipeline manager every compiled graph requests its raster pipelines from
      */
-    uint32_t registerGraph(const MaterialGraph &graph);
+    explicit SurfaceGraphManager(MaterialPipelineManager &pipelines);
 
     /**
-     * @brief Recompile a graph in place under its existing graphId
+     * @brief Compile a graph, assign it a graphId and request its raster pipelines
+     * @param graph The authored graph to compile
+     * @return The assigned graphId, or INVALID_GRAPH_ID if compilation failed
+     */
+    GraphId registerGraph(const MaterialGraph &graph);
+
+    /**
+     * @brief Recompile a graph in place under its existing graphId and request its new raster pipelines
      * @param graphId The graph to replace
      * @param graph The new authored graph
      * @return True if it recompiled successfully
      */
-    bool updateGraph(uint32_t graphId, const MaterialGraph &graph);
+    bool updateGraph(GraphId graphId, const MaterialGraph &graph);
 
     /**
-     * @brief Write one generated GLSL file per pass of every registered domain
+     * @brief Write the generated GLSL file of every pass that has a dispatcher
      * @param directory Destination directory for the generated pass files
      * @return True if every file was written
      */
@@ -50,36 +63,49 @@ class SurfaceGraphManager {
     void notifyShadersOfRegeneration() const;
 
     /**
+     * @brief The GLSL of one graph's pass as a single base material: the pass output struct and the graph's function
+     * @param graphId The graph to emit
+     * @param passIndex The domain pass to emit
+     * @return The source, or empty if the id or pass is unknown
+     */
+    std::string getMaterialSurfaceSource(GraphId graphId, size_t passIndex) const;
+
+    /**
      * @brief Default instance pool a graph expects, for seeding a MaterialInstance
      * @param graphId The graph to query
      * @return The compiled defaults, or a zeroed pool if the id is unknown
      */
-    GraphInstanceData getDefaults(uint32_t graphId) const;
+    GraphInstanceData getDefaults(GraphId graphId) const;
 
     /**
      * @brief Slot mapping of a graph, for editor writes into the instance pool
      * @param graphId The graph to query
      * @return The slot mapping, or an empty mapping if the id is unknown
      */
-    GraphSlotMapping getMapping(uint32_t graphId) const;
+    GraphSlotMapping getMapping(GraphId graphId) const;
 
     /**
      * @brief The parameters a graph exposes, for setting instance values by name
      * @param graphId The graph to query
      * @return The parameters, or empty if the id is unknown
      */
-    std::vector<CompiledParameter> getParameters(uint32_t graphId) const;
+    std::vector<CompiledParameter> getParameters(GraphId graphId) const;
 
     /**
      * @brief The textures a graph references, to retain alongside a seeded instance
      * @param graphId The graph to query
      * @return The texture references, or empty if the id is unknown
      */
-    std::vector<Ref<ATexture>> getTextureRefs(uint32_t graphId) const;
+    std::vector<Ref<ATexture>> getTextureRefs(GraphId graphId) const;
 
   private:
+    void requestRasterPipelines(GraphId graphId);
+
+  private:
+    mutable std::shared_mutex m_mutex;
     std::vector<CompileResult> m_graphs;
     MaterialGraphCompiler m_compiler;
+    MaterialPipelineManager &m_pipelines;
 };
 
 } // namespace Rapture

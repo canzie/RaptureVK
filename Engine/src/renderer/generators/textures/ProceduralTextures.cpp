@@ -84,7 +84,7 @@ void ProceduralTexture::initPipeline()
 {
     ComputePipelineConfiguration config;
     config.shader = m_shader.operator->();
-    m_pipeline = std::make_shared<ComputePipeline>(config);
+    m_pipeline = std::make_unique<ComputePipeline>(config);
 }
 
 void ProceduralTexture::initTexture()
@@ -341,7 +341,7 @@ void ProceduralTexture::generate()
                          1, &preBarrier);
 
     m_pipeline->bind(vkCmd);
-    m_descriptorSet->bind(vkCmd, m_pipeline);
+    m_descriptorSet->bind(vkCmd, *m_pipeline);
 
     if (!m_pushConstantData.empty()) {
         vkCmdPushConstants(vkCmd, m_pipeline->getPipelineLayoutVk(), VK_SHADER_STAGE_COMPUTE_BIT, 0,

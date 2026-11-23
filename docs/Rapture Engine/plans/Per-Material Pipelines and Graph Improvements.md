@@ -185,3 +185,5 @@ A volume material for local fog volumes fits the same model as clouds: a domain 
 - The ray traced mask's restricted form: whether one texture and channel covers the masked materials that actually get authored.
 - Pipeline creation for a base seen for the first time on a machine (~35 ms cold for raster plus GI): how much of it runs on the loading threads in parallel, and whether a level should warm the pipeline cache for its bases ahead of time.
 - Whether the path tracer's per-dispatch CPU cost matters once dispatches are recorded once (§2.5).
+- Where the material pipeline manager lives. It starts in `MaterialManager` next to `SurfaceGraphManager`, which fits its key (the base material) but not what it owns (Vulkan pipelines built from renderer pass settings).
+- Whether compiling shaders on 512 KB job fibers holds up under a stress test with many bases loading at once.

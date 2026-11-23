@@ -101,8 +101,8 @@ class TextureFlattener {
     // Shared resources
     static std::map<FlattenerDataType, Ref<AShader>> s_flattenShaders;
     static Ref<AShader> s_flattenDepthShader;
-    static std::map<FlattenerDataType, std::shared_ptr<ComputePipeline>> s_flattenPipelines;
-    static std::shared_ptr<ComputePipeline> s_flattenDepthPipeline;
+    static std::map<FlattenerDataType, std::unique_ptr<ComputePipeline>> s_flattenPipelines;
+    static std::unique_ptr<ComputePipeline> s_flattenDepthPipeline;
     static bool s_initialized;
 
     friend class FlattenTexture;

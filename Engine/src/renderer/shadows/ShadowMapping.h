@@ -74,7 +74,7 @@ class ShadowMap {
 
     Ref<AShader> m_shader;
 
-    std::shared_ptr<GraphicsPipeline> m_pipeline;
+    std::unique_ptr<GraphicsPipeline> m_pipeline;
 };
 
 } // namespace Rapture

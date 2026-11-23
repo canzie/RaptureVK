@@ -113,11 +113,11 @@ bool SkyAtmosphere::loadShaders()
         return false;
     }
 
-    m_transmittancePipeline = std::make_shared<ComputePipeline>(ComputePipelineConfiguration{m_transmittanceShader.operator->()});
+    m_transmittancePipeline = std::make_unique<ComputePipeline>(ComputePipelineConfiguration{m_transmittanceShader.operator->()});
     m_multipleScatteringPipeline =
-        std::make_shared<ComputePipeline>(ComputePipelineConfiguration{m_multipleScatteringShader.operator->()});
+        std::make_unique<ComputePipeline>(ComputePipelineConfiguration{m_multipleScatteringShader.operator->()});
     m_environmentCubemapPipeline =
-        std::make_shared<ComputePipeline>(ComputePipelineConfiguration{m_environmentCubemapShader.operator->()});
+        std::make_unique<ComputePipeline>(ComputePipelineConfiguration{m_environmentCubemapShader.operator->()});
     return true;
 }
 
@@ -226,8 +226,8 @@ void SkyAtmosphere::recordBake(CommandBuffer *commandBuffer)
     s_recordBarriers(commandBuffer, {m_transmittanceLut->getBarrier2(TEXTURE_USAGE_STORAGE_COMPUTE, true)});
 
     m_transmittancePipeline->bind(cmd);
-    rc.descriptorManager->bindSet(3, commandBuffer, m_transmittancePipeline);
-    m_transmittanceSet->bind(cmd, m_transmittancePipeline);
+    rc.descriptorManager->bindSet(3, commandBuffer, *m_transmittancePipeline);
+    m_transmittanceSet->bind(cmd, *m_transmittancePipeline);
     vkCmdDispatch(cmd, (TRANSMITTANCE_LUT_WIDTH + WORKGROUP_SIZE - 1) / WORKGROUP_SIZE,
                   (TRANSMITTANCE_LUT_HEIGHT + WORKGROUP_SIZE - 1) / WORKGROUP_SIZE, 1);
 
@@ -235,16 +235,16 @@ void SkyAtmosphere::recordBake(CommandBuffer *commandBuffer)
                                      m_multipleScatteringLut->getBarrier2(TEXTURE_USAGE_STORAGE_COMPUTE, true)});
 
     m_multipleScatteringPipeline->bind(cmd);
-    rc.descriptorManager->bindSet(3, commandBuffer, m_multipleScatteringPipeline);
-    m_multipleScatteringSet->bind(cmd, m_multipleScatteringPipeline);
+    rc.descriptorManager->bindSet(3, commandBuffer, *m_multipleScatteringPipeline);
+    m_multipleScatteringSet->bind(cmd, *m_multipleScatteringPipeline);
     vkCmdDispatch(cmd, MULTIPLE_SCATTERING_LUT_SIZE, MULTIPLE_SCATTERING_LUT_SIZE, 1);
 
     s_recordBarriers(commandBuffer, {m_multipleScatteringLut->getBarrier2(TEXTURE_USAGE_SAMPLED_COMPUTE),
                                      cubemap.getBarrier2(TEXTURE_USAGE_STORAGE_COMPUTE, true)});
 
     m_environmentCubemapPipeline->bind(cmd);
-    rc.descriptorManager->bindSet(3, commandBuffer, m_environmentCubemapPipeline);
-    m_environmentCubemapSet->bind(cmd, m_environmentCubemapPipeline);
+    rc.descriptorManager->bindSet(3, commandBuffer, *m_environmentCubemapPipeline);
+    m_environmentCubemapSet->bind(cmd, *m_environmentCubemapPipeline);
     uint32_t cubeGroups = (ENVIRONMENT_CUBEMAP_SIZE + WORKGROUP_SIZE - 1) / WORKGROUP_SIZE;
     vkCmdDispatch(cmd, cubeGroups, cubeGroups, 6);
 

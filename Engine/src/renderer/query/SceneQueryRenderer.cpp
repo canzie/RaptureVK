@@ -351,9 +351,9 @@ void SceneQueryRenderer::recordQuery(CommandBuffer *commandBuffer, Scene &scene,
     scissor.extent = {region.width, region.height};
     vkCmdSetScissor(cmd, 0, 1, &scissor);
 
-    m_rc.descriptorManager->bindSet(0, commandBuffer, m_pipeline);
-    m_rc.descriptorManager->bindSet(2, commandBuffer, m_pipeline);
-    m_rc.descriptorManager->bindSet(3, commandBuffer, m_pipeline);
+    m_rc.descriptorManager->bindSet(0, commandBuffer, *m_pipeline);
+    m_rc.descriptorManager->bindSet(2, commandBuffer, *m_pipeline);
+    m_rc.descriptorManager->bindSet(3, commandBuffer, *m_pipeline);
 
     const uint32_t frameInFlight = Application::getInstance().getFrameInFlightIndex();
 
@@ -591,7 +591,7 @@ void SceneQueryRenderer::createPipeline()
     config.vertexInputState = vertexInputInfo;
     config.shader = m_shader.operator->();
 
-    m_pipeline = std::make_shared<GraphicsPipeline>(config);
+    m_pipeline = std::make_unique<GraphicsPipeline>(config);
 }
 
 } // namespace Rapture

@@ -36,7 +36,7 @@ MaterialData getMaterialData(uint index) {
 
 // ============================================================================
 // Graph material data - one flat uint arena (set 1, binding 1)
-// A generated evalSurface_* reads its instance slice at MaterialData.graphDataOffset;
+// A material's generated surface function reads its instance slice at MaterialData.graphDataOffset;
 // the compiler bakes each value's offset and unpacks it (uintBitsToFloat for floats, raw for uints)
 // ============================================================================
 

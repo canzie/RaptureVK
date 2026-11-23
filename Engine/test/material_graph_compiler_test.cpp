@@ -499,7 +499,7 @@ TEST_F(MaterialGraphCompilerTest, CompilesATerrainGraphAgainstTheTerrainInputs)
 
     CompileResult result = compileGraph(graph);
     ASSERT_TRUE(result.success);
-    EXPECT_EQ(result.domainId, Rapture::GD_TERRAIN);
+    EXPECT_EQ(result.domain, Rapture::GD_TERRAIN);
     ASSERT_EQ(result.functions.size(), 1u);
 
     const std::string &glsl = result.functions[GBUFFER_PASS].glslBody;

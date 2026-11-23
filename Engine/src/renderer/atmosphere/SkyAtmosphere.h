@@ -101,9 +101,9 @@ class SkyAtmosphere {
     Ref<AShader> m_multipleScatteringShader;
     Ref<AShader> m_environmentCubemapShader;
 
-    std::shared_ptr<ComputePipeline> m_transmittancePipeline;
-    std::shared_ptr<ComputePipeline> m_multipleScatteringPipeline;
-    std::shared_ptr<ComputePipeline> m_environmentCubemapPipeline;
+    std::unique_ptr<ComputePipeline> m_transmittancePipeline;
+    std::unique_ptr<ComputePipeline> m_multipleScatteringPipeline;
+    std::unique_ptr<ComputePipeline> m_environmentCubemapPipeline;
 
     std::unique_ptr<Texture> m_transmittanceLut;
     std::unique_ptr<Texture> m_multipleScatteringLut;

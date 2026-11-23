@@ -96,9 +96,9 @@ CommandBufferLease SkyAndAerialPerspectivePass::record(const RenderPassContext &
     vkCmdPushConstants(cmd, m_pipeline->getPipelineLayoutVk(), VK_SHADER_STAGE_FRAGMENT_BIT, 0, sizeof(SkyAndAerialPerspectivePushConstants),
                        &pushConstants);
 
-    m_rc->descriptorManager->bindSet(0, commandBuffer, m_pipeline);
-    m_rc->descriptorManager->bindSet(3, commandBuffer, m_pipeline);
-    m_lookupTables.getUniformSet(context.frameInFlight)->bind(cmd, m_pipeline);
+    m_rc->descriptorManager->bindSet(0, commandBuffer, *m_pipeline);
+    m_rc->descriptorManager->bindSet(3, commandBuffer, *m_pipeline);
+    m_lookupTables.getUniformSet(context.frameInFlight)->bind(cmd, *m_pipeline);
 
     vkCmdDraw(cmd, 3, 1, 0, 0);
 
@@ -183,7 +183,7 @@ void SkyAndAerialPerspectivePass::createPipeline()
     config.framebufferSpec = fbSpec;
     config.shader = m_shader.operator->();
 
-    m_pipeline = std::make_shared<GraphicsPipeline>(config);
+    m_pipeline = std::make_unique<GraphicsPipeline>(config);
 }
 
 void SkyAndAerialPerspectivePass::updateAttachments(const RenderPassContext &context)

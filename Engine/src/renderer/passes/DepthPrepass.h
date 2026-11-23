@@ -43,8 +43,8 @@ class DepthPrepass : public RenderPass {
     Ref<AShader> m_skinnedShader;
 
     // shared because DescriptorManager::bindSet takes ownership by shared_ptr
-    std::shared_ptr<GraphicsPipeline> m_pipeline;
-    std::shared_ptr<GraphicsPipeline> m_skinnedPipeline;
+    std::unique_ptr<GraphicsPipeline> m_pipeline;
+    std::unique_ptr<GraphicsPipeline> m_skinnedPipeline;
 
     float m_width;
     float m_height;

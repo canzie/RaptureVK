@@ -104,9 +104,9 @@ DescriptorSet::~DescriptorSet()
     }
 }
 
-void DescriptorSet::bind(VkCommandBuffer commandBuffer, std::shared_ptr<PipelineBase> pipeline)
+void DescriptorSet::bind(VkCommandBuffer commandBuffer, const PipelineBase &pipeline)
 {
-    vkCmdBindDescriptorSets(commandBuffer, pipeline->getPipelineBindPoint(), pipeline->getPipelineLayoutVk(), m_setNumber, 1,
+    vkCmdBindDescriptorSets(commandBuffer, pipeline.getPipelineBindPoint(), pipeline.getPipelineLayoutVk(), m_setNumber, 1,
                             &m_set, 0, nullptr);
 }
 

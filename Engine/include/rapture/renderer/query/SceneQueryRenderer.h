@@ -158,7 +158,7 @@ class SceneQueryRenderer {
     RenderContext m_rc;
 
     Ref<AShader> m_shader;
-    std::shared_ptr<GraphicsPipeline> m_pipeline;
+    std::unique_ptr<GraphicsPipeline> m_pipeline;
 
     std::unique_ptr<SceneGeometryDraw> m_geometry;
 

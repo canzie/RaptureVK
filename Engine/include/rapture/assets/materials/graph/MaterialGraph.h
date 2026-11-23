@@ -59,7 +59,7 @@ struct GraphConnection {
  */
 struct MaterialGraph {
     std::string name;
-    GraphDomainId domain = GD_SURFACE; // which inputs the nodes may read and which passes it compiles to
+    GraphDomain domain = GD_SURFACE; // which inputs the nodes may read and which passes it compiles to
     std::vector<GraphNode> nodes;
     std::vector<GraphConnection> connections;
     uint32_t outputNodeId = 0;

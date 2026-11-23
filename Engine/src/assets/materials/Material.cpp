@@ -1,5 +1,6 @@
 #include <rapture/assets/materials/Material.h>
 
+#include "assets/materials/MaterialPipelineManager.h"
 #include "gpu/buffers/FreeListStorageBuffer.h"
 #include <rapture/assets/asset_manager/AssetManager.h>
 #include <rapture/assets/asset_manager/ReservedAssets.h>
@@ -57,6 +58,7 @@ uint32_t MaterialManager::s_defaultTextureIndex = 0;
 std::unordered_map<std::string, AssetHandle> MaterialManager::s_materialHandles;
 std::unique_ptr<FreeListStorageBuffer> MaterialManager::s_materialBuffer;
 std::unique_ptr<VirtualStorageBuffer> MaterialManager::s_graphBuffer;
+std::unique_ptr<MaterialPipelineManager> MaterialManager::s_pipelineManager;
 std::unique_ptr<SurfaceGraphManager> MaterialManager::s_surfaceGraphManager;
 EventListenerId MaterialManager::s_serializeListener = 0;
 EventListenerId MaterialManager::s_registerListener = 0;
@@ -64,7 +66,7 @@ EventListenerId MaterialManager::s_registerCompleteListener = 0;
 std::mutex MaterialManager::s_instancesAwaitingTexturesMutex;
 std::vector<MaterialInstance *> MaterialManager::s_instancesAwaitingTextures;
 
-BaseMaterial::BaseMaterial(std::string name, uint32_t graphId, MaterialGraph graph)
+BaseMaterial::BaseMaterial(std::string name, GraphId graphId, MaterialGraph graph)
     : m_name(std::move(name)), m_graphId(graphId), m_graph(std::move(graph))
 {
     for (CompiledParameter &parameter : MaterialManager::getSurfaceGraphManager().getParameters(m_graphId)) {
@@ -173,8 +175,8 @@ std::unique_ptr<BaseMaterial> BaseMaterial::deserialize(std::span<const uint8_t>
     }
 
     // Recompile the graph to obtain a runtime id
-    uint32_t graphId = MaterialManager::getSurfaceGraphManager().registerGraph(*graph);
-    if (graphId == UINT32_MAX) {
+    GraphId graphId = MaterialManager::getSurfaceGraphManager().registerGraph(*graph);
+    if (graphId == INVALID_GRAPH_ID) {
         RP_CORE_ERROR("Failed to recompile material graph for '{}'", name);
         return nullptr;
     }
@@ -196,7 +198,8 @@ void MaterialManager::init()
     s_graphBuffer = std::make_unique<VirtualStorageBuffer>(static_cast<VkDeviceSize>(GRAPH_ARENA_BLOCKS) * GRAPH_BLOCK_BYTES,
                                                            GRAPH_BLOCK_BYTES, DescriptorSetBindingLocation::GRAPH_DATA_SSBO);
 
-    s_surfaceGraphManager = std::make_unique<SurfaceGraphManager>();
+    s_pipelineManager = std::make_unique<MaterialPipelineManager>();
+    s_surfaceGraphManager = std::make_unique<SurfaceGraphManager>(*s_pipelineManager);
 
     Ref<ATexture> asset = AssetManager::importDefaultAsset(ASSET_TEXTURE).as<ATexture>();
     Texture *defaultTexture = asset ? &asset.get()->texture() : nullptr;
@@ -228,6 +231,7 @@ void MaterialManager::shutdown()
     ProjectEvents::onProjectRegisterComplete().removeListener(s_registerCompleteListener);
     s_materialHandles.clear();
     s_surfaceGraphManager.reset();
+    s_pipelineManager.reset();
     s_materialBuffer.reset();
     s_graphBuffer.reset();
     s_initialized = false;
@@ -237,6 +241,19 @@ SurfaceGraphManager &MaterialManager::getSurfaceGraphManager()
 {
     RP_ASSERT(s_surfaceGraphManager != nullptr, "Initialise the material manager first");
     return *s_surfaceGraphManager;
+}
+
+MaterialPipelineManager &MaterialManager::getPipelineManager()
+{
+    RP_ASSERT(s_pipelineManager != nullptr, "Initialise the material manager first");
+    return *s_pipelineManager;
+}
+
+void MaterialManager::destroyRetiredPipelines(uint64_t frameCount, uint32_t framesInFlight)
+{
+    if (s_pipelineManager != nullptr) {
+        s_pipelineManager->destroyRetiredPipelines(frameCount, framesInFlight);
+    }
 }
 
 uint32_t MaterialManager::allocateSlot()
@@ -340,8 +357,8 @@ static void s_createGltfBaseMaterial()
         {21, 0, 2, 0},  {22, 0, 5, 0},  {23, 0, 7, 0},  {24, 0, 13, 0}, {25, 0, 16, 0},
     };
 
-    uint32_t graphId = MaterialManager::getSurfaceGraphManager().registerGraph(graph);
-    if (graphId == UINT32_MAX) {
+    GraphId graphId = MaterialManager::getSurfaceGraphManager().registerGraph(graph);
+    if (graphId == INVALID_GRAPH_ID) {
         RP_CORE_ERROR("Failed to compile the glTF base material graph");
         return;
     }
@@ -418,8 +435,8 @@ static void s_createGridMaterial()
         {29, 0, 32, 0}, {31, 0, 32, 1}, {28, 0, 32, 2}, {32, 0, 33, 0}, {30, 0, 33, 1}, {25, 0, 33, 2}, {33, 0, 34, 0},
     };
 
-    uint32_t graphId = MaterialManager::getSurfaceGraphManager().registerGraph(graph);
-    if (graphId == UINT32_MAX) {
+    GraphId graphId = MaterialManager::getSurfaceGraphManager().registerGraph(graph);
+    if (graphId == INVALID_GRAPH_ID) {
         RP_CORE_ERROR("Failed to compile the grid material graph");
         return;
     }
@@ -437,13 +454,14 @@ void MaterialManager::createDefaultMaterials()
     graph.nodes.push_back({.id = 1, .type = GraphNodeType::SURFACE_OUTPUT});
     graph.outputNodeId = 1;
 
-    uint32_t graphId = s_surfaceGraphManager->registerGraph(graph);
-    if (graphId == UINT32_MAX) {
+    GraphId graphId = s_surfaceGraphManager->registerGraph(graph);
+    if (graphId == INVALID_GRAPH_ID) {
         RP_CORE_ERROR("Failed to compile the default material graph");
         return;
     }
 
     createBuiltinMaterial("Default Material", graphId, std::move(graph), RE_DEFAULT_MATERIAL);
+    s_pipelineManager->setDomainFallback(GD_SURFACE, graphId);
 
     // The same bare output in the terrain domain, so terrain starts white and is authored from there
     MaterialGraph terrainGraph;
@@ -452,13 +470,14 @@ void MaterialManager::createDefaultMaterials()
     terrainGraph.nodes.push_back({.id = 1, .type = GraphNodeType::SURFACE_OUTPUT});
     terrainGraph.outputNodeId = 1;
 
-    uint32_t terrainGraphId = s_surfaceGraphManager->registerGraph(terrainGraph);
-    if (terrainGraphId == UINT32_MAX) {
+    GraphId terrainGraphId = s_surfaceGraphManager->registerGraph(terrainGraph);
+    if (terrainGraphId == INVALID_GRAPH_ID) {
         RP_CORE_ERROR("Failed to compile the terrain material graph");
         return;
     }
 
     createBuiltinMaterial("Terrain Base Material", terrainGraphId, std::move(terrainGraph), RE_TERRAIN_MATERIAL);
+    s_pipelineManager->setDomainFallback(GD_TERRAIN, terrainGraphId);
 
     s_createGltfBaseMaterial();
     s_createGridMaterial();
@@ -475,7 +494,7 @@ Ref<AMaterial> MaterialManager::getMaterial(const std::string &name)
     return AssetManager::getAsset<AMaterial>(it->second);
 }
 
-Ref<AMaterial> MaterialManager::createMaterial(const std::string &name, uint32_t graphId, MaterialGraph graph,
+Ref<AMaterial> MaterialManager::createMaterial(const std::string &name, GraphId graphId, MaterialGraph graph,
                                                std::filesystem::path outputFolder)
 {
     RP_ASSERT(s_initialized, "Initialise the material manager first");
@@ -496,7 +515,7 @@ Ref<AMaterial> MaterialManager::createMaterial(const std::string &name, uint32_t
     return ref.as<AMaterial>();
 }
 
-Ref<AMaterial> MaterialManager::createBuiltinMaterial(const std::string &name, uint32_t graphId, MaterialGraph graph,
+Ref<AMaterial> MaterialManager::createBuiltinMaterial(const std::string &name, GraphId graphId, MaterialGraph graph,
                                                       AssetHandle reservedHandle)
 {
     RP_ASSERT(s_initialized, "Initialise the material manager first");

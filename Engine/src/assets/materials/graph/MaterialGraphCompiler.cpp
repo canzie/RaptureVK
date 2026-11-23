@@ -42,7 +42,7 @@ struct SliceLayout {
  */
 struct GraphContext {
     const MaterialGraph &graph;
-    const GraphDomain &domain;
+    const GraphDomainDefinition &domain;
     const GraphNode &sink;
     const NodeDefinition &sinkDef;
 
@@ -661,7 +661,7 @@ CompileResult MaterialGraphCompiler::compile(const MaterialGraph &graph)
 {
     CompileResult result;
 
-    const GraphDomain *domain = GraphDomainRegistry::forId(graph.domain);
+    const GraphDomainDefinition *domain = GraphDomainRegistry::forId(graph.domain);
     if (domain == nullptr) {
         s_addDiagnostic(result.diagnostics, MaterialCompilerDiagnosticLevel::ERROR,
                         "graph names the domain " + std::string(Graph_domainName(graph.domain)) + ", which is not registered",
@@ -689,7 +689,7 @@ CompileResult MaterialGraphCompiler::compile(const MaterialGraph &graph)
                         "the output node type has no registered definition", sink->id);
         return result;
     }
-    result.domainId = domain->id;
+    result.domain = domain->id;
 
     GraphContext ctx{graph, *domain, *sink, *sinkDef};
     s_buildContext(ctx);

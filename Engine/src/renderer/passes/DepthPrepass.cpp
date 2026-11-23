@@ -142,12 +142,12 @@ void DepthPrepass::createPipeline(bool skinned)
 
     if (skinned) {
         m_skinnedShader = shader;
-        m_skinnedPipeline = std::make_shared<GraphicsPipeline>(config);
+        m_skinnedPipeline = std::make_unique<GraphicsPipeline>(config);
         return;
     }
 
     m_shader = shader;
-    m_pipeline = std::make_shared<GraphicsPipeline>(config);
+    m_pipeline = std::make_unique<GraphicsPipeline>(config);
 }
 
 void DepthPrepass::updateAttachments(const RenderPassContext &context)
@@ -206,8 +206,8 @@ CommandBufferLease DepthPrepass::record(const RenderPassContext &context, const 
     scissor.extent = {static_cast<uint32_t>(m_width), static_cast<uint32_t>(m_height)};
     vkCmdSetScissor(commandBuffer->getCommandBufferVk(), 0, 1, &scissor);
 
-    m_rc->descriptorManager->bindSet(0, commandBuffer, m_pipeline);
-    m_rc->descriptorManager->bindSet(2, commandBuffer, m_pipeline);
+    m_rc->descriptorManager->bindSet(0, commandBuffer, *m_pipeline);
+    m_rc->descriptorManager->bindSet(2, commandBuffer, *m_pipeline);
 
     const uint32_t currentFrame = context.frameInFlight;
     uint32_t cameraSlot = renderData->getCameraSlot(context.camera.getEntity());

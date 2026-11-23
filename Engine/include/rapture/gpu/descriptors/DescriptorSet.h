@@ -143,7 +143,7 @@ class DescriptorSet {
         return it != m_ssboBindings.end() ? it->second : nullptr;
     }
 
-    void bind(VkCommandBuffer commandBuffer, std::shared_ptr<PipelineBase> pipeline);
+    void bind(VkCommandBuffer commandBuffer, const PipelineBase &pipeline);
 
   private:
     void createBinding(const DescriptorSetBinding &binding);

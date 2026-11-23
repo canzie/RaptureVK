@@ -118,7 +118,7 @@ class TerrainGenerator {
     std::vector<TerrainCullBuffers> m_cullBuffers;
 
     Ref<AShader> m_chunkComputeShader;
-    std::shared_ptr<ComputePipeline> m_chunkComputePipeline;
+    std::unique_ptr<ComputePipeline> m_chunkComputePipeline;
 
     bool m_initialized = false;
     bool m_wireframe = false;

@@ -4,7 +4,7 @@
 
 #include "common/CameraCommon.glsl"
 #include "common/GBufferOutput.glsl"
-#include "generated/SurfaceGraphs.glsl"
+#include "MaterialSurface.glsl"
 
 layout(location = 0) in vec4 inFragPosDepth;
 layout(location = 1) in vec3 inNormal;
@@ -36,7 +36,7 @@ void main() {
     si.bitangent = inBitangent;
     si.flags = flags;
 
-    SurfaceData surf = evalSurfaceGraph(mat.graphId, si, mat.graphDataOffset);
+    SurfaceData surf = evalMaterialSurface(si, mat.graphDataOffset);
 
     CameraGPUData cam = u_cameraSSBO[pc.cameraSSBOIndex].cameras[pc.cameraSlotIndex];
 

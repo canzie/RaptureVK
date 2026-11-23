@@ -46,7 +46,7 @@ class LightingPass : public RenderPass {
     VmaAllocator m_vmaAllocator;
     VkDevice m_device;
 
-    std::shared_ptr<GraphicsPipeline> m_pipeline;
+    std::unique_ptr<GraphicsPipeline> m_pipeline;
 
     std::vector<std::shared_ptr<UniformBuffer>> m_lightUBOs;
     std::vector<std::shared_ptr<UniformBuffer>> m_shadowDataUBOs;

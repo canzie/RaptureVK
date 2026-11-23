@@ -53,7 +53,7 @@ class TerrainCuller {
     VmaAllocator m_allocator;
 
     Ref<AShader> m_cullShader;
-    std::shared_ptr<ComputePipeline> m_cullPipeline;
+    std::unique_ptr<ComputePipeline> m_cullPipeline;
 };
 
 } // namespace Rapture

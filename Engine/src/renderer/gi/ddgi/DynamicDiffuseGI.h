@@ -135,11 +135,11 @@ class DynamicDiffuseGI {
     Ref<AShader> m_DDGI_ProbeRelocationShader;
     Ref<AShader> m_DDGI_ProbeClassificationShader;
 
-    std::shared_ptr<ComputePipeline> m_DDGI_ProbeTracePipeline;
-    std::shared_ptr<ComputePipeline> m_DDGI_ProbeIrradianceBlendingPipeline;
-    std::shared_ptr<ComputePipeline> m_DDGI_ProbeDistanceBlendingPipeline;
-    std::shared_ptr<ComputePipeline> m_DDGI_ProbeRelocationPipeline;
-    std::shared_ptr<ComputePipeline> m_DDGI_ProbeClassificationPipeline;
+    std::unique_ptr<ComputePipeline> m_DDGI_ProbeTracePipeline;
+    std::unique_ptr<ComputePipeline> m_DDGI_ProbeIrradianceBlendingPipeline;
+    std::unique_ptr<ComputePipeline> m_DDGI_ProbeDistanceBlendingPipeline;
+    std::unique_ptr<ComputePipeline> m_DDGI_ProbeRelocationPipeline;
+    std::unique_ptr<ComputePipeline> m_DDGI_ProbeClassificationPipeline;
 
     ProbeVolume m_ProbeVolume;
 

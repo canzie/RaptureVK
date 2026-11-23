@@ -56,7 +56,7 @@ void TerrainCuller::initCullPipeline()
 
     ComputePipelineConfiguration pipelineConfig;
     pipelineConfig.shader = m_cullShader.operator->();
-    m_cullPipeline = std::make_shared<ComputePipeline>(pipelineConfig);
+    m_cullPipeline = std::make_unique<ComputePipeline>(pipelineConfig);
 
     RP_CORE_TRACE("TerrainCuller: Cull compute pipeline initialized");
 }
@@ -117,7 +117,7 @@ void TerrainCuller::runCull(TerrainCullBuffers &buffers, uint32_t frustumBindles
                          0, nullptr);
 
     m_cullPipeline->bind(cmd);
-    rc.descriptorManager->bindSet(3, commandBuffer, m_cullPipeline);
+    rc.descriptorManager->bindSet(3, commandBuffer, *m_cullPipeline);
 
     bool useForcedLOD = buffers.processedLODs.size() == 1;
     uint32_t forcedLODValue = useForcedLOD ? buffers.processedLODs[0] : 0;

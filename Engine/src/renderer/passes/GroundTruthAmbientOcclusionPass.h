@@ -58,7 +58,7 @@ class GroundTruthAmbientOcclusionPass : public ComputePass {
     const RenderContext *m_rc = nullptr;
 
     Ref<AShader> m_shader;
-    std::shared_ptr<ComputePipeline> m_pipeline;
+    std::unique_ptr<ComputePipeline> m_pipeline;
 
     std::vector<std::unique_ptr<Texture>> m_occlusionTextures;
     std::vector<std::unique_ptr<DescriptorSet>> m_occlusionSets;

@@ -19,12 +19,12 @@ static void s_addMeshToBatch(MDIBatchMap &batchMap, Mesh &mesh, uint32_t meshSlo
         return;
     }
 
-    MDIBatch *batch =
-        batchMap.obtainBatch(vboAlloc, iboAlloc, mesh.getVertexBuffer()->getBufferLayout(), mesh.getIndexBuffer()->getIndexType());
-
     const std::vector<MeshSection> &sections = mesh.getSections();
     for (uint32_t slot = 0; slot < sections.size(); slot++) {
         const MaterialInstance *material = materials.materialAt(slot);
+        GraphId materialGraphId = material != nullptr ? material->getData().graphId : INVALID_GRAPH_ID;
+        MDIBatch *batch = batchMap.obtainBatch(vboAlloc, iboAlloc, mesh.getVertexBuffer()->getBufferLayout(),
+                                               mesh.getIndexBuffer()->getIndexType(), materialGraphId);
         batch->addMeshSection(mesh, sections[slot], meshSlotIndex, material != nullptr ? material->getBindlessIndex() : 0);
     }
 }

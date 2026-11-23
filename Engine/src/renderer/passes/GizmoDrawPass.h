@@ -121,8 +121,8 @@ class GizmoDrawPass : public RenderPass {
     Ref<AShader> m_triangleShader;
     Ref<AShader> m_shadedTriangleShader;
 
-    std::shared_ptr<GraphicsPipeline> m_segmentPipeline;
-    std::array<std::shared_ptr<GraphicsPipeline>, GIZMO_SHADING_MODE_COUNT> m_trianglePipelines;
+    std::unique_ptr<GraphicsPipeline> m_segmentPipeline;
+    std::array<std::unique_ptr<GraphicsPipeline>, GIZMO_SHADING_MODE_COUNT> m_trianglePipelines;
 
     std::vector<GizmoVertex> m_sortedVertices;
 

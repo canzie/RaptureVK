@@ -40,7 +40,7 @@ MaterialInstance::MaterialInstance(Ref<AMaterial> material, const std::string &n
     m_name = name.empty() ? m_baseMaterial->getName() + "_instance" : name;
     m_bindlessIndex = MaterialManager::allocateSlot();
 
-    uint32_t graphId = m_baseMaterial->getGraphId();
+    GraphId graphId = m_baseMaterial->getGraphId();
     SurfaceGraphManager &graphs = MaterialManager::getSurfaceGraphManager();
     m_slice = graphs.getDefaults(graphId);
 
@@ -57,7 +57,7 @@ MaterialInstance::~MaterialInstance()
     MaterialManager::freeGraphData(m_graphData);
 }
 
-void MaterialInstance::setGraph(uint32_t graphId, const GraphInstanceData &data, std::vector<Ref<ATexture>> textures)
+void MaterialInstance::setGraph(GraphId graphId, const GraphInstanceData &data, std::vector<Ref<ATexture>> textures)
 {
     // Retain the textures the slice indexes so they outlive eviction while this instance uses them
     m_graphTextureRefs = std::move(textures);

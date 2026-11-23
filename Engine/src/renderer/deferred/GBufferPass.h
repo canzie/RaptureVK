@@ -57,13 +57,6 @@ class GBufferPass : public RenderPass {
   private:
     void createTextures();
 
-    /**
-     * @brief Builds one of the two entity pipelines
-     * @param skinned Whether the pipeline deforms its vertices by a skeleton pose
-     */
-    void createPipeline(bool skinned);
-
-    void createTerrainPipeline();
     void bindGBufferTexturesToBindlessSet();
 
     // Record terrain rendering only
@@ -78,7 +71,6 @@ class GBufferPass : public RenderPass {
 
   private:
     const RenderContext *m_rc = nullptr;
-    Ref<AShader> m_shader;
     float m_width;
     float m_height;
     uint32_t m_framesInFlight;
@@ -98,16 +90,6 @@ class GBufferPass : public RenderPass {
     std::vector<uint32_t> m_albedoTextureIndices;
     std::vector<uint32_t> m_materialTextureIndices;
     std::vector<uint32_t> m_shadingModelTextureIndices;
-
-    std::shared_ptr<GraphicsPipeline> m_pipeline;
-
-    Ref<AShader> m_skinnedShader;
-    std::unique_ptr<GraphicsPipeline> m_skinnedPipeline;
-
-    // Terrain rendering
-    Ref<AShader> m_terrainShader;
-
-    std::shared_ptr<GraphicsPipeline> m_terrainPipeline;
 };
 
 } // namespace Rapture

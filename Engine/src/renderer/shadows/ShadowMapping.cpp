@@ -194,7 +194,7 @@ CommandBufferLease ShadowMap::recordSecondary(Scene &activeScene, uint32_t curre
 
     // Bind descriptor sets
     // via pushconstants for now, since it is only one matrix
-    // m_rc->descriptorManager->bindSet(DescriptorSetBindingLocation::SHADOW_MATRICES_UBO, commandBuffer, m_pipeline);
+    // m_rc->descriptorManager->bindSet(DescriptorSetBindingLocation::SHADOW_MATRICES_UBO, commandBuffer, *m_pipeline);
 
     // Get entities with TransformComponent and StaticMeshComponent for rendering
     auto &registry = activeScene.getRegistry();
@@ -368,7 +368,7 @@ void ShadowMap::createPipeline()
     config.framebufferSpec = framebufferSpec;
     config.shader = m_shader.operator->();
 
-    m_pipeline = std::make_shared<GraphicsPipeline>(config);
+    m_pipeline = std::make_unique<GraphicsPipeline>(config);
 }
 
 void ShadowMap::createShadowTexture()

@@ -19,8 +19,8 @@ class DescriptorManager {
     std::shared_ptr<DescriptorSet> getDescriptorSet(DescriptorSetBindingLocation location);
 
     // Convenience method to bind resources to descriptor sets
-    void bindSet(uint32_t setNumber, CommandBuffer *commandBuffer, std::shared_ptr<PipelineBase> pipeline);
-    void bindSet(DescriptorSetBindingLocation location, CommandBuffer *commandBuffer, std::shared_ptr<PipelineBase> pipeline);
+    void bindSet(uint32_t setNumber, CommandBuffer *commandBuffer, const PipelineBase &pipeline);
+    void bindSet(DescriptorSetBindingLocation location, CommandBuffer *commandBuffer, const PipelineBase &pipeline);
 
     // Get descriptor set layouts for pipeline creation
     std::vector<VkDescriptorSetLayout> getDescriptorSetLayouts();

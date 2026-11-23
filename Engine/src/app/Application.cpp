@@ -244,6 +244,7 @@ void Application::runFrame()
 
     AssetManager::onUpdate();
     MaterialManager::bindLoadedPendingTextures();
+    MaterialManager::destroyRetiredPipelines(m_frameCount, m_framesInFlight);
 
     m_layerStack.updateLayers(Timestep::deltaTime());
 

@@ -551,7 +551,7 @@ class NodeEditorPanel : public Panel {
     std::unordered_set<uint32_t> m_selectedNodes;
     uint32_t m_primaryNodeId = 0;
 
-    uint32_t m_selectedGraphId = UINT32_MAX;
+    GraphId m_selectedGraphId = INVALID_GRAPH_ID;
 
     Rapture::EventSignal<void(Rapture::AssetHandle)> m_onMaterialSelectionChanged;
     Rapture::EventSignal<void(uint32_t)> m_onPrimaryNodeChanged;

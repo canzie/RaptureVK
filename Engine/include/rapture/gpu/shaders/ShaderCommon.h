@@ -5,6 +5,7 @@
 
 #include <filesystem>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace Rapture {
@@ -82,6 +83,7 @@ struct ShaderMacro {
 struct ShaderCompileInfo {
     std::filesystem::path includePath = "";
     std::vector<ShaderMacro> macros = {};
+    std::unordered_map<std::string, std::string> inMemoryIncludes = {}; // include name to its source, before includePath
 };
 
 } // namespace Rapture

@@ -135,11 +135,11 @@ void DynamicDiffuseGI::createPipelines()
     ComputePipelineConfiguration probeClassificationConfig;
     probeClassificationConfig.shader = m_DDGI_ProbeClassificationShader.operator->();
 
-    m_DDGI_ProbeTracePipeline = std::make_shared<ComputePipeline>(probeTraceConfig);
-    m_DDGI_ProbeIrradianceBlendingPipeline = std::make_shared<ComputePipeline>(probeIrradianceBlendingConfig);
-    m_DDGI_ProbeDistanceBlendingPipeline = std::make_shared<ComputePipeline>(probeDistanceBlendingConfig);
-    m_DDGI_ProbeRelocationPipeline = std::make_shared<ComputePipeline>(probeRelocationConfig);
-    m_DDGI_ProbeClassificationPipeline = std::make_shared<ComputePipeline>(probeClassificationConfig);
+    m_DDGI_ProbeTracePipeline = std::make_unique<ComputePipeline>(probeTraceConfig);
+    m_DDGI_ProbeIrradianceBlendingPipeline = std::make_unique<ComputePipeline>(probeIrradianceBlendingConfig);
+    m_DDGI_ProbeDistanceBlendingPipeline = std::make_unique<ComputePipeline>(probeDistanceBlendingConfig);
+    m_DDGI_ProbeRelocationPipeline = std::make_unique<ComputePipeline>(probeRelocationConfig);
+    m_DDGI_ProbeClassificationPipeline = std::make_unique<ComputePipeline>(probeClassificationConfig);
 }
 
 DDGIProbeTextureIndices DynamicDiffuseGI::getPublishedProbeTextureIndices() const
@@ -380,9 +380,9 @@ void DynamicDiffuseGI::classifyProbes(CommandBuffer *commandBuffer, uint32_t fra
 
     // Bind pipeline and descriptor sets
     m_DDGI_ProbeClassificationPipeline->bind(commandBuffer->getCommandBufferVk());
-    m_rc->descriptorManager->bindSet(0, commandBuffer, m_DDGI_ProbeClassificationPipeline);
-    m_rc->descriptorManager->bindSet(3, commandBuffer, m_DDGI_ProbeClassificationPipeline);
-    writtenSet.classificationDescriptorSet->bind(commandBuffer->getCommandBufferVk(), m_DDGI_ProbeClassificationPipeline);
+    m_rc->descriptorManager->bindSet(0, commandBuffer, *m_DDGI_ProbeClassificationPipeline);
+    m_rc->descriptorManager->bindSet(3, commandBuffer, *m_DDGI_ProbeClassificationPipeline);
+    writtenSet.classificationDescriptorSet->bind(commandBuffer->getCommandBufferVk(), *m_DDGI_ProbeClassificationPipeline);
 
     // Push constants
     DDGIClassifyPushConstants pushConstants = {};
@@ -411,9 +411,9 @@ void DynamicDiffuseGI::relocateProbes(CommandBuffer *commandBuffer, uint32_t fra
 
     // Bind pipeline and descriptor sets
     m_DDGI_ProbeRelocationPipeline->bind(commandBuffer->getCommandBufferVk());
-    m_rc->descriptorManager->bindSet(0, commandBuffer, m_DDGI_ProbeRelocationPipeline);
-    m_rc->descriptorManager->bindSet(3, commandBuffer, m_DDGI_ProbeRelocationPipeline);
-    writtenSet.relocationDescriptorSet->bind(commandBuffer->getCommandBufferVk(), m_DDGI_ProbeRelocationPipeline);
+    m_rc->descriptorManager->bindSet(0, commandBuffer, *m_DDGI_ProbeRelocationPipeline);
+    m_rc->descriptorManager->bindSet(3, commandBuffer, *m_DDGI_ProbeRelocationPipeline);
+    writtenSet.relocationDescriptorSet->bind(commandBuffer->getCommandBufferVk(), *m_DDGI_ProbeRelocationPipeline);
 
     // Push constants
     DDGIRelocatePushConstants pushConstants = {};
@@ -480,19 +480,19 @@ void DynamicDiffuseGI::castRays(Scene &scene, CommandBuffer *commandBuffer, uint
 
     // Use the new descriptor manager system
     // Set 0: Common resources (camera, lights, shadows, probe volume)
-    m_rc->descriptorManager->bindSet(0, commandBuffer, m_DDGI_ProbeTracePipeline);
+    m_rc->descriptorManager->bindSet(0, commandBuffer, *m_DDGI_ProbeTracePipeline);
 
     // Set 1: Material header SSBO + graph pool, read by the generated diffuse surface graph
-    m_rc->descriptorManager->bindSet(1, commandBuffer, m_DDGI_ProbeTracePipeline);
+    m_rc->descriptorManager->bindSet(1, commandBuffer, *m_DDGI_ProbeTracePipeline);
 
     // Set 2: Object/Mesh resources (mesh data SSBO)
-    // m_rc->descriptorManager->bindSet(2, currentCommandBuffer, m_DDGI_ProbeTracePipeline);
+    // m_rc->descriptorManager->bindSet(2, currentCommandBuffer, *m_DDGI_ProbeTracePipeline);
 
     // Set 3: Bindless arrays
-    m_rc->descriptorManager->bindSet(3, commandBuffer, m_DDGI_ProbeTracePipeline);
+    m_rc->descriptorManager->bindSet(3, commandBuffer, *m_DDGI_ProbeTracePipeline);
 
     // Set 4: DDGI specific storage images
-    m_probeTraceDescriptorSet->bind(commandBuffer->getCommandBufferVk(), m_DDGI_ProbeTracePipeline);
+    m_probeTraceDescriptorSet->bind(commandBuffer->getCommandBufferVk(), *m_DDGI_ProbeTracePipeline);
 
     auto &renderData = *(scene.getRenderData());
     auto &lightStore = renderData.getLights();
@@ -540,9 +540,9 @@ void DynamicDiffuseGI::blendTextures(CommandBuffer *commandBuffer, uint32_t fram
     m_DDGI_ProbeIrradianceBlendingPipeline->bind(commandBuffer->getCommandBufferVk());
 
     // Use the new descriptor manager system for blending shaders
-    m_rc->descriptorManager->bindSet(0, commandBuffer, m_DDGI_ProbeIrradianceBlendingPipeline); // probe volume
-    m_rc->descriptorManager->bindSet(3, commandBuffer, m_DDGI_ProbeIrradianceBlendingPipeline); // bindless
-    writtenSet.irradianceBlendingDescriptorSet->bind(commandBuffer->getCommandBufferVk(), m_DDGI_ProbeIrradianceBlendingPipeline);
+    m_rc->descriptorManager->bindSet(0, commandBuffer, *m_DDGI_ProbeIrradianceBlendingPipeline); // probe volume
+    m_rc->descriptorManager->bindSet(3, commandBuffer, *m_DDGI_ProbeIrradianceBlendingPipeline); // bindless
+    writtenSet.irradianceBlendingDescriptorSet->bind(commandBuffer->getCommandBufferVk(), *m_DDGI_ProbeIrradianceBlendingPipeline);
 
     // Set push constants for radiance blending
     DDGIBlendPushConstants radianceBlendConstants = {};
@@ -560,9 +560,9 @@ void DynamicDiffuseGI::blendTextures(CommandBuffer *commandBuffer, uint32_t fram
     // Distance blending shader
     m_DDGI_ProbeDistanceBlendingPipeline->bind(commandBuffer->getCommandBufferVk());
 
-    m_rc->descriptorManager->bindSet(0, commandBuffer, m_DDGI_ProbeDistanceBlendingPipeline); // probe volume
-    m_rc->descriptorManager->bindSet(3, commandBuffer, m_DDGI_ProbeDistanceBlendingPipeline); // bindless
-    writtenSet.distanceBlendingDescriptorSet->bind(commandBuffer->getCommandBufferVk(), m_DDGI_ProbeDistanceBlendingPipeline);
+    m_rc->descriptorManager->bindSet(0, commandBuffer, *m_DDGI_ProbeDistanceBlendingPipeline); // probe volume
+    m_rc->descriptorManager->bindSet(3, commandBuffer, *m_DDGI_ProbeDistanceBlendingPipeline); // bindless
+    writtenSet.distanceBlendingDescriptorSet->bind(commandBuffer->getCommandBufferVk(), *m_DDGI_ProbeDistanceBlendingPipeline);
 
     // Set push constants for visibility blending
     DDGIBlendPushConstants visibilityBlendConstants = {};

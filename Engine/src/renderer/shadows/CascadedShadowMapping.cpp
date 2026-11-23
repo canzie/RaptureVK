@@ -323,8 +323,8 @@ CommandBufferLease CascadedShadowMap::recordSecondary(Scene &activeScene, uint32
     scissor.extent = {static_cast<uint32_t>(m_width), static_cast<uint32_t>(m_height)};
     vkCmdSetScissor(commandBuffer->getCommandBufferVk(), 0, 1, &scissor);
 
-    m_rc->descriptorManager->bindSet(0, commandBuffer, m_pipeline);
-    m_rc->descriptorManager->bindSet(2, commandBuffer, m_pipeline);
+    m_rc->descriptorManager->bindSet(0, commandBuffer, *m_pipeline);
+    m_rc->descriptorManager->bindSet(2, commandBuffer, *m_pipeline);
 
     // Get entities with TransformComponent and StaticMeshComponent for rendering
     // First pass: Populate MDI batches with mesh data
@@ -351,7 +351,7 @@ CommandBufferLease CascadedShadowMap::recordSecondary(Scene &activeScene, uint32
 
         // Get or create batch for this VBO/IBO arena combination
         MDIBatch *batch = m_mdiBatchMaps[m_currentFrame]->obtainBatch(vboAlloc, iboAlloc, mesh.getVertexBuffer()->getBufferLayout(),
-                                                                      mesh.getIndexBuffer()->getIndexType());
+                                                                      mesh.getIndexBuffer()->getIndexType(), INVALID_GRAPH_ID);
 
         // Add mesh to batch (materialIndex = 0 for shadow pass)
         for (const MeshSection &section : mesh.getSections()) {
@@ -700,7 +700,7 @@ void CascadedShadowMap::createPipeline()
     config.framebufferSpec = framebufferSpec;
     config.shader = m_shader.operator->();
 
-    m_pipeline = std::make_shared<GraphicsPipeline>(config);
+    m_pipeline = std::make_unique<GraphicsPipeline>(config);
 }
 
 void CascadedShadowMap::createTerrainPipeline()
@@ -806,7 +806,7 @@ void CascadedShadowMap::createTerrainPipeline()
 
     config.framebufferSpec = framebufferSpec;
     config.shader = m_terrainShader.operator->();
-    m_terrainPipeline = std::make_shared<GraphicsPipeline>(config);
+    m_terrainPipeline = std::make_unique<GraphicsPipeline>(config);
 
     RP_CORE_INFO("Terrain CSM pipeline created");
 }
@@ -848,8 +848,8 @@ void CascadedShadowMap::recordTerrainCommands(CommandBuffer *commandBuffer, Terr
     scissor.extent = {static_cast<uint32_t>(m_width), static_cast<uint32_t>(m_height)};
     vkCmdSetScissor(commandBuffer->getCommandBufferVk(), 0, 1, &scissor);
 
-    m_rc->descriptorManager->bindSet(0, commandBuffer, m_terrainPipeline);
-    m_rc->descriptorManager->bindSet(3, commandBuffer, m_terrainPipeline);
+    m_rc->descriptorManager->bindSet(0, commandBuffer, *m_terrainPipeline);
+    m_rc->descriptorManager->bindSet(3, commandBuffer, *m_terrainPipeline);
 
     if (shadowBuffers.indirectBuffers.empty() || !shadowBuffers.drawCountBuffer) {
         return;

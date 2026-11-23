@@ -84,11 +84,11 @@ class MaterialInstance {
 
     /**
      * @brief Turn this instance into a graph material backed by a generated surface function
-     * @param graphId Which generated evalSurface_* to dispatch to
+     * @param graphId The compiled graph the instance is shaded by
      * @param data Graph instance pool (compiler-assigned textures and values)
      * @param textures Textures the pool indexes, retained so they are not evicted while in use
      */
-    void setGraph(uint32_t graphId, const GraphInstanceData &data, std::vector<Ref<ATexture>> textures);
+    void setGraph(GraphId graphId, const GraphInstanceData &data, std::vector<Ref<ATexture>> textures);
 
   private:
     void syncToGPU();

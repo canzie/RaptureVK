@@ -104,11 +104,11 @@ void ViewAtmosphereLookupTablesPass::loadShaders()
     m_aerialPerspectiveShader = s_importAtmosphereShader("AerialPerspectiveVolume.cs.glsl");
 
     if (m_skyViewShader) {
-        m_skyViewPipeline = std::make_shared<ComputePipeline>(ComputePipelineConfiguration{m_skyViewShader.operator->()});
+        m_skyViewPipeline = std::make_unique<ComputePipeline>(ComputePipelineConfiguration{m_skyViewShader.operator->()});
     }
     if (m_aerialPerspectiveShader) {
         m_aerialPerspectivePipeline =
-            std::make_shared<ComputePipeline>(ComputePipelineConfiguration{m_aerialPerspectiveShader.operator->()});
+            std::make_unique<ComputePipeline>(ComputePipelineConfiguration{m_aerialPerspectiveShader.operator->()});
     }
 }
 
@@ -231,8 +231,8 @@ void ViewAtmosphereLookupTablesPass::record(const RenderPassContext &context, Co
 
     if (m_skyViewStale) {
         m_skyViewPipeline->bind(cmd);
-        m_rc->descriptorManager->bindSet(3, commandBuffer, m_skyViewPipeline);
-        m_skyViewSets[frame]->bind(cmd, m_skyViewPipeline);
+        m_rc->descriptorManager->bindSet(3, commandBuffer, *m_skyViewPipeline);
+        m_skyViewSets[frame]->bind(cmd, *m_skyViewPipeline);
 
         SkyViewPushConstants pushConstants{};
         pushConstants.viewerAltitude = m_skyViewAltitude;
@@ -244,9 +244,9 @@ void ViewAtmosphereLookupTablesPass::record(const RenderPassContext &context, Co
     }
 
     m_aerialPerspectivePipeline->bind(cmd);
-    m_rc->descriptorManager->bindSet(0, commandBuffer, m_aerialPerspectivePipeline);
-    m_rc->descriptorManager->bindSet(3, commandBuffer, m_aerialPerspectivePipeline);
-    m_aerialPerspectiveSets[frame]->bind(cmd, m_aerialPerspectivePipeline);
+    m_rc->descriptorManager->bindSet(0, commandBuffer, *m_aerialPerspectivePipeline);
+    m_rc->descriptorManager->bindSet(3, commandBuffer, *m_aerialPerspectivePipeline);
+    m_aerialPerspectiveSets[frame]->bind(cmd, *m_aerialPerspectivePipeline);
 
     AerialPerspectivePushConstants pushConstants{};
     pushConstants.cameraPosition = glm::vec4(m_cameraPosition, 1.0f);

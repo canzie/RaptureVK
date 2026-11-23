@@ -115,7 +115,7 @@ CommandBufferLease CompositePass::record(const RenderPassContext &context, const
     vkCmdPushConstants(commandBuffer->getCommandBufferVk(), m_pipeline->getPipelineLayoutVk(), VK_SHADER_STAGE_FRAGMENT_BIT, 0,
                        sizeof(CompositePushConstants), &pushConstants);
 
-    m_rc->descriptorManager->getDescriptorSet(3)->bind(commandBuffer->getCommandBufferVk(), m_pipeline);
+    m_rc->descriptorManager->getDescriptorSet(3)->bind(commandBuffer->getCommandBufferVk(), *m_pipeline);
 
     vkCmdDraw(commandBuffer->getCommandBufferVk(), 6, 1, 0, 0);
 
@@ -248,7 +248,7 @@ void CompositePass::createPipeline()
     config.framebufferSpec = framebufferSpec;
     config.shader = m_shader.operator->();
 
-    m_pipeline = std::make_shared<GraphicsPipeline>(config);
+    m_pipeline = std::make_unique<GraphicsPipeline>(config);
 }
 
 } // namespace Rapture

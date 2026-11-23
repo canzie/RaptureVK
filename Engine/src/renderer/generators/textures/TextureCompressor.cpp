@@ -224,7 +224,7 @@ bool TextureCompressor::encode(JobContext &jctx, Texture &dst, TextureFormat for
 
     ComputePipelineConfiguration pipelineConfig;
     pipelineConfig.shader = shader;
-    auto pipeline = std::make_shared<ComputePipeline>(pipelineConfig);
+    auto pipeline = std::make_unique<ComputePipeline>(pipelineConfig);
 
     DescriptorSetBindings bindings;
     bindings.setNumber = 4;
@@ -267,7 +267,7 @@ bool TextureCompressor::encode(JobContext &jctx, Texture &dst, TextureFormat for
                          &toTransferDst);
 
     pipeline->bind(cmd);
-    descriptorSet->bind(cmd, pipeline);
+    descriptorSet->bind(cmd, *pipeline);
 
     for (uint32_t mip = 0; mip < m_mipLevels; ++mip) {
         CompressPushConstants pc{};

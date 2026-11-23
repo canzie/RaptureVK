@@ -218,9 +218,9 @@ CommandBufferLease LightingPass::record(const RenderPassContext &context, const 
                        sizeof(LightingPushConstants), &pushConstants);
 
     // light and shadow and probe volume data
-    m_rc->descriptorManager->getDescriptorSet(0)->bind(commandBuffer->getCommandBufferVk(), m_pipeline);
+    m_rc->descriptorManager->getDescriptorSet(0)->bind(commandBuffer->getCommandBufferVk(), *m_pipeline);
     // bindless textures for gbuffer textures
-    m_rc->descriptorManager->getDescriptorSet(3)->bind(commandBuffer->getCommandBufferVk(), m_pipeline);
+    m_rc->descriptorManager->getDescriptorSet(3)->bind(commandBuffer->getCommandBufferVk(), *m_pipeline);
 
     // Draw 6 vertices for 2 triangles
     vkCmdDraw(commandBuffer->getCommandBufferVk(), 6, 1, 0, 0);
@@ -334,7 +334,7 @@ void LightingPass::createPipeline()
     config.framebufferSpec = getFramebufferSpecification();
     config.shader = m_shader.operator->();
 
-    m_pipeline = std::make_shared<GraphicsPipeline>(config);
+    m_pipeline = std::make_unique<GraphicsPipeline>(config);
 }
 
 void LightingPass::updateAttachments(const RenderPassContext &context)

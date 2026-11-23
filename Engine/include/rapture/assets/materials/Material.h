@@ -24,6 +24,7 @@ class AMaterial;
 class MaterialInstance;
 class FreeListStorageBuffer;
 class SurfaceGraphManager;
+class MaterialPipelineManager;
 
 // Maximum number of live material instances backed by the shared SSBO arena
 constexpr uint32_t MAX_MATERIALS = 4096;
@@ -38,11 +39,11 @@ struct MaterialParameterInfo {
 
 class BaseMaterial {
   public:
-    BaseMaterial(std::string name, uint32_t graphId, MaterialGraph graph);
+    BaseMaterial(std::string name, GraphId graphId, MaterialGraph graph);
     ~BaseMaterial() = default;
 
     const std::string &getName() const { return m_name; }
-    uint32_t getGraphId() const { return m_graphId; }
+    GraphId getGraphId() const { return m_graphId; }
 
     /**
      * @brief Serializes this base material's graph into a self-contained blob
@@ -78,7 +79,7 @@ class BaseMaterial {
 
   private:
     std::string m_name;
-    uint32_t m_graphId;
+    GraphId m_graphId;
     std::unordered_map<ParameterId, CompiledParameter> m_parameters;
     MaterialGraph m_graph;
 
@@ -98,9 +99,9 @@ class MaterialManager {
     static void shutdown();
 
     static Ref<AMaterial> getMaterial(const std::string &name);
-    static Ref<AMaterial> createMaterial(const std::string &name, uint32_t graphId, MaterialGraph graph,
+    static Ref<AMaterial> createMaterial(const std::string &name, GraphId graphId, MaterialGraph graph,
                                          std::filesystem::path outputFolder);
-    static Ref<AMaterial> createBuiltinMaterial(const std::string &name, uint32_t graphId, MaterialGraph graph,
+    static Ref<AMaterial> createBuiltinMaterial(const std::string &name, GraphId graphId, MaterialGraph graph,
                                                 AssetHandle reservedHandle);
     static uint32_t getDefaultTextureIndex();
     static void printMaterialNames();
@@ -153,6 +154,19 @@ class MaterialManager {
     static SurfaceGraphManager &getSurfaceGraphManager();
 
     /**
+     * @brief Access the owned material pipeline manager
+     * @return The manager
+     */
+    static MaterialPipelineManager &getPipelineManager();
+
+    /**
+     * @brief Destroy the replaced material pipelines no frame in flight can still use
+     * @param frameCount The application's monotonic frame count
+     * @param framesInFlight How many frames can be in flight at once
+     */
+    static void destroyRetiredPipelines(uint64_t frameCount, uint32_t framesInFlight);
+
+    /**
      * @brief Binds every texture a material instance is waiting on that has finished loading
      */
     static void bindLoadedPendingTextures();
@@ -177,6 +191,7 @@ class MaterialManager {
     static std::unordered_map<std::string, AssetHandle> s_materialHandles;
     static std::unique_ptr<FreeListStorageBuffer> s_materialBuffer;
     static std::unique_ptr<VirtualStorageBuffer> s_graphBuffer;
+    static std::unique_ptr<MaterialPipelineManager> s_pipelineManager;
     static std::unique_ptr<SurfaceGraphManager> s_surfaceGraphManager;
     static EventListenerId s_serializeListener;
     static EventListenerId s_registerListener;

@@ -69,7 +69,7 @@ void GroundTruthAmbientOcclusionPass::loadShaders()
 
     ComputePipelineConfiguration pipelineConfig;
     pipelineConfig.shader = m_shader.operator->();
-    m_pipeline = std::make_shared<ComputePipeline>(pipelineConfig);
+    m_pipeline = std::make_unique<ComputePipeline>(pipelineConfig);
 }
 
 uint32_t GroundTruthAmbientOcclusionPass::occlusionWidth() const
@@ -171,9 +171,9 @@ void GroundTruthAmbientOcclusionPass::record(const RenderPassContext &context, C
     uint32_t cameraSlot = renderData.getCameraSlot(context.camera.getEntity());
 
     m_pipeline->bind(commandBuffer->getCommandBufferVk());
-    m_rc->descriptorManager->bindSet(0, commandBuffer, m_pipeline);
-    m_rc->descriptorManager->bindSet(3, commandBuffer, m_pipeline);
-    m_occlusionSets[context.frameInFlight]->bind(commandBuffer->getCommandBufferVk(), m_pipeline);
+    m_rc->descriptorManager->bindSet(0, commandBuffer, *m_pipeline);
+    m_rc->descriptorManager->bindSet(3, commandBuffer, *m_pipeline);
+    m_occlusionSets[context.frameInFlight]->bind(commandBuffer->getCommandBufferVk(), *m_pipeline);
 
     OcclusionPushConstants pushConstants{};
     pushConstants.cameraSSBOIndex = renderData.getCameras().getDescriptorIndex(context.frameInFlight);

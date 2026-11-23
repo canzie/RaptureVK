@@ -4,7 +4,7 @@
 
 #include "common/CameraCommon.glsl"
 #include "common/GBufferOutput.glsl"
-#include "generated/TerrainGraphs.glsl"
+#include "MaterialSurface.glsl"
 #include "terrain/terrain_common.glsl"
 
 layout(location = 0) in vec4 inFragPosDepth;
@@ -83,7 +83,7 @@ void main() {
     si.erosionTex = pc.erosionIndex;
     si.peaksValleysTex = pc.peaksValleysIndex;
 
-    TerrainSurfaceData surf = evalTerrainSurfaceGraph(mat.graphId, si, mat.graphDataOffset);
+    TerrainSurfaceData surf = evalMaterialTerrainSurface(si, mat.graphDataOffset);
 
     CameraGPUData cam = u_cameraSSBO[pc.cameraSSBOIndex].cameras[pc.cameraSlotIndex];
 

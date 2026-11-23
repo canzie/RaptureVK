@@ -42,7 +42,7 @@ class CompositePass : public RenderPass {
     const RenderContext *m_rc = nullptr;
     Ref<AShader> m_shader;
 
-    std::shared_ptr<GraphicsPipeline> m_pipeline;
+    std::unique_ptr<GraphicsPipeline> m_pipeline;
 
     VkFormat m_colorFormat;
     float m_width;

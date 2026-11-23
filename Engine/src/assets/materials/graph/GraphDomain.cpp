@@ -9,10 +9,10 @@
 
 namespace Rapture {
 
-static std::vector<GraphDomain> s_domains;
+static std::vector<GraphDomainDefinition> s_domains;
 static bool s_builtinsRegistered = false;
 
-const char *Graph_domainName(GraphDomainId id)
+const char *Graph_domainName(GraphDomain id)
 {
     switch (id) {
 #define X(name) \
@@ -25,9 +25,9 @@ const char *Graph_domainName(GraphDomainId id)
     }
 }
 
-GraphDomainId Graph_domainFromName(std::string_view name)
+GraphDomain Graph_domainFromName(std::string_view name)
 {
-    static const std::unordered_map<std::string_view, GraphDomainId> names = {
+    static const std::unordered_map<std::string_view, GraphDomain> names = {
 #define X(name) {#name, name},
         RP_GRAPH_DOMAINS(X)
 #undef X
@@ -36,7 +36,7 @@ GraphDomainId Graph_domainFromName(std::string_view name)
     return it == names.end() ? GD_SURFACE : it->second;
 }
 
-const GraphInputDef *GraphDomain::findInput(std::string_view name) const
+const GraphInputDef *GraphDomainDefinition::findInput(std::string_view name) const
 {
     for (const auto &input : inputs) {
         if (input.name == name) {
@@ -46,7 +46,7 @@ const GraphInputDef *GraphDomain::findInput(std::string_view name) const
     return nullptr;
 }
 
-bool Graph_nodeFitsDomain(const NodeDefinition &def, const GraphDomain &domain, std::string_view *missing)
+bool Graph_nodeFitsDomain(const NodeDefinition &def, const GraphDomainDefinition &domain, std::string_view *missing)
 {
     for (const auto &required : def.requiredInputs) {
         if (domain.findInput(required) == nullptr) {
@@ -59,7 +59,7 @@ bool Graph_nodeFitsDomain(const NodeDefinition &def, const GraphDomain &domain, 
     return true;
 }
 
-std::string Graph_substituteDomainInputs(std::string &expr, const GraphDomain &domain)
+std::string Graph_substituteDomainInputs(std::string &expr, const GraphDomainDefinition &domain)
 {
     size_t pos = 0;
     while ((pos = expr.find("{$", pos)) != std::string::npos) {
@@ -87,7 +87,7 @@ std::string Graph_substituteDomainInputs(std::string &expr, const GraphDomain &d
  * pins they name, duplicate input names shadowing each other, and a field fallback referencing an
  * input the domain never declared.
  */
-static void s_validateDomain(const GraphDomain &domain)
+static void s_validateDomain(const GraphDomainDefinition &domain)
 {
     const char *domainName = Graph_domainName(domain.id);
 
@@ -138,7 +138,7 @@ static void s_validateDomain(const GraphDomain &domain)
     }
 }
 
-const GraphDomain *GraphDomainRegistry::forId(GraphDomainId id)
+const GraphDomainDefinition *GraphDomainRegistry::forId(GraphDomain id)
 {
     for (const auto &domain : s_domains) {
         if (domain.id == id) {
@@ -148,12 +148,12 @@ const GraphDomain *GraphDomainRegistry::forId(GraphDomainId id)
     return nullptr;
 }
 
-const std::vector<GraphDomain> &GraphDomainRegistry::all()
+const std::vector<GraphDomainDefinition> &GraphDomainRegistry::all()
 {
     return s_domains;
 }
 
-void GraphDomainRegistry::registerDomain(GraphDomain domain)
+void GraphDomainRegistry::registerDomain(GraphDomainDefinition domain)
 {
     s_validateDomain(domain);
     for (auto &existing : s_domains) {
@@ -192,15 +192,11 @@ static std::vector<GraphOutputField> s_surfaceOutputFields()
  */
 static void s_registerSurfaceDomain()
 {
-    // The full G-buffer pass: every surface channel, plus the constant shading model id. albedo and
-    // emission carry a debug errorFallback used only by the unknown-graph dispatcher case.
+    // The full G-buffer pass: every surface channel, plus the constant shading model id
     GraphPass gbuffer;
     gbuffer.id = "gbuffer";
     gbuffer.structName = "SurfaceData";
-    gbuffer.funcPrefix = "evalSurface_";
-    gbuffer.dispatcherName = "evalSurfaceGraph";
-    gbuffer.fileName = "SurfaceGraphs.glsl";
-    gbuffer.guard = "SURFACE_GRAPHS_GLSL";
+    gbuffer.materialFunctionName = "evalMaterialSurface";
     gbuffer.fields = s_surfaceOutputFields();
 
     // The reduced diffuse pass for RT/DDGI: albedo and emission only, mesh normal, no PBR channels.
@@ -210,6 +206,7 @@ static void s_registerSurfaceDomain()
     diffuse.structName = "SurfaceDataDiffuse";
     diffuse.funcPrefix = "evalSurfaceDiffuse_";
     diffuse.dispatcherName = "evalSurfaceGraphDiffuse";
+    diffuse.materialFunctionName = "evalMaterialSurfaceDiffuse";
     diffuse.fileName = "SurfaceGraphsDiffuse.glsl";
     diffuse.guard = "SURFACE_GRAPHS_DIFFUSE_GLSL";
     diffuse.fields = {
@@ -219,7 +216,7 @@ static void s_registerSurfaceDomain()
         {.name = "emissiveStrength", .type = PinType::FLOAT, .fallback = "0.0"},
     };
 
-    GraphDomain surface;
+    GraphDomainDefinition surface;
     surface.id = GD_SURFACE;
     surface.sinkType = GraphNodeType::SURFACE_OUTPUT;
     surface.inputStructName = "SurfaceInputs";
@@ -246,13 +243,10 @@ static void s_registerTerrainDomain()
     GraphPass gbuffer;
     gbuffer.id = "gbuffer";
     gbuffer.structName = "TerrainSurfaceData";
-    gbuffer.funcPrefix = "evalTerrainSurface_";
-    gbuffer.dispatcherName = "evalTerrainSurfaceGraph";
-    gbuffer.fileName = "TerrainGraphs.glsl";
-    gbuffer.guard = "TERRAIN_GRAPHS_GLSL";
+    gbuffer.materialFunctionName = "evalMaterialTerrainSurface";
     gbuffer.fields = s_surfaceOutputFields();
 
-    GraphDomain terrain;
+    GraphDomainDefinition terrain;
     terrain.id = GD_TERRAIN;
     terrain.sinkType = GraphNodeType::SURFACE_OUTPUT;
     terrain.inputStructName = "TerrainInputs";

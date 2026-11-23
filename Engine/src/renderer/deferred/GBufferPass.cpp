@@ -1,11 +1,12 @@
 #include "renderer/deferred/GBufferPass.h"
 
+#include "assets/materials/MaterialPipelineManager.h"
 #include "gpu/descriptors/DescriptorManager.h"
-#include <rapture/core/utils/EnginePaths.h>
 
 #include "renderer/generators/terrain/TerrainGenerator.h"
 #include <rapture/app/Application.h>
-#include <rapture/assets/asset_manager/AssetImportConfig.h>
+#include <rapture/assets/materials/Material.h>
+#include <rapture/assets/materials/MaterialInstance.h>
 #include <rapture/core/ecs/entity_accessor.h>
 #include <rapture/core/utils/TracyProfiler.h>
 #include <rapture/renderer/generators/terrain/TerrainTypes.h>
@@ -54,9 +55,6 @@ GBufferPass::GBufferPass(float width, float height, uint32_t framesInFlight)
     m_device = vc.getLogicalDevice();
     m_vmaAllocator = vc.getVmaAllocator();
 
-    createPipeline(false);
-    createPipeline(true);
-    createTerrainPipeline();
     createTextures();
 
     // Bind GBuffer textures to bindless set
@@ -75,11 +73,6 @@ GBufferPass::~GBufferPass()
     m_albedoSpecTextures.clear();
     m_materialTextures.clear();
     m_shadingModelTextures.clear();
-
-    // Clean up pipelines
-    m_pipeline.reset();
-    m_skinnedPipeline.reset();
-    m_terrainPipeline.reset();
 }
 
 // order of the color attachments is important, it NEEDS to be the same order as the fragment shaders output attachments
@@ -135,7 +128,7 @@ void GBufferPass::recordEntityCommands(CommandBuffer *secondaryCb, const RenderP
     uint32_t currentFrame = context.frameInFlight;
     SceneGeometryDraw *geometry = context.opaqueGeometry;
 
-    m_pipeline->bind(secondaryCb->getCommandBufferVk());
+    MaterialPipelineManager &materialPipelines = MaterialManager::getPipelineManager();
 
     VkViewport viewport{};
     viewport.x = 0.0f;
@@ -151,12 +144,6 @@ void GBufferPass::recordEntityCommands(CommandBuffer *secondaryCb, const RenderP
     scissor.extent = {static_cast<uint32_t>(m_width), static_cast<uint32_t>(m_height)};
     vkCmdSetScissor(secondaryCb->getCommandBufferVk(), 0, 1, &scissor);
 
-    // bind descriptor sets
-    m_rc->descriptorManager->bindSet(0, secondaryCb, m_pipeline); // camera stuff
-    m_rc->descriptorManager->bindSet(1, secondaryCb, m_pipeline); // materials
-    m_rc->descriptorManager->bindSet(2, secondaryCb, m_pipeline); // model data
-    m_rc->descriptorManager->bindSet(3, secondaryCb, m_pipeline); // bindless textures for the material stuff
-
     auto &renderData = *(activeScene.getRenderData());
     uint32_t meshSSBOIndex = renderData.getMeshes().getDescriptorIndex(currentFrame);
     uint32_t cameraSSBOIndex = renderData.getCameras().getDescriptorIndex(currentFrame);
@@ -167,22 +154,30 @@ void GBufferPass::recordEntityCommands(CommandBuffer *secondaryCb, const RenderP
     uint32_t cameraSlotIndex = (cameraSlot != UINT32_MAX) ? cameraSlot : 0;
     uint32_t skeletonSSBOIndex = renderData.getSkeletonInstanceManager().getBindlessIndex();
 
-    // the initial bind above, so the first batch only rebinds if it is skinned
-    GraphicsPipeline *boundPipeline = m_pipeline.get();
+    const MaterialPipeline *boundPipeline = nullptr;
 
     for (MDIBatch *batch : geometry->batches(currentFrame)) {
         RAPTURE_PROFILE_SCOPE("Draw Batch");
 
         // a batch is keyed on its vertex layout, so it is skinned or unskinned as a whole
         bool isSkinned = batch->getBufferLayout().getAttributeOffset(BufferAttributeID::JOINTS_0) != UINT32_MAX;
-        GraphicsPipeline *pipeline = isSkinned ? m_skinnedPipeline.get() : m_pipeline.get();
-        if (pipeline == nullptr) {
+        const MaterialPipeline *materialPipeline =
+            materialPipelines.getPipeline(batch->getMaterialGraphId(), isSkinned ? MRP_SKINNED_GBUFFER : MRP_GBUFFER);
+        if (materialPipeline == nullptr) {
             continue;
         }
 
-        if (pipeline != boundPipeline) {
-            pipeline->bind(secondaryCb->getCommandBufferVk());
-            boundPipeline = pipeline;
+        if (materialPipeline != boundPipeline) {
+            materialPipeline->pipeline->bind(secondaryCb->getCommandBufferVk());
+
+            // every material pipeline shares the set layouts, so the sets stay bound across later pipeline switches
+            if (boundPipeline == nullptr) {
+                m_rc->descriptorManager->bindSet(0, secondaryCb, *materialPipeline->pipeline); // camera stuff
+                m_rc->descriptorManager->bindSet(1, secondaryCb, *materialPipeline->pipeline); // materials
+                m_rc->descriptorManager->bindSet(2, secondaryCb, *materialPipeline->pipeline); // model data
+                m_rc->descriptorManager->bindSet(3, secondaryCb, *materialPipeline->pipeline); // bindless textures for the material stuff
+            }
+            boundPipeline = materialPipeline;
         }
 
         geometry->bindBatch(secondaryCb, batch);
@@ -195,14 +190,8 @@ void GBufferPass::recordEntityCommands(CommandBuffer *secondaryCb, const RenderP
         pushConstants.meshSSBOIndex = meshSSBOIndex;
         pushConstants.skeletonSSBOIndex = skeletonSSBOIndex;
 
-        const Shader *shader = isSkinned ? m_skinnedShader.operator->() : m_shader.operator->();
-        VkShaderStageFlags stageFlags = VK_SHADER_STAGE_VERTEX_BIT;
-        if (shader && shader->getPushConstantLayouts().size() > 0) {
-            stageFlags = shader->getPushConstantLayouts()[0].stageFlags;
-        }
-
-        vkCmdPushConstants(secondaryCb->getCommandBufferVk(), pipeline->getPipelineLayoutVk(), stageFlags, 0,
-                           sizeof(GBufferPushConstants), &pushConstants);
+        vkCmdPushConstants(secondaryCb->getCommandBufferVk(), materialPipeline->pipeline->getPipelineLayoutVk(),
+                           materialPipeline->pushConstantStages, 0, sizeof(GBufferPushConstants), &pushConstants);
 
         // Execute multi-draw indirect
         auto indirectBuffer = batch->getIndirectBuffer();
@@ -321,256 +310,13 @@ void GBufferPass::bindGBufferTexturesToBindlessSet()
     }
 }
 
-void GBufferPass::createPipeline(bool skinned)
-{
-    std::vector<VkDynamicState> dynamicStates = {VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR,
-                                                 VK_DYNAMIC_STATE_VERTEX_INPUT_EXT};
-
-    VkPipelineDynamicStateCreateInfo dynamicState{};
-    dynamicState.sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO;
-    dynamicState.dynamicStateCount = static_cast<uint32_t>(dynamicStates.size());
-    dynamicState.pDynamicStates = dynamicStates.data();
-
-    VkPipelineVertexInputStateCreateInfo vertexInputInfo{};
-    vertexInputInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
-    vertexInputInfo.vertexBindingDescriptionCount = 0;
-    vertexInputInfo.pVertexBindingDescriptions = nullptr;
-    vertexInputInfo.vertexAttributeDescriptionCount = 0;
-    vertexInputInfo.pVertexAttributeDescriptions = nullptr;
-
-    VkPipelineInputAssemblyStateCreateInfo inputAssembly{};
-    inputAssembly.sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO;
-    inputAssembly.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
-    inputAssembly.primitiveRestartEnable = VK_FALSE;
-
-    VkViewport viewport{};
-    viewport.x = 0.0f;
-    viewport.y = 0.0f;
-    viewport.width = m_width;
-    viewport.height = m_height;
-    viewport.minDepth = 0.0f;
-    viewport.maxDepth = 1.0f;
-
-    VkRect2D scissor{};
-    scissor.offset = {0, 0};
-    scissor.extent = {static_cast<uint32_t>(m_width), static_cast<uint32_t>(m_height)};
-
-    VkPipelineViewportStateCreateInfo viewportState{};
-    viewportState.sType = VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO;
-    viewportState.viewportCount = 1;
-    viewportState.pViewports = &viewport;
-    viewportState.scissorCount = 1;
-    viewportState.pScissors = &scissor;
-
-    VkPipelineRasterizationStateCreateInfo rasterizer{};
-    rasterizer.sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO;
-    rasterizer.depthClampEnable = VK_FALSE;
-    rasterizer.rasterizerDiscardEnable = VK_FALSE;
-    rasterizer.polygonMode = VK_POLYGON_MODE_FILL;
-    rasterizer.lineWidth = 1.0f;
-    rasterizer.cullMode = VK_CULL_MODE_BACK_BIT;
-    rasterizer.frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE;
-    rasterizer.depthBiasEnable = VK_FALSE;
-    rasterizer.depthBiasConstantFactor = 0.0f; // Optional
-    rasterizer.depthBiasClamp = 0.0f;          // Optional
-    rasterizer.depthBiasSlopeFactor = 0.0f;    // Optional
-
-    VkPipelineMultisampleStateCreateInfo multisampling{};
-    multisampling.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO;
-    multisampling.sampleShadingEnable = VK_FALSE;
-    multisampling.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
-
-    VkPipelineColorBlendAttachmentState colorBlendAttachments[GBUFFER_ATTACHMENT_COUNT];
-    for (uint32_t i = 0; i < GBUFFER_ATTACHMENT_COUNT; ++i) {
-        colorBlendAttachments[i] = {};
-        colorBlendAttachments[i].colorWriteMask =
-            VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
-        colorBlendAttachments[i].blendEnable = VK_FALSE;
-        // Other blend factors can be left as default if blendEnable is VK_FALSE
-    }
-
-    VkPipelineColorBlendStateCreateInfo colorBlending{};
-    colorBlending.sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO;
-    colorBlending.logicOpEnable = VK_FALSE;
-    colorBlending.logicOp = VK_LOGIC_OP_COPY; // Optional
-    colorBlending.attachmentCount = GBUFFER_ATTACHMENT_COUNT;
-    colorBlending.pAttachments = colorBlendAttachments; // Changed from &colorBlendAttachment
-    colorBlending.blendConstants[0] = 0.0f;             // Optional
-    colorBlending.blendConstants[1] = 0.0f;             // Optional
-    colorBlending.blendConstants[2] = 0.0f;             // Optional
-    colorBlending.blendConstants[3] = 0.0f;             // Optional
-
-    VkPipelineDepthStencilStateCreateInfo depthStencil{};
-    depthStencil.sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO;
-    depthStencil.depthTestEnable = VK_TRUE;
-    depthStencil.depthWriteEnable = VK_TRUE;
-    depthStencil.depthCompareOp = VK_COMPARE_OP_LESS_OR_EQUAL;
-    depthStencil.depthBoundsTestEnable = VK_FALSE;
-    depthStencil.stencilTestEnable = VK_FALSE;
-
-    depthStencil.minDepthBounds = 0.0f;
-    depthStencil.maxDepthBounds = 1.0f;
-
-    auto shaderPath = EnginePaths::shaderDirectory();
-
-    ShaderImportConfig shaderConfig;
-    shaderConfig.compileInfo.includePath = shaderPath / "glsl";
-    if (skinned) {
-        shaderConfig.compileInfo.macros.emplace_back("IS_SKINNED_MESH");
-    }
-
-    Ref<AShader> shader = AssetManager::importAsset<AShader>(shaderPath / "glsl/GBuffer.vs.glsl", shaderConfig);
-
-    if (!shader) {
-        RP_CORE_ERROR("Failed to load GBuffer vertex shader");
-        return;
-    }
-
-    if (skinned) {
-        m_skinnedShader = shader;
-    } else {
-        m_shader = shader;
-    }
-
-    GraphicsPipelineConfiguration config;
-    config.dynamicState = dynamicState;
-    config.inputAssemblyState = inputAssembly;
-    config.viewportState = viewportState;
-    config.rasterizationState = rasterizer;
-    config.multisampleState = multisampling;
-    config.colorBlendState = colorBlending;
-    config.vertexInputState = vertexInputInfo;
-    config.depthStencilState = depthStencil;
-    config.framebufferSpec = getFramebufferSpecification();
-    config.shader = shader.operator->();
-
-    if (skinned) {
-        m_skinnedPipeline = std::make_unique<GraphicsPipeline>(config);
-        return;
-    }
-
-    m_pipeline = std::make_shared<GraphicsPipeline>(config);
-}
-
-void GBufferPass::createTerrainPipeline()
-{
-    auto &app = Application::getInstance();
-    auto &vc = app.getVulkanContext();
-
-    std::vector<VkDynamicState> dynamicStates = {VK_DYNAMIC_STATE_VIEWPORT, VK_DYNAMIC_STATE_SCISSOR};
-    if (vc.isExtendedDynamicState3Enabled()) {
-        dynamicStates.push_back(VK_DYNAMIC_STATE_POLYGON_MODE_EXT);
-    }
-
-    VkPipelineDynamicStateCreateInfo dynamicState{};
-    dynamicState.sType = VK_STRUCTURE_TYPE_PIPELINE_DYNAMIC_STATE_CREATE_INFO;
-    dynamicState.dynamicStateCount = static_cast<uint32_t>(dynamicStates.size());
-    dynamicState.pDynamicStates = dynamicStates.data();
-
-    // No vertex input - terrain generates vertices from gl_VertexIndex + heightmap
-    VkPipelineVertexInputStateCreateInfo vertexInputInfo{};
-    vertexInputInfo.sType = VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO;
-    vertexInputInfo.vertexBindingDescriptionCount = 0;
-    vertexInputInfo.pVertexBindingDescriptions = nullptr;
-    vertexInputInfo.vertexAttributeDescriptionCount = 0;
-    vertexInputInfo.pVertexAttributeDescriptions = nullptr;
-
-    VkPipelineInputAssemblyStateCreateInfo inputAssembly{};
-    inputAssembly.sType = VK_STRUCTURE_TYPE_PIPELINE_INPUT_ASSEMBLY_STATE_CREATE_INFO;
-    inputAssembly.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST;
-    inputAssembly.primitiveRestartEnable = VK_FALSE;
-
-    VkViewport viewport{};
-    viewport.x = 0.0f;
-    viewport.y = 0.0f;
-    viewport.width = m_width;
-    viewport.height = m_height;
-    viewport.minDepth = 0.0f;
-    viewport.maxDepth = 1.0f;
-
-    VkRect2D scissor{};
-    scissor.offset = {0, 0};
-    scissor.extent = {static_cast<uint32_t>(m_width), static_cast<uint32_t>(m_height)};
-
-    VkPipelineViewportStateCreateInfo viewportState{};
-    viewportState.sType = VK_STRUCTURE_TYPE_PIPELINE_VIEWPORT_STATE_CREATE_INFO;
-    viewportState.viewportCount = 1;
-    viewportState.pViewports = &viewport;
-    viewportState.scissorCount = 1;
-    viewportState.pScissors = &scissor;
-
-    VkPipelineRasterizationStateCreateInfo rasterizer{};
-    rasterizer.sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO;
-    rasterizer.depthClampEnable = VK_FALSE;
-    rasterizer.rasterizerDiscardEnable = VK_FALSE;
-    rasterizer.polygonMode = VK_POLYGON_MODE_FILL;
-    rasterizer.lineWidth = 1.0f;
-    rasterizer.cullMode = VK_CULL_MODE_BACK_BIT;
-    rasterizer.frontFace = VK_FRONT_FACE_COUNTER_CLOCKWISE;
-    rasterizer.depthBiasEnable = VK_FALSE;
-
-    VkPipelineMultisampleStateCreateInfo multisampling{};
-    multisampling.sType = VK_STRUCTURE_TYPE_PIPELINE_MULTISAMPLE_STATE_CREATE_INFO;
-    multisampling.sampleShadingEnable = VK_FALSE;
-    multisampling.rasterizationSamples = VK_SAMPLE_COUNT_1_BIT;
-
-    VkPipelineColorBlendAttachmentState colorBlendAttachments[GBUFFER_ATTACHMENT_COUNT];
-    for (uint32_t i = 0; i < GBUFFER_ATTACHMENT_COUNT; ++i) {
-        colorBlendAttachments[i] = {};
-        colorBlendAttachments[i].colorWriteMask =
-            VK_COLOR_COMPONENT_R_BIT | VK_COLOR_COMPONENT_G_BIT | VK_COLOR_COMPONENT_B_BIT | VK_COLOR_COMPONENT_A_BIT;
-        colorBlendAttachments[i].blendEnable = VK_FALSE;
-    }
-
-    VkPipelineColorBlendStateCreateInfo colorBlending{};
-    colorBlending.sType = VK_STRUCTURE_TYPE_PIPELINE_COLOR_BLEND_STATE_CREATE_INFO;
-    colorBlending.logicOpEnable = VK_FALSE;
-    colorBlending.attachmentCount = GBUFFER_ATTACHMENT_COUNT;
-    colorBlending.pAttachments = colorBlendAttachments;
-
-    VkPipelineDepthStencilStateCreateInfo depthStencil{};
-    depthStencil.sType = VK_STRUCTURE_TYPE_PIPELINE_DEPTH_STENCIL_STATE_CREATE_INFO;
-    depthStencil.depthTestEnable = VK_TRUE;
-    depthStencil.depthWriteEnable = VK_TRUE;
-    depthStencil.depthCompareOp = VK_COMPARE_OP_LESS_OR_EQUAL;
-    depthStencil.depthBoundsTestEnable = VK_FALSE;
-    depthStencil.stencilTestEnable = VK_FALSE;
-
-    auto shaderPath = EnginePaths::shaderDirectory();
-
-    ShaderImportConfig terrainShaderConfig;
-    terrainShaderConfig.compileInfo.includePath = shaderPath / "glsl";
-
-    m_terrainShader = AssetManager::importAsset<AShader>(shaderPath / "glsl/terrain/terrain_gbuffer.vs.glsl", terrainShaderConfig);
-    if (!m_terrainShader) {
-        RP_CORE_WARN("Failed to load terrain GBuffer shader - terrain rendering disabled");
-        return;
-    }
-
-    GraphicsPipelineConfiguration config;
-    config.dynamicState = dynamicState;
-    config.inputAssemblyState = inputAssembly;
-    config.viewportState = viewportState;
-    config.rasterizationState = rasterizer;
-    config.multisampleState = multisampling;
-    config.colorBlendState = colorBlending;
-    config.vertexInputState = vertexInputInfo;
-    config.depthStencilState = depthStencil;
-    config.framebufferSpec = getFramebufferSpecification();
-    config.shader = m_terrainShader.operator->();
-
-    m_terrainPipeline = std::make_shared<GraphicsPipeline>(config);
-
-    RP_CORE_TRACE("GBufferPass: Terrain pipeline created");
-}
-
 void GBufferPass::recordTerrainCommands(CommandBuffer *commandBuffer, Scene &activeScene, ecs::EntityAccessor camera,
                                         TerrainGenerator &terrain, uint32_t currentFrame)
 {
     (void)activeScene;
     RAPTURE_PROFILE_FUNCTION();
 
-    if (!m_terrainPipeline || !terrain.isInitialized()) {
+    if (!terrain.isInitialized()) {
         return;
     }
 
@@ -583,7 +329,19 @@ void GBufferPass::recordTerrainCommands(CommandBuffer *commandBuffer, Scene &act
         return;
     }
 
-    m_terrainPipeline->bind(commandBuffer->getCommandBufferVk());
+    // Without a material there is no graph to shade with, and the index would read past the buffer
+    uint32_t materialIndex = terrain.getMaterialIndex();
+    if (materialIndex == UINT32_MAX) {
+        return;
+    }
+
+    const MaterialPipeline *terrainPipeline =
+        MaterialManager::getPipelineManager().getPipeline(terrain.getMaterial()->getData().graphId, MRP_TERRAIN_GBUFFER);
+    if (terrainPipeline == nullptr) {
+        return;
+    }
+
+    terrainPipeline->pipeline->bind(commandBuffer->getCommandBufferVk());
 
     auto &app = Application::getInstance();
     auto &vc = app.getVulkanContext();
@@ -606,9 +364,9 @@ void GBufferPass::recordTerrainCommands(CommandBuffer *commandBuffer, Scene &act
     scissor.extent = {static_cast<uint32_t>(m_width), static_cast<uint32_t>(m_height)};
     vkCmdSetScissor(commandBuffer->getCommandBufferVk(), 0, 1, &scissor);
 
-    m_rc->descriptorManager->bindSet(0, commandBuffer, m_terrainPipeline); // Camera + chunk data SSBOs
-    m_rc->descriptorManager->bindSet(1, commandBuffer, m_terrainPipeline); // Materials
-    m_rc->descriptorManager->bindSet(3, commandBuffer, m_terrainPipeline); // Bindless textures
+    m_rc->descriptorManager->bindSet(0, commandBuffer, *terrainPipeline->pipeline); // Camera + chunk data SSBOs
+    m_rc->descriptorManager->bindSet(1, commandBuffer, *terrainPipeline->pipeline); // Materials
+    m_rc->descriptorManager->bindSet(3, commandBuffer, *terrainPipeline->pipeline); // Bindless textures
 
     const auto &terrainConfig = terrain.getConfig();
 
@@ -629,12 +387,6 @@ void GBufferPass::recordTerrainCommands(CommandBuffer *commandBuffer, Scene &act
     }
 
     VkBuffer countBuffer = cullBuffers->drawCountBuffer->getBufferVk();
-
-    // Without a material there is no graph to shade with, and the index would read past the buffer
-    uint32_t materialIndex = terrain.getMaterialIndex();
-    if (materialIndex == UINT32_MAX) {
-        return;
-    }
 
     for (uint32_t lod = 0; lod < TERRAIN_LOD_COUNT; ++lod) {
         if (!cullBuffers->indirectBuffers[lod]) {
@@ -659,13 +411,8 @@ void GBufferPass::recordTerrainCommands(CommandBuffer *commandBuffer, Scene &act
         pc.terrainWorldSize = terrainConfig.terrainWorldSize;
         pc.materialIndex = materialIndex;
 
-        VkShaderStageFlags stageFlags = VK_SHADER_STAGE_VERTEX_BIT;
-        if (m_terrainShader && m_terrainShader->getPushConstantLayouts().size() > 0) {
-            stageFlags = m_terrainShader->getPushConstantLayouts()[0].stageFlags;
-        }
-
-        vkCmdPushConstants(commandBuffer->getCommandBufferVk(), m_terrainPipeline->getPipelineLayoutVk(), stageFlags, 0,
-                           sizeof(TerrainGBufferPushConstants), &pc);
+        vkCmdPushConstants(commandBuffer->getCommandBufferVk(), terrainPipeline->pipeline->getPipelineLayoutVk(),
+                           terrainPipeline->pushConstantStages, 0, sizeof(TerrainGBufferPushConstants), &pc);
 
         VkBuffer indirectBuffer = cullBuffers->indirectBuffers[lod]->getBufferVk();
         VkDeviceSize countOffset = lod * sizeof(uint32_t);

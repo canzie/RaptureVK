@@ -2,6 +2,11 @@
 
 #include "windowless_application_environment.h"
 
+#include <rapture/assets/asset_manager/AssetManager.h>
+#include <rapture/assets/asset_manager/ReservedAssets.h>
+#include <rapture/assets/materials/AMaterial.h>
+#include <rapture/assets/materials/Material.h>
+#include <rapture/assets/materials/graph/SurfaceGraphManager.h>
 #include <rapture/core/utils/EnginePaths.h>
 #include <rapture/gpu/pipelines/ComputePipeline.h>
 #include <rapture/gpu/pipelines/GraphicsPipeline.h>
@@ -221,11 +226,35 @@ class ShaderStackUsage : public WindowlessGpuTest {
         EXPECT_LT(measurement.peakBytes, LARGE_FIBER_STACK_BYTES) << label;
     }
 
-    static void expectGlslangCompileFitsLargeFiber(const std::filesystem::path &path)
+    /**
+     * @brief Compile info for a G-buffer pass shader drawing one base material
+     * @param base The base material whose G-buffer surface the shader includes
+     * @return The compile info
+     */
+    static Rapture::ShaderCompileInfo materialCompileInfo(Rapture::ReservedAsset base)
     {
         Rapture::ShaderCompileInfo compileInfo;
         compileInfo.includePath = glslDirectory();
 
+        Rapture::Ref<Rapture::AMaterial> material = Rapture::AssetManager::getAsset<Rapture::AMaterial>(base);
+        EXPECT_TRUE(static_cast<bool>(material));
+        if (material) {
+            compileInfo.inMemoryIncludes.emplace(std::string(Rapture::MATERIAL_SURFACE_INCLUDE),
+                                                 Rapture::MaterialManager::getSurfaceGraphManager().getMaterialSurfaceSource(
+                                                     material->getGraphId(), Rapture::GRAPH_GBUFFER_PASS));
+        }
+        return compileInfo;
+    }
+
+    static void expectGlslangCompileFitsLargeFiber(const std::filesystem::path &path)
+    {
+        Rapture::ShaderCompileInfo compileInfo;
+        compileInfo.includePath = glslDirectory();
+        expectGlslangCompileFitsLargeFiber(path, compileInfo);
+    }
+
+    static void expectGlslangCompileFitsLargeFiber(const std::filesystem::path &path, const Rapture::ShaderCompileInfo &compileInfo)
+    {
         std::vector<char> spirv;
         StackMeasurement measurement = s_measurePeakStackOfWork([&] {
             Rapture::ShaderCompiler compiler;
@@ -255,8 +284,9 @@ class ShaderStackUsage : public WindowlessGpuTest {
 TEST_F(ShaderStackUsage, GlslangCompilesEngineShadersWithinALargeFiberStack)
 {
     expectGlslangCompileFitsLargeFiber(glslDirectory() / "GBuffer.vs.glsl");
-    expectGlslangCompileFitsLargeFiber(glslDirectory() / "GBuffer.fs.glsl");
-    expectGlslangCompileFitsLargeFiber(glslDirectory() / "terrain/terrain_gbuffer.fs.glsl");
+    expectGlslangCompileFitsLargeFiber(glslDirectory() / "GBuffer.fs.glsl", materialCompileInfo(Rapture::RE_GLTF_BASE_MATERIAL));
+    expectGlslangCompileFitsLargeFiber(glslDirectory() / "terrain/terrain_gbuffer.fs.glsl",
+                                       materialCompileInfo(Rapture::RE_TERRAIN_MATERIAL));
     expectGlslangCompileFitsLargeFiber(glslDirectory() / "DeferredLighting.fs.glsl");
     expectGlslangCompileFitsLargeFiber(glslDirectory() / "ddgi/ProbeTrace.cs.glsl");
 }
@@ -278,8 +308,7 @@ TEST_F(ShaderStackUsage, DriverCreatesComputePipelinesWithinALargeFiberStack)
 
 TEST_F(ShaderStackUsage, DriverCreatesTheGBufferPipelineWithinALargeFiberStack)
 {
-    Rapture::ShaderCompileInfo compileInfo;
-    compileInfo.includePath = glslDirectory();
+    Rapture::ShaderCompileInfo compileInfo = materialCompileInfo(Rapture::RE_GLTF_BASE_MATERIAL);
     Rapture::Shader shader(glslDirectory() / "GBuffer.vs.glsl", glslDirectory() / "GBuffer.fs.glsl", compileInfo);
     ASSERT_EQ(shader.getStatus(), Rapture::ShaderStatus::READY);
 

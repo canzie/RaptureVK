@@ -128,7 +128,7 @@ void DDGIProbeDebugPass::createPipeline()
     config.framebufferSpec = framebufferSpec;
     config.shader = &m_shader.get()->shader();
 
-    m_pipeline = std::make_shared<GraphicsPipeline>(config);
+    m_pipeline = std::make_unique<GraphicsPipeline>(config);
 }
 
 void DDGIProbeDebugPass::updateAttachments(const RenderPassContext &context)
@@ -209,8 +209,8 @@ CommandBufferLease DDGIProbeDebugPass::record(const RenderPassContext &context, 
     vkCmdSetScissor(cb, 0, 1, &scissor);
 
     m_pipeline->bind(cb);
-    m_rc->descriptorManager->bindSet(0, commandBuffer, m_pipeline);
-    m_rc->descriptorManager->bindSet(3, commandBuffer, m_pipeline);
+    m_rc->descriptorManager->bindSet(0, commandBuffer, *m_pipeline);
+    m_rc->descriptorManager->bindSet(3, commandBuffer, *m_pipeline);
 
     const uint32_t cameraSlot = renderData->getCameraSlot(context.camera.getEntity());
 

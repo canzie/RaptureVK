@@ -15,7 +15,10 @@ namespace Rapture {
 
 class ShaderIncluder : public glslang::TShader::Includer {
   public:
-    ShaderIncluder(const std::filesystem::path &includePath) : m_includePath(includePath) {}
+    ShaderIncluder(const std::filesystem::path &includePath, const std::unordered_map<std::string, std::string> &inMemoryIncludes)
+        : m_includePath(includePath), m_inMemoryIncludes(inMemoryIncludes)
+    {
+    }
 
     IncludeResult *includeLocal(const char *headerName, const char *includerName, size_t depth) override
     {
@@ -40,6 +43,7 @@ class ShaderIncluder : public glslang::TShader::Includer {
 
   private:
     std::filesystem::path m_includePath;
+    const std::unordered_map<std::string, std::string> &m_inMemoryIncludes;
 
     struct IncludeStorage {
         std::string path;
@@ -49,6 +53,11 @@ class ShaderIncluder : public glslang::TShader::Includer {
 
     IncludeResult *readInclude(const char *headerName)
     {
+        auto inMemory = m_inMemoryIncludes.find(headerName);
+        if (inMemory != m_inMemoryIncludes.end()) {
+            return storeInclude(inMemory->first, inMemory->second);
+        }
+
         const std::filesystem::path fullPath = m_includePath / headerName;
         std::ifstream file(fullPath);
         if (!file.is_open()) {
@@ -57,10 +66,14 @@ class ShaderIncluder : public glslang::TShader::Includer {
         }
         std::stringstream buffer;
         buffer << file.rdbuf();
+        return storeInclude(fullPath.string(), buffer.str());
+    }
 
+    IncludeResult *storeInclude(std::string path, std::string content)
+    {
         auto storage = std::make_unique<IncludeStorage>();
-        storage->path = fullPath.string();
-        storage->content = buffer.str();
+        storage->path = std::move(path);
+        storage->content = std::move(content);
         auto result = std::make_unique<IncludeResult>(storage->path, storage->content.c_str(), storage->content.size(), nullptr);
 
         IncludeResult *raw = result.get();
@@ -113,7 +126,7 @@ std::vector<char> ShaderCompiler::Compile(const std::filesystem::path &path, con
     shader.setEnvClient(glslang::EShClientVulkan, glslang::EShTargetVulkan_1_3);
     shader.setEnvTarget(glslang::EShTargetSpv, glslang::EShTargetSpv_1_6);
 
-    ShaderIncluder includer(compileInfo.includePath);
+    ShaderIncluder includer(compileInfo.includePath, compileInfo.inMemoryIncludes);
 
     if (!shader.parse(GetDefaultResources(), 460, false, EShMsgDefault, includer)) {
         RP_CORE_ERROR("Failed to compile {0}:\n{1}", path.string(), shader.getInfoLog());

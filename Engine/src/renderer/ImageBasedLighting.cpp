@@ -163,9 +163,9 @@ void ImageBasedLighting::kickBakeIfIdle()
                 m_brdfLut = std::make_unique<Texture>(lutSpec);
             }
 
-            auto irradiancePipeline = std::make_shared<ComputePipeline>(ComputePipelineConfiguration{m_irradianceShader.get()});
-            auto prefilterPipeline = std::make_shared<ComputePipeline>(ComputePipelineConfiguration{m_prefilterShader.get()});
-            std::shared_ptr<ComputePipeline> brdfPipeline;
+            auto irradiancePipeline = std::make_unique<ComputePipeline>(ComputePipelineConfiguration{m_irradianceShader.get()});
+            auto prefilterPipeline = std::make_unique<ComputePipeline>(ComputePipelineConfiguration{m_prefilterShader.get()});
+            std::unique_ptr<ComputePipeline> brdfPipeline;
 
             auto irradianceSet = s_makeSampleWriteSet();
             irradianceSet->getTextureBinding(DescriptorSetBindingLocation::CUSTOM_0)->add(*sourceCube);
@@ -191,7 +191,7 @@ void ImageBasedLighting::kickBakeIfIdle()
             s_barrierCube(cmd, *m_irradianceCube, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, 0, VK_ACCESS_SHADER_WRITE_BIT,
                           VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT);
             irradiancePipeline->bind(cmd);
-            irradianceSet->bind(cmd, irradiancePipeline);
+            irradianceSet->bind(cmd, *irradiancePipeline);
             uint32_t irrGroups = (IRRADIANCE_SIZE + WORKGROUP_SIZE - 1) / WORKGROUP_SIZE;
             vkCmdDispatch(cmd, irrGroups, irrGroups, 6);
             s_barrierCube(cmd, *m_irradianceCube, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL,
@@ -207,7 +207,7 @@ void ImageBasedLighting::kickBakeIfIdle()
                 pc.roughness = PREFILTER_MIPS > 1 ? static_cast<float>(mip) / static_cast<float>(PREFILTER_MIPS - 1) : 0.0f;
                 pc.srcResolution = static_cast<float>(sourceCube->getSpecification().width);
 
-                prefilterSets[mip]->bind(cmd, prefilterPipeline);
+                prefilterSets[mip]->bind(cmd, *prefilterPipeline);
                 vkCmdPushConstants(cmd, prefilterPipeline->getPipelineLayoutVk(), VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof(pc), &pc);
                 uint32_t groups = (mipSize + WORKGROUP_SIZE - 1) / WORKGROUP_SIZE;
                 vkCmdDispatch(cmd, groups, groups, 6);
@@ -217,7 +217,7 @@ void ImageBasedLighting::kickBakeIfIdle()
                           VK_PIPELINE_STAGE_FRAGMENT_SHADER_BIT);
 
             if (!m_brdfBaked && m_brdfShader != nullptr) {
-                brdfPipeline = std::make_shared<ComputePipeline>(ComputePipelineConfiguration{m_brdfShader.get()});
+                brdfPipeline = std::make_unique<ComputePipeline>(ComputePipelineConfiguration{m_brdfShader.get()});
                 brdfSet = std::make_shared<DescriptorSet>([] {
                     DescriptorSetBindings b;
                     b.setNumber = 4;
@@ -245,7 +245,7 @@ void ImageBasedLighting::kickBakeIfIdle()
                                      nullptr, 1, &toGeneral);
 
                 brdfPipeline->bind(cmd);
-                brdfSet->bind(cmd, brdfPipeline);
+                brdfSet->bind(cmd, *brdfPipeline);
                 uint32_t groups = (BRDF_LUT_SIZE + WORKGROUP_SIZE - 1) / WORKGROUP_SIZE;
                 vkCmdDispatch(cmd, groups, groups, 1);
 

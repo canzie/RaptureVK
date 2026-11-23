@@ -117,12 +117,12 @@ CommandBufferLease SkyboxPass::record(const RenderPassContext &context, const Se
 
     auto cameraSet = m_rc->descriptorManager->getDescriptorSet(DescriptorSetBindingLocation::CAMERA_DATA_SSBO);
     if (cameraSet) {
-        cameraSet->bind(commandBuffer->getCommandBufferVk(), m_pipeline);
+        cameraSet->bind(commandBuffer->getCommandBufferVk(), *m_pipeline);
     }
 
     auto skyboxSet = m_rc->descriptorManager->getDescriptorSet(DescriptorSetBindingLocation::BINDLESS_TEXTURES);
     if (skyboxSet) {
-        skyboxSet->bind(commandBuffer->getCommandBufferVk(), m_pipeline);
+        skyboxSet->bind(commandBuffer->getCommandBufferVk(), *m_pipeline);
     }
 
     vkCmdDrawIndexed(commandBuffer->getCommandBufferVk(), 36, 1, 0, 0, 0);
@@ -230,7 +230,7 @@ void SkyboxPass::createPipeline()
     config.framebufferSpec = fbSpec;
     config.shader = m_shader.operator->();
 
-    m_pipeline = std::make_shared<GraphicsPipeline>(config);
+    m_pipeline = std::make_unique<GraphicsPipeline>(config);
 }
 
 void SkyboxPass::createSkyboxGeometry()

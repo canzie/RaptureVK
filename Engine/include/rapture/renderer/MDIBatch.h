@@ -1,5 +1,6 @@
 #pragma once
 
+#include <rapture/assets/materials/graph/MaterialGraphTypes.h>
 #include <rapture/gpu/buffers/BufferPool.h>
 #include <rapture/gpu/buffers/StorageBuffer.h>
 #include <rapture/gpu/buffers/UniformBuffer.h>
@@ -24,7 +25,7 @@ struct ObjectInfo {
 class MDIBatch {
   public:
     MDIBatch(RenderContext renderContext, std::shared_ptr<BufferAllocation> vboArena, std::shared_ptr<BufferAllocation> iboArena,
-             BufferLayout &bufferLayout, VkIndexType indexType);
+             BufferLayout &bufferLayout, VkIndexType indexType, GraphId materialGraphId);
     ~MDIBatch();
 
     /**
@@ -55,6 +56,7 @@ class MDIBatch {
     VkBuffer getVertexBuffer() const { return m_vertexBuffer; }
     VkBuffer getIndexBuffer() const { return m_indexBuffer; }
     VkIndexType getIndexType() const { return m_indexType; }
+    GraphId getMaterialGraphId() const { return m_materialGraphId; }
 
   private:
     std::shared_ptr<StorageBuffer> m_indirectBuffer;
@@ -79,19 +81,21 @@ class MDIBatch {
     VkBuffer m_vertexBuffer;
     VkBuffer m_indexBuffer;
     VkIndexType m_indexType;
+    GraphId m_materialGraphId;
 };
 
 /**
  * @brief Everything a batch fixes for every draw in it.
  *
- * The arenas decide which buffers are bound, and the layout and index type decide how they are read,
- * so two meshes only share a batch when all four agree.
+ * The arenas decide which buffers are bound, the layout and index type decide how they are read, and
+ * the material graph decides the pipeline, so two draws only share a batch when all five agree.
  */
 struct MDIBatchKey {
     uint32_t vertexArenaId = 0;
     uint32_t indexArenaId = 0;
     size_t layoutHash = 0;
     uint32_t indexType = 0;
+    GraphId materialGraphId = INVALID_GRAPH_ID;
 
     bool operator==(const MDIBatchKey &other) const = default;
 };
@@ -111,7 +115,7 @@ class MDIBatchMap {
 
     // obtain = create or get
     MDIBatch *obtainBatch(std::shared_ptr<BufferAllocation> vboArena, std::shared_ptr<BufferAllocation> iboArena,
-                          BufferLayout &bufferLayout, VkIndexType indexType);
+                          BufferLayout &bufferLayout, VkIndexType indexType, GraphId materialGraphId);
 
     const std::unordered_map<MDIBatchKey, std::unique_ptr<MDIBatch>, MDIBatchKeyHash> &getBatches() const { return m_batches; }
 

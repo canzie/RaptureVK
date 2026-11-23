@@ -146,7 +146,7 @@ void DescriptorManager::initializeSet3()
     RP_CORE_INFO("Initialized set {}", bindings.setNumber);
 }
 
-void DescriptorManager::bindSet(uint32_t setNumber, CommandBuffer *commandBuffer, std::shared_ptr<PipelineBase> pipeline)
+void DescriptorManager::bindSet(uint32_t setNumber, CommandBuffer *commandBuffer, const PipelineBase &pipeline)
 {
 
     if (setNumber >= m_descriptorSets.size()) {
@@ -158,7 +158,7 @@ void DescriptorManager::bindSet(uint32_t setNumber, CommandBuffer *commandBuffer
 }
 
 void DescriptorManager::bindSet(DescriptorSetBindingLocation location, CommandBuffer *commandBuffer,
-                                std::shared_ptr<PipelineBase> pipeline)
+                                const PipelineBase &pipeline)
 {
     uint32_t setNumber = getBindingSetNumber(location);
     bindSet(setNumber, commandBuffer, pipeline);

@@ -96,9 +96,9 @@ struct CompileResult {
     bool success = false;
     std::vector<MaterialCompilerDiagnostic> diagnostics;
 
-    GraphDomainId domainId = GD_SURFACE;     // the domain the graph belongs to
+    GraphDomain domain = GD_SURFACE;     // the domain the graph belongs to
     std::vector<CompiledFunction> functions; // one per domain pass, sharing the slice layout below
-    uint32_t graphId = 0;                    // global identifier for the graph among all registered graphs
+    GraphId graphId = 0;                    // global identifier for the graph among all registered graphs
 
     GraphInstanceData defaults; // packed default slice, one uint per texture index and per value component
     GraphSlotMapping mapping;                  // inline pin values, by (node, pin)
