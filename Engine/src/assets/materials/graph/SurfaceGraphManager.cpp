@@ -42,10 +42,14 @@ SurfaceGraphManager::SurfaceGraphManager()
 uint32_t SurfaceGraphManager::registerGraph(const MaterialGraph &graph)
 {
     uint32_t graphId = static_cast<uint32_t>(m_graphs.size());
-    CompileResult result = m_compiler.compile(graph, graphId);
+    CompileResult result = m_compiler.compile(graph);
     s_logDiagnostics(graph.name, result);
 
-    if (!result.success) return UINT32_MAX;
+    if (!result.success) {
+        return UINT32_MAX;
+    }
+
+    result.graphId = graphId;
 
     m_graphs.push_back(std::move(result));
     return graphId;
@@ -58,12 +62,14 @@ bool SurfaceGraphManager::updateGraph(uint32_t graphId, const MaterialGraph &gra
         return false;
     }
 
-    CompileResult result = m_compiler.compile(graph, graphId);
+    CompileResult result = m_compiler.compile(graph);
     s_logDiagnostics(graph.name, result);
 
     if (!result.success) {
         return false;
     }
+
+    result.graphId = graphId;
 
     m_graphs[graphId] = std::move(result);
     return true;
@@ -73,6 +79,11 @@ bool SurfaceGraphManager::updateGraph(uint32_t graphId, const MaterialGraph &gra
 static std::string_view s_fieldGlslType(const GraphOutputField &field)
 {
     return field.glslTypeOverride.empty() ? std::string_view(graph_pinTypeGlsl(field.type)) : field.glslTypeOverride;
+}
+
+static std::string s_dispatchedFunctionName(const GraphPass &pass, uint32_t graphId)
+{
+    return std::string(pass.funcPrefix) + std::to_string(graphId);
 }
 
 // The dispatcher fallback for a field: its debug errorFallback if set, else its normal fallback, with
@@ -114,8 +125,8 @@ static std::string s_emitPassFile(const std::vector<CompileResult> &graphs, cons
 
     for (const auto &graph : graphs) {
         if (graph.domainId == domain.id && passIndex < graph.functions.size()) {
-            out += graph.functions[passIndex].glslFunction;
-            out += "\n";
+            out += std::string(pass.structName) + " " + s_dispatchedFunctionName(pass, graph.graphId) + "(" +
+                   std::string(domain.inputStructName) + " si, uint base){\n" + graph.functions[passIndex].glslBody + "}\n\n";
         }
     }
 
@@ -124,7 +135,7 @@ static std::string s_emitPassFile(const std::vector<CompileResult> &graphs, cons
     out += "    switch (graphId) {\n";
     for (const auto &graph : graphs) {
         if (graph.domainId == domain.id && passIndex < graph.functions.size()) {
-            out += "        case " + std::to_string(graph.graphId) + "u: return " + graph.functions[passIndex].functionName +
+            out += "        case " + std::to_string(graph.graphId) + "u: return " + s_dispatchedFunctionName(pass, graph.graphId) +
                    "(si, base);\n";
         }
     }

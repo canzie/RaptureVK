@@ -13,7 +13,6 @@
 #include <string>
 #include <variant>
 
-static constexpr uint32_t GLTF_GRAPH_ID = 2;
 static constexpr size_t GBUFFER_PASS = 0;
 static constexpr size_t DIFFUSE_PASS = 1;
 
@@ -27,7 +26,7 @@ class GltfBaseMaterialGraph : public WindowlessGpuTest {
             return {};
         }
         Rapture::MaterialGraphCompiler compiler;
-        return compiler.compile(base->getGraph(), GLTF_GRAPH_ID);
+        return compiler.compile(base->getGraph());
     }
 };
 
@@ -37,7 +36,6 @@ TEST_F(GltfBaseMaterialGraph, CompilesToTheExpectedGbufferFunction)
     ASSERT_TRUE(result.success);
 
     const std::string expected =
-        "SurfaceData evalSurface_glTF_2(SurfaceInputs si, uint base){\n"
         "SurfaceData surf;\n"
         "vec4 _n0=vec4(uintBitsToFloat(u_graphPool.data[base + 11]), uintBitsToFloat(u_graphPool.data[base + 12]), "
         "uintBitsToFloat(u_graphPool.data[base + 13]), uintBitsToFloat(u_graphPool.data[base + 14]));\n"
@@ -76,9 +74,8 @@ TEST_F(GltfBaseMaterialGraph, CompilesToTheExpectedGbufferFunction)
         "surf.emission=vec4(_n23, 1.0);\n"
         "surf.emissiveStrength=_n24;\n"
         "surf.shadingModelId=SM_OPENPBR_STANDARD;\n"
-        "return surf;\n"
-        "}\n";
-    EXPECT_EQ(result.functions[GBUFFER_PASS].glslFunction, expected);
+        "return surf;\n";
+    EXPECT_EQ(result.functions[GBUFFER_PASS].glslBody, expected);
 }
 
 TEST_F(GltfBaseMaterialGraph, CompilesToTheExpectedDiffuseFunction)
@@ -87,7 +84,6 @@ TEST_F(GltfBaseMaterialGraph, CompilesToTheExpectedDiffuseFunction)
     ASSERT_TRUE(result.success);
 
     const std::string expected =
-        "SurfaceDataDiffuse evalSurfaceDiffuse_glTF_2(SurfaceInputs si, uint base){\n"
         "SurfaceDataDiffuse surf;\n"
         "vec4 _n0=vec4(uintBitsToFloat(u_graphPool.data[base + 11]), uintBitsToFloat(u_graphPool.data[base + 12]), "
         "uintBitsToFloat(u_graphPool.data[base + 13]), uintBitsToFloat(u_graphPool.data[base + 14]));\n"
@@ -109,9 +105,8 @@ TEST_F(GltfBaseMaterialGraph, CompilesToTheExpectedDiffuseFunction)
         "surf.normal=_n7;\n"
         "surf.emission=vec4(_n11, 1.0);\n"
         "surf.emissiveStrength=_n12;\n"
-        "return surf;\n"
-        "}\n";
-    EXPECT_EQ(result.functions[DIFFUSE_PASS].glslFunction, expected);
+        "return surf;\n";
+    EXPECT_EQ(result.functions[DIFFUSE_PASS].glslBody, expected);
 }
 
 TEST_F(GltfBaseMaterialGraph, ExposesEveryGltfParameterAtItsType)

@@ -1,7 +1,7 @@
 /**
  * @brief Generated surface graph functions and their dispatcher
  * @author Rapture Material Graph Compiler
- * @version 5
+ * @version 6
  * @note DO NOT EDIT, this file is regenerated from material graphs
  */
 
@@ -20,7 +20,7 @@ struct SurfaceData {
     uint shadingModelId;
 };
 
-SurfaceData evalSurface_Default_0(SurfaceInputs si, uint base){
+SurfaceData evalSurface_0(SurfaceInputs si, uint base){
 SurfaceData surf;
 surf.albedo=vec3(1.0);
 surf.normal=normalize(si.worldNormal);
@@ -34,7 +34,7 @@ surf.shadingModelId=SM_OPENPBR_STANDARD;
 return surf;
 }
 
-SurfaceData evalSurface_glTF_2(SurfaceInputs si, uint base){
+SurfaceData evalSurface_2(SurfaceInputs si, uint base){
 SurfaceData surf;
 vec4 _n0=vec4(uintBitsToFloat(u_graphPool.data[base + 11]), uintBitsToFloat(u_graphPool.data[base + 12]), uintBitsToFloat(u_graphPool.data[base + 13]), uintBitsToFloat(u_graphPool.data[base + 14]));
 uint _n1=u_graphPool.data[base + 15];
@@ -73,7 +73,7 @@ surf.shadingModelId=SM_OPENPBR_STANDARD;
 return surf;
 }
 
-SurfaceData evalSurface_Grid_3(SurfaceInputs si, uint base){
+SurfaceData evalSurface_3(SurfaceInputs si, uint base){
 SurfaceData surf;
 vec3 _n0=vec3(uintBitsToFloat(u_graphPool.data[base + 0]), uintBitsToFloat(u_graphPool.data[base + 1]), uintBitsToFloat(u_graphPool.data[base + 2]));
 vec3 _n1=vec3(uintBitsToFloat(u_graphPool.data[base + 3]), uintBitsToFloat(u_graphPool.data[base + 4]), uintBitsToFloat(u_graphPool.data[base + 5]));
@@ -126,9 +126,9 @@ return surf;
 
 SurfaceData evalSurfaceGraph(uint graphId, SurfaceInputs si, uint base) {
     switch (graphId) {
-        case 0u: return evalSurface_Default_0(si, base);
-        case 2u: return evalSurface_glTF_2(si, base);
-        case 3u: return evalSurface_Grid_3(si, base);
+        case 0u: return evalSurface_0(si, base);
+        case 2u: return evalSurface_2(si, base);
+        case 3u: return evalSurface_3(si, base);
     }
 
     SurfaceData surf;

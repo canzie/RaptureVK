@@ -21,7 +21,7 @@ class ATexture;
  *
  * Stamped into the generated file so stale or incompatible output can be detected.
  */
-constexpr uint32_t MATERIAL_GRAPH_COMPILER_VERSION = 5;
+constexpr uint32_t MATERIAL_GRAPH_COMPILER_VERSION = 6;
 
 /**
  * @brief Severity of a compile diagnostic, ordered least to most severe
@@ -82,12 +82,11 @@ struct CompiledParameter {
 };
 
 /**
- * @brief One compiled pass of a graph: which pass it fills and its GLSL function
+ * @brief One compiled pass of a graph: which pass it fills and the GLSL body of its function
  */
 struct CompiledFunction {
     size_t passIndex = 0; // index into the graph's domain passes
-    std::string functionName;
-    std::string glslFunction;
+    std::string glslBody;
 };
 
 /**
@@ -127,10 +126,9 @@ class MaterialGraphCompiler {
     /**
      * @brief Compile a graph to GLSL and its default instance pool
      * @param graph The authored graph to compile
-     * @param graphId The id the manager assigned, baked into the function name and dispatcher case
      * @return The compile result; check success, and diagnostics for messages
      */
-    CompileResult compile(const MaterialGraph &graph, uint32_t graphId);
+    CompileResult compile(const MaterialGraph &graph);
 };
 
 } // namespace Rapture

@@ -1,7 +1,7 @@
 /**
  * @brief Generated surface graph functions and their dispatcher
  * @author Rapture Material Graph Compiler
- * @version 5
+ * @version 6
  * @note DO NOT EDIT, this file is regenerated from material graphs
  */
 
@@ -15,7 +15,7 @@ struct SurfaceDataDiffuse {
     float emissiveStrength;
 };
 
-SurfaceDataDiffuse evalSurfaceDiffuse_Default_0(SurfaceInputs si, uint base){
+SurfaceDataDiffuse evalSurfaceDiffuse_0(SurfaceInputs si, uint base){
 SurfaceDataDiffuse surf;
 surf.albedo=vec3(1.0);
 surf.normal=normalize(si.worldNormal);
@@ -24,7 +24,7 @@ surf.emissiveStrength=0.0;
 return surf;
 }
 
-SurfaceDataDiffuse evalSurfaceDiffuse_glTF_2(SurfaceInputs si, uint base){
+SurfaceDataDiffuse evalSurfaceDiffuse_2(SurfaceInputs si, uint base){
 SurfaceDataDiffuse surf;
 vec4 _n0=vec4(uintBitsToFloat(u_graphPool.data[base + 11]), uintBitsToFloat(u_graphPool.data[base + 12]), uintBitsToFloat(u_graphPool.data[base + 13]), uintBitsToFloat(u_graphPool.data[base + 14]));
 uint _n1=u_graphPool.data[base + 15];
@@ -46,7 +46,7 @@ surf.emissiveStrength=_n12;
 return surf;
 }
 
-SurfaceDataDiffuse evalSurfaceDiffuse_Grid_3(SurfaceInputs si, uint base){
+SurfaceDataDiffuse evalSurfaceDiffuse_3(SurfaceInputs si, uint base){
 SurfaceDataDiffuse surf;
 vec3 _n0=vec3(uintBitsToFloat(u_graphPool.data[base + 0]), uintBitsToFloat(u_graphPool.data[base + 1]), uintBitsToFloat(u_graphPool.data[base + 2]));
 vec3 _n1=vec3(uintBitsToFloat(u_graphPool.data[base + 3]), uintBitsToFloat(u_graphPool.data[base + 4]), uintBitsToFloat(u_graphPool.data[base + 5]));
@@ -94,9 +94,9 @@ return surf;
 
 SurfaceDataDiffuse evalSurfaceGraphDiffuse(uint graphId, SurfaceInputs si, uint base) {
     switch (graphId) {
-        case 0u: return evalSurfaceDiffuse_Default_0(si, base);
-        case 2u: return evalSurfaceDiffuse_glTF_2(si, base);
-        case 3u: return evalSurfaceDiffuse_Grid_3(si, base);
+        case 0u: return evalSurfaceDiffuse_0(si, base);
+        case 2u: return evalSurfaceDiffuse_2(si, base);
+        case 3u: return evalSurfaceDiffuse_3(si, base);
     }
 
     SurfaceDataDiffuse surf;

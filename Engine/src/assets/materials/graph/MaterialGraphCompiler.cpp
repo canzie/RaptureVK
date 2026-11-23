@@ -3,7 +3,6 @@
 #include <rapture/assets/materials/Material.h>
 #include <rapture/assets/textures/ATexture.h>
 
-#include <cctype>
 #include <cstdio>
 #include <cstring>
 #include <string_view>
@@ -143,18 +142,6 @@ static std::string s_coerce(std::string_view expr, PinType from, PinType to)
     if (from == PinType::VEC2 && to == PinType::VEC4) return "vec4(" + std::string(expr) + ", 0.0, 0.0)";
     if (from == PinType::VEC3 && to == PinType::VEC4) return "vec4(" + std::string(expr) + ", 1.0)";
     return std::string(expr);
-}
-
-static std::string s_sanitizeName(std::string_view name)
-{
-    std::string result;
-    for (char c : name) {
-        result += (std::isalnum(static_cast<unsigned char>(c)) != 0 || c == '_') ? c : '_';
-    }
-    if (result.empty() || std::isdigit(static_cast<unsigned char>(result[0])) != 0) {
-        result = "g_" + result;
-    }
-    return result;
 }
 
 // A single raw uint of the instance slice, read as u_graphPool.data[base + offset]
@@ -651,10 +638,9 @@ static std::vector<uint32_t> s_passRoots(const GraphContext &ctx, const GraphPas
 }
 
 /**
- * @brief Compile one pass to its GLSL function: DCE from the pass roots, locals, then field writes
+ * @brief Compile one pass to its GLSL function body: DCE from the pass roots, locals, then field writes
  */
-static CompiledFunction s_emitPass(const GraphContext &ctx, const GraphPass &pass, size_t passIndex, const std::string &name,
-                                   const SliceLayout &layout)
+static CompiledFunction s_emitPass(const GraphContext &ctx, const GraphPass &pass, size_t passIndex, const SliceLayout &layout)
 {
     std::vector<uint32_t> order;
     s_topoSort(ctx, s_passRoots(ctx, pass), order);
@@ -667,17 +653,13 @@ static CompiledFunction s_emitPass(const GraphContext &ctx, const GraphPass &pas
 
     CompiledFunction function;
     function.passIndex = passIndex;
-    function.functionName = std::string(pass.funcPrefix) + name;
-    function.glslFunction = std::string(pass.structName) + " " + function.functionName + "(" +
-                            std::string(ctx.domain.inputStructName) + " si, uint base){\n" + std::string(pass.structName) +
-                            " surf;\n" + body + "return surf;\n}\n";
+    function.glslBody = std::string(pass.structName) + " surf;\n" + body + "return surf;\n";
     return function;
 }
 
-CompileResult MaterialGraphCompiler::compile(const MaterialGraph &graph, uint32_t graphId)
+CompileResult MaterialGraphCompiler::compile(const MaterialGraph &graph)
 {
     CompileResult result;
-    result.graphId = graphId;
 
     const GraphDomain *domain = GraphDomainRegistry::forId(graph.domain);
     if (domain == nullptr) {
@@ -731,11 +713,8 @@ CompileResult MaterialGraphCompiler::compile(const MaterialGraph &graph, uint32_
     SliceLayout layout;
     s_assignResources(ctx, fullOrder, layout, result);
 
-    // graphId keeps the function name unique even when two graphs share a sanitized name
-    std::string name = s_sanitizeName(graph.name) + "_" + std::to_string(graphId);
-
     for (size_t passIndex = 0; passIndex < domain->passes.size(); ++passIndex) {
-        result.functions.push_back(s_emitPass(ctx, domain->passes[passIndex], passIndex, name, layout));
+        result.functions.push_back(s_emitPass(ctx, domain->passes[passIndex], passIndex, layout));
     }
 
     result.success = true;
