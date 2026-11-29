@@ -2,6 +2,7 @@
 
 #include "workspaces/AnimationsWorkspace.h"
 #include "workspaces/MaterialEditorWorkspace.h"
+#include "workspaces/MaterialInstanceWorkspace.h"
 #include "workspaces/ModuleEditorWorkspace.h"
 #include "workspaces/ScriptingWorkspace.h"
 #include "workspaces/SkeletalMeshWorkspace.h"
@@ -169,8 +170,10 @@ std::unique_ptr<Workspace> WorkspaceManager::createAssetWorkspace(Rapture::Asset
     switch (metadata.assetType) {
     case Rapture::ASSET_MODULE:
         return std::make_unique<ModuleEditorWorkspace>(*m_editor, handle);
-    case Rapture::ASSET_MATERIAL_INSTANCE:
+    case Rapture::ASSET_MATERIAL:
         return std::make_unique<MaterialEditorWorkspace>(*m_editor, handle);
+    case Rapture::ASSET_MATERIAL_INSTANCE:
+        return std::make_unique<MaterialInstanceWorkspace>(*m_editor, handle);
     case Rapture::ASSET_STATIC_MESH:
         return std::make_unique<StaticMeshWorkspace>(*m_editor, handle);
     case Rapture::ASSET_SKELETAL_MESH:

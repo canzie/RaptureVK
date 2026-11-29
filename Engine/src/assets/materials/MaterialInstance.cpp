@@ -8,12 +8,14 @@
 #include <rapture/core/utils/Log.h>
 #include <rapture/gpu/textures/Texture.h>
 
+#include <algorithm>
+
 namespace Rapture {
 
 static constexpr uint32_t INSTANCE_BLOB_MAGIC = 0x494D5052; // "RPMI", identifies the blob as a material instance
 
 // Version packs major in the high 16 bits and minor in the low 16, matching the other asset blobs.
-static constexpr uint16_t INSTANCE_BLOB_VERSION_MAJOR = 2;
+static constexpr uint16_t INSTANCE_BLOB_VERSION_MAJOR = 3;
 static constexpr uint16_t INSTANCE_BLOB_VERSION_MINOR = 0;
 static constexpr uint32_t INSTANCE_BLOB_VERSION =
     (static_cast<uint32_t>(INSTANCE_BLOB_VERSION_MAJOR) << 16) | INSTANCE_BLOB_VERSION_MINOR;
@@ -21,13 +23,19 @@ static constexpr uint32_t INSTANCE_BLOB_VERSION =
 struct InstanceBlobHeader {
     uint32_t magic = INSTANCE_BLOB_MAGIC;
     uint32_t version = INSTANCE_BLOB_VERSION;
-    uint32_t valueCount = 0;
-    uint32_t textureCount = 0;
+    uint32_t overrideCount = 0;
     uint32_t nameOffset = 0;
-    uint32_t valuesOffset = 0;
-    uint32_t texturesOffset = 0;
-    uint32_t reserved = 0;
+    uint32_t overridesOffset = 0;
+    uint32_t reserved[3] = {};
 };
+
+static Ref<ATexture> s_getTextureAsset(AssetHandle handle)
+{
+    if (handle == INVALID_ASSET_HANDLE) {
+        return {};
+    }
+    return AssetManager::getAsset<ATexture>(handle);
+}
 
 MaterialInstance::MaterialInstance(Ref<AMaterial> material, const std::string &name)
     : m_baseMaterial(std::move(material)), m_bindlessIndex(UINT32_MAX)
@@ -41,12 +49,9 @@ MaterialInstance::MaterialInstance(Ref<AMaterial> material, const std::string &n
     m_bindlessIndex = MaterialManager::allocateSlot();
     MaterialManager::registerInstance(this);
 
-    GraphId graphId = m_baseMaterial->getGraphId();
-    SurfaceGraphManager &graphs = MaterialManager::getSurfaceGraphManager();
-    m_slice = graphs.getDefaults(graphId);
-
     m_data = MaterialData::createDefault();
-    setGraph(graphId, m_slice, graphs.getTextureRefs(graphId));
+    seedParametersFromBaseMaterial();
+    setGraph(m_baseMaterial->getGraphId());
 }
 
 MaterialInstance::~MaterialInstance()
@@ -61,19 +66,41 @@ MaterialInstance::~MaterialInstance()
     MaterialManager::freeGraphData(m_graphData);
 }
 
-void MaterialInstance::setGraph(GraphId graphId, const GraphInstanceData &data, std::vector<Ref<ATexture>> textures)
+void MaterialInstance::setGraph(GraphId graphId)
 {
-    // Retain the textures the slice indexes so they outlive eviction while this instance uses them
-    m_graphTextureRefs = std::move(textures);
-
     // The slice size is graph specific, so a structural change reallocates from scratch
     MaterialManager::freeGraphData(m_graphData);
 
-    uint32_t sizeBytes = static_cast<uint32_t>(data.size() * sizeof(uint32_t));
+    SurfaceGraphManager &graphs = MaterialManager::getSurfaceGraphManager();
+    m_slice = graphs.getDefaults(graphId);
+
+    bool startsAwaiting = false;
+    {
+        std::lock_guard<std::mutex> lock(m_sliceTexturesMutex);
+        m_sliceTextures.clear();
+        bool awaitingTextures = false;
+        for (const GraphTextureSlot &slot : graphs.getTextureSlots(graphId)) {
+            SliceTexture &sliceTexture = m_sliceTextures.emplace_back(SliceTexture{.offset = slot.offset, .texture = s_getTextureAsset(slot.texture)});
+            uint32_t bindlessIndex = bindSliceTexture(sliceTexture);
+            if (slot.offset < m_slice.size()) {
+                m_slice[slot.offset] = bindlessIndex;
+            }
+            awaitingTextures = awaitingTextures || !sliceTexture.bound;
+        }
+        startsAwaiting = awaitingTextures && !m_awaitingTextures;
+        m_awaitingTextures = awaitingTextures;
+    }
+
+    // registered outside the instance lock, since the manager takes its own lock before this one
+    if (startsAwaiting) {
+        MaterialManager::addInstanceAwaitingTextures(this);
+    }
+
+    uint32_t sizeBytes = static_cast<uint32_t>(m_slice.size() * sizeof(uint32_t));
     if (sizeBytes > 0) {
         m_graphData = MaterialManager::allocateGraphData(sizeBytes);
         if (m_graphData.isValid()) {
-            MaterialManager::writeGraphData(m_graphData, data);
+            MaterialManager::writeGraphData(m_graphData, m_slice);
         } else {
             RP_CORE_ERROR("No room for the {} bytes of material data of '{}', it draws with its domain's default material",
                           sizeBytes, m_name);
@@ -87,107 +114,121 @@ void MaterialInstance::setGraph(GraphId graphId, const GraphInstanceData &data, 
     AssetEvents::onMaterialInstanceChanged().publish(this);
 }
 
-void MaterialInstance::refreshFromBaseMaterial()
+void MaterialInstance::seedParametersFromBaseMaterial()
 {
-    std::map<ParameterId, ValueOverride> valueOverrides = std::move(m_valueOverrides);
-    std::map<ParameterId, Ref<ATexture>> textureOverrides = std::move(m_textureOverrides);
-    m_valueOverrides.clear();
-    m_textureOverrides.clear();
+    m_parameters.clear();
+    for (const CompiledParameter &parameter : m_baseMaterial->getCompiledParameters()) {
+        m_parameters.push_back({.value = parameter.defaultValue});
+    }
+}
+
+void MaterialInstance::refreshFromBaseMaterial(const std::vector<CompiledParameter> &previousParameters)
+{
+    std::vector<InstanceParameter> previous = std::move(m_parameters);
+
+    // held across the re-seed so a texture an override keeps is not released and loaded again
+    std::vector<SliceTexture> previousSliceTextures;
     {
-        std::lock_guard<std::mutex> lock(m_pendingTexturesMutex);
-        m_pendingTextures.clear();
+        std::lock_guard<std::mutex> lock(m_sliceTexturesMutex);
+        previousSliceTextures = m_sliceTextures;
     }
 
-    GraphId graphId = m_baseMaterial->getGraphId();
-    SurfaceGraphManager &graphs = MaterialManager::getSurfaceGraphManager();
-    m_slice = graphs.getDefaults(graphId);
-    setGraph(graphId, m_slice, graphs.getTextureRefs(graphId));
+    seedParametersFromBaseMaterial();
+    setGraph(m_baseMaterial->getGraphId());
 
-    for (const auto &[id, override] : valueOverrides) {
-        const CompiledParameter *parameter = m_baseMaterial->findParameter(id);
-        if (parameter == nullptr || parameter->type != override.type) {
-            RP_CORE_INFO("'{}' drops its override of '{}', which its base material no longer has at the same type", m_name, id);
+    const std::vector<CompiledParameter> &parameters = m_baseMaterial->getCompiledParameters();
+    for (uint32_t i = 0; i < previous.size() && i < previousParameters.size(); ++i) {
+        if (!previous[i].overridden) {
             continue;
         }
-        setValueParameter(id, override.value, Graph_pinTypeComponents(parameter->type));
-    }
-
-    for (const auto &[id, texture] : textureOverrides) {
-        const CompiledParameter *parameter = m_baseMaterial->findParameter(id);
-        if (parameter == nullptr || parameter->type != PinType::TEXTURE) {
-            RP_CORE_INFO("'{}' drops its texture override of '{}', which its base material no longer has as a texture", m_name, id);
+        const CompiledParameter &previousParameter = previousParameters[i];
+        std::optional<uint32_t> index = m_baseMaterial->findParameterIndex(previousParameter.name);
+        if (!index.has_value() || parameters[*index].type != previousParameter.type || parameters[*index].locked) {
+            RP_CORE_INFO("'{}' drops its override of '{}', which its base material no longer lets it override at the same type",
+                         m_name, previousParameter.name);
             continue;
         }
-        setParameter(id, texture);
+        const PinValue kept = Graph_clampPinValue(previous[i].value, parameters[*index].type, parameters[*index].min, parameters[*index].max);
+        m_parameters[*index] = {.value = kept, .overridden = true};
+        writeParameterToSlice(*index);
     }
 }
 
-Ref<ATexture> MaterialInstance::getTextureRef(const ParameterId &id) const
+bool MaterialInstance::isParameterOverridden(const ParameterId &id) const
 {
-    auto it = m_textureOverrides.find(id);
-    return it == m_textureOverrides.end() ? Ref<ATexture>{} : it->second;
+    std::optional<uint32_t> index = m_baseMaterial->findParameterIndex(id);
+    return index.has_value() && *index < m_parameters.size() && m_parameters[*index].overridden;
 }
 
-void MaterialInstance::setValueParameter(const ParameterId &id, const PinValue &value, uint32_t components)
+void MaterialInstance::resetParameter(const ParameterId &id)
 {
-    const CompiledParameter *parameter = m_baseMaterial->findParameter(id);
-    if (parameter == nullptr) {
+    std::optional<uint32_t> index = m_baseMaterial->findParameterIndex(id);
+    if (!index.has_value() || *index >= m_parameters.size()) {
         return;
     }
-    if (parameter->type == PinType::TEXTURE || Graph_pinTypeComponents(parameter->type) != components) {
-        RP_CORE_ERROR("'{}' sets parameter '{}' with {} components, but it holds a {}", m_name, id, components,
-                      Graph_pinTypeGlsl(parameter->type));
+    m_parameters[*index] = {.value = m_baseMaterial->getCompiledParameters()[*index].defaultValue};
+    writeParameterToSlice(*index);
+}
+
+void MaterialInstance::overrideParameter(const ParameterId &id, const PinValue &value, PinType type)
+{
+    std::optional<uint32_t> index = m_baseMaterial->findParameterIndex(id);
+    if (!index.has_value() || *index >= m_parameters.size()) {
+        return;
+    }
+    const CompiledParameter &parameter = m_baseMaterial->getCompiledParameters()[*index];
+    if (parameter.locked) {
+        RP_CORE_WARN("'{}' cannot override '{}', its base material locks it", m_name, id);
+        return;
+    }
+    if (parameter.type != type) {
+        RP_CORE_ERROR("'{}' sets parameter '{}' to a {}, but it holds a {}", m_name, id, Graph_pinTypeGlsl(type),
+                      Graph_pinTypeGlsl(parameter.type));
         return;
     }
 
-    m_valueOverrides[id] = {value, parameter->type};
+    m_parameters[*index] = {.value = Graph_clampPinValue(value, parameter.type, parameter.min, parameter.max), .overridden = true};
+    writeParameterToSlice(*index);
+}
+
+void MaterialInstance::writeParameterToSlice(uint32_t index)
+{
+    const CompiledParameter &parameter = m_baseMaterial->getCompiledParameters()[index];
+    const PinValue &value = m_parameters[index].value;
+    if (parameter.type == PinType::TEXTURE) {
+        setSliceTexture(parameter.offset, value.texture);
+        return;
+    }
 
     // every member of the value shares its first bytes, so its leading words are the packed components
+    uint32_t components = Graph_pinTypeComponents(parameter.type);
     uint32_t words[4] = {};
     std::memcpy(words, &value, components * sizeof(uint32_t));
-    writeSlice(parameter->offset, words, components);
+    writeSlice(parameter.offset, words, components);
 }
 
-void MaterialInstance::setParameter(const ParameterId &id, Ref<ATexture> texturePtr)
+void MaterialInstance::setSliceTexture(GraphBufferOffset offset, AssetHandle texture)
 {
-    const CompiledParameter *parameter = m_baseMaterial->findParameter(id);
-    if (parameter == nullptr) {
-        return;
-    }
-    if (parameter->type != PinType::TEXTURE) {
-        RP_CORE_ERROR("'{}' sets a texture on parameter '{}', which holds a {}", m_name, id, Graph_pinTypeGlsl(parameter->type));
-        return;
-    }
-
-    {
-        std::lock_guard<std::mutex> lock(m_pendingTexturesMutex);
-        std::erase_if(m_pendingTextures, [&id](const PendingTexture &pending) { return pending.parameterId == id; });
-    }
-
-    if (!texturePtr) {
-        m_textureOverrides.erase(id);
-        GraphInstanceData defaults = MaterialManager::getSurfaceGraphManager().getDefaults(m_baseMaterial->getGraphId());
-        if (parameter->offset < defaults.size()) {
-            writeSlice(parameter->offset, &defaults[parameter->offset], 1);
-        }
-        return;
-    }
-
-    m_textureOverrides[id] = texturePtr;
-    Texture *texture = texturePtr.operator->();
-
-    if (texture->isReady()) {
-        writeTextureIndex(id, texture->getBindlessIndex());
-        return;
-    }
-
+    Ref<ATexture> textureAsset = s_getTextureAsset(texture);
+    uint32_t bindlessIndex = 0;
     bool startsAwaiting = false;
     {
-        std::lock_guard<std::mutex> lock(m_pendingTexturesMutex);
-        m_pendingTextures.push_back({id, texture});
-        startsAwaiting = !m_awaitingTextures;
-        m_awaitingTextures = true;
+        std::lock_guard<std::mutex> lock(m_sliceTexturesMutex);
+        auto it = std::find_if(m_sliceTextures.begin(), m_sliceTextures.end(),
+                               [offset](const SliceTexture &sliceTexture) { return sliceTexture.offset == offset; });
+        if (it == m_sliceTextures.end()) {
+            RP_CORE_ERROR("'{}' has no texture at slot {}", m_name, offset);
+            return;
+        }
+        it->texture = std::move(textureAsset);
+        bindlessIndex = bindSliceTexture(*it);
+        if (!it->bound) {
+            startsAwaiting = !m_awaitingTextures;
+            m_awaitingTextures = true;
+        }
     }
+
+    writeSlice(offset, &bindlessIndex, 1);
 
     // registered outside the instance lock, since the manager takes its own lock before this one
     if (startsAwaiting) {
@@ -195,31 +236,35 @@ void MaterialInstance::setParameter(const ParameterId &id, Ref<ATexture> texture
     }
 }
 
-bool MaterialInstance::bindLoadedPendingTextures()
+uint32_t MaterialInstance::bindSliceTexture(SliceTexture &sliceTexture)
 {
-    std::lock_guard<std::mutex> lock(m_pendingTexturesMutex);
-
-    m_pendingTextures.erase(std::remove_if(m_pendingTextures.begin(), m_pendingTextures.end(),
-                                           [this](const PendingTexture &pending) {
-                                               if (!pending.texture || !pending.texture->isReady()) {
-                                                   return false;
-                                               }
-
-                                               writeTextureIndex(pending.parameterId, pending.texture->getBindlessIndex());
-                                               return true;
-                                           }),
-                            m_pendingTextures.end());
-
-    m_awaitingTextures = !m_pendingTextures.empty();
-    return m_awaitingTextures;
+    bool hasTexture = static_cast<bool>(sliceTexture.texture);
+    sliceTexture.bound = !hasTexture || sliceTexture.texture->isReady();
+    if (sliceTexture.bound && hasTexture) {
+        return sliceTexture.texture->getBindlessIndex();
+    }
+    return MaterialManager::getDefaultTextureIndex();
 }
 
-void MaterialInstance::writeTextureIndex(const ParameterId &id, uint32_t bindlessIndex)
+bool MaterialInstance::bindLoadedPendingTextures()
 {
-    const CompiledParameter *parameter = m_baseMaterial->findParameter(id);
-    if (parameter != nullptr) {
-        writeSlice(parameter->offset, &bindlessIndex, 1);
+    std::lock_guard<std::mutex> lock(m_sliceTexturesMutex);
+
+    bool awaitingTextures = false;
+    for (SliceTexture &sliceTexture : m_sliceTextures) {
+        if (sliceTexture.bound) {
+            continue;
+        }
+        uint32_t bindlessIndex = bindSliceTexture(sliceTexture);
+        if (sliceTexture.bound) {
+            writeSlice(sliceTexture.offset, &bindlessIndex, 1);
+        } else {
+            awaitingTextures = true;
+        }
     }
+
+    m_awaitingTextures = awaitingTextures;
+    return awaitingTextures;
 }
 
 void MaterialInstance::writeSlice(uint32_t offset, const uint32_t *words, uint32_t wordCount)
@@ -263,31 +308,30 @@ std::vector<uint8_t> MaterialInstance::serialize() const
     std::vector<uint8_t> nameSection;
     appendString(nameSection, m_name);
 
-    std::vector<uint8_t> valueSection;
-    for (const auto &[param, override] : m_valueOverrides) {
-        appendString(valueSection, param);
-        appendBytes(valueSection, &override.value, sizeof(PinValue));
-    }
-
-    std::vector<uint8_t> textureSection;
-    for (const auto &[param, texture] : m_textureOverrides) {
-        appendString(textureSection, param);
-        appendU64(textureSection, texture ? texture.get()->handle() : INVALID_ASSET_HANDLE);
+    std::vector<uint8_t> overrideSection;
+    uint32_t overrideCount = 0;
+    if (m_baseMaterial) {
+        const std::vector<CompiledParameter> &parameters = m_baseMaterial->getCompiledParameters();
+        for (uint32_t i = 0; i < m_parameters.size() && i < parameters.size(); ++i) {
+            if (!m_parameters[i].overridden) {
+                continue;
+            }
+            appendString(overrideSection, parameters[i].name);
+            appendBytes(overrideSection, &m_parameters[i].value, sizeof(PinValue));
+            ++overrideCount;
+        }
     }
 
     InstanceBlobHeader header;
-    header.valueCount = static_cast<uint32_t>(m_valueOverrides.size());
-    header.textureCount = static_cast<uint32_t>(m_textureOverrides.size());
+    header.overrideCount = overrideCount;
     header.nameOffset = static_cast<uint32_t>(sizeof(InstanceBlobHeader) + baseSection.size());
-    header.valuesOffset = static_cast<uint32_t>(header.nameOffset + nameSection.size());
-    header.texturesOffset = static_cast<uint32_t>(header.valuesOffset + valueSection.size());
+    header.overridesOffset = static_cast<uint32_t>(header.nameOffset + nameSection.size());
 
     std::vector<uint8_t> blob(sizeof(InstanceBlobHeader));
     std::memcpy(blob.data(), &header, sizeof(InstanceBlobHeader));
     blob.insert(blob.end(), baseSection.begin(), baseSection.end());
     blob.insert(blob.end(), nameSection.begin(), nameSection.end());
-    blob.insert(blob.end(), valueSection.begin(), valueSection.end());
-    blob.insert(blob.end(), textureSection.begin(), textureSection.end());
+    blob.insert(blob.end(), overrideSection.begin(), overrideSection.end());
     return blob;
 }
 
@@ -348,52 +392,22 @@ std::unique_ptr<MaterialInstance> MaterialInstance::deserialize(std::span<const 
         return nullptr;
     }
 
-    offset = header.valuesOffset;
-    std::vector<std::pair<ParameterId, PinValue>> values;
-    values.reserve(header.valueCount);
-    for (uint32_t i = 0; i < header.valueCount; ++i) {
-        std::string param;
-        PinValue value;
-        if (!readString(param) || !read(&value, sizeof(PinValue))) {
-            return nullptr;
-        }
-        values.emplace_back(std::move(param), value);
-    }
-
-    offset = header.texturesOffset;
-    std::vector<std::pair<ParameterId, AssetHandle>> textureDeps;
-    textureDeps.reserve(header.textureCount);
-    for (uint32_t i = 0; i < header.textureCount; ++i) {
-        std::string param;
-        AssetHandle textureHandle = INVALID_ASSET_HANDLE;
-        if (!readString(param) || !readU64(textureHandle)) {
-            return nullptr;
-        }
-        textureDeps.emplace_back(std::move(param), textureHandle);
-    }
-
     auto instance = std::make_unique<MaterialInstance>(base, name);
 
-    for (const auto &[param, value] : values) {
-        const CompiledParameter *parameter = base->findParameter(param);
+    offset = header.overridesOffset;
+    for (uint32_t i = 0; i < header.overrideCount; ++i) {
+        std::string id;
+        PinValue value;
+        if (!readString(id) || !read(&value, sizeof(PinValue))) {
+            RP_CORE_ERROR("Material instance '{}' blob is truncated", name);
+            return nullptr;
+        }
+        const CompiledParameter *parameter = base->findParameter(id);
         if (parameter == nullptr) {
-            RP_CORE_WARN("Material instance '{}' overrides '{}', which its base material no longer exposes", name, param);
+            RP_CORE_WARN("Material instance '{}' overrides '{}', which its base material no longer exposes", name, id);
             continue;
         }
-        instance->setValueParameter(param, value, Graph_pinTypeComponents(parameter->type));
-    }
-
-    for (const auto &[param, textureHandle] : textureDeps) {
-        if (textureHandle == INVALID_ASSET_HANDLE) {
-            continue;
-        }
-
-        Ref<ATexture> textureAsset = AssetManager::getAsset<ATexture>(textureHandle);
-        if (!textureAsset) {
-            RP_CORE_ERROR("Material instance '{}' references a missing texture {} for parameter '{}'", name, textureHandle, param);
-            continue;
-        }
-        instance->setParameter(param, std::move(textureAsset));
+        instance->overrideParameter(id, value, parameter->type);
     }
 
     return instance;

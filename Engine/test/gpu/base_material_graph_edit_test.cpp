@@ -22,7 +22,8 @@ class BaseMaterialGraphEdit : public WindowlessGpuTest {
         Rapture::MaterialGraph graph;
         graph.name = "SetGraphTest";
         graph.nodes.push_back({.id = SINK_ID, .type = GN::SURFACE_OUTPUT});
-        graph.nodes.push_back({.id = 1, .type = GN::PARAMETER_FLOAT, .parameter = {.name = "rough", .defaultValue = Rapture::PinValue(0.5f)}});
+        graph.parameters.push_back({.id = 1, .name = "rough", .type = Rapture::PinType::FLOAT, .defaultValue = Rapture::PinValue(0.5f)});
+        graph.nodes.push_back({.id = 1, .type = GN::PARAMETER_FLOAT, .parameterId = 1});
         graph.connections = {{1, 0, SINK_ID, SINK_PIN_ROUGHNESS}};
         graph.outputNodeId = SINK_ID;
         return graph;
@@ -47,7 +48,8 @@ TEST_F(BaseMaterialGraphEdit, KeepsAnInstancesOverrideWhenItsParameterMoves)
 
     // a vec3 parameter ahead of it pushes the roughness parameter to a later slot
     Rapture::MaterialGraph edited = makeRoughnessGraph();
-    edited.nodes.push_back({.id = 2, .type = GN::PARAMETER_VEC3, .parameter = {.name = "tint", .defaultValue = Rapture::PinValue(glm::vec3(1.0f))}});
+    edited.parameters.push_back({.id = 2, .name = "tint", .type = Rapture::PinType::VEC3, .defaultValue = Rapture::PinValue(glm::vec3(1.0f))});
+    edited.nodes.push_back({.id = 2, .type = GN::PARAMETER_VEC3, .parameterId = 2});
     edited.connections.push_back({2, 0, SINK_ID, SINK_PIN_ALBEDO});
 
     const uint32_t roughOffsetBefore = base->findParameter("rough")->offset;
@@ -68,7 +70,8 @@ TEST_F(BaseMaterialGraphEdit, DropsAnOverrideWhoseParameterChangedType)
 
     Rapture::MaterialGraph edited = makeRoughnessGraph();
     edited.nodes[1].type = GN::PARAMETER_VEC2;
-    edited.nodes[1].parameter.defaultValue = Rapture::PinValue(glm::vec2(0.75f));
+    edited.parameters[0].type = Rapture::PinType::VEC2;
+    edited.parameters[0].defaultValue = Rapture::PinValue(glm::vec2(0.75f));
 
     ASSERT_TRUE(base->setGraph(edited));
     EXPECT_EQ(instance.getParameter<glm::vec2>("rough"), glm::vec2(0.75f));

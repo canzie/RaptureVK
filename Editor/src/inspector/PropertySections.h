@@ -6,6 +6,7 @@
 #include <components/table.h>
 #include <components/ui_scope.h>
 
+#include "inspector/FieldBounds.h"
 #include "ui/fields/AssetPicker.h"
 #include "ui/fields/ColorField.h"
 #include "ui/fields/InstancePicker.h"
@@ -78,6 +79,14 @@ class PropertySection {
     void fieldTable(Amethyst::CollapsibleHeaderScope &ch, const std::function<void(Amethyst::TableScope &)> &fn);
 
     /**
+     * @brief Builds the table this section's rows live in, with a thin third column holding each row's reset button, and
+     * takes its body height from it.
+     * @param ch Scope of the collapsible header the table fills.
+     * @param fn Callback that adds the rows.
+     */
+    void fieldTableWithResetColumn(Amethyst::CollapsibleHeaderScope &ch, const std::function<void(Amethyst::TableScope &)> &fn);
+
+    /**
      * @brief Adds a row of three drag fields, one per axis.
      * @param t Scope of the table the row is added to.
      * @param label Text shown in the row's label column.
@@ -112,9 +121,10 @@ class PropertySection {
      * @param max Upper bound of the slider.
      * @param onChanged Called with the new value on change.
      * @param format printf-style format for the readout, empty for the slider's default.
+     * @param onReset Called when the row's reset button is pressed, empty for a row without one; only in a table with a reset column.
      */
     void rowSlider(Amethyst::TableScope &t, std::string_view label, float *value, float min, float max,
-                   const std::function<void(float)> &onChanged, std::string format = {});
+                   const std::function<void(float)> &onChanged, std::string format = {}, const std::function<void()> &onReset = {});
 
     /**
      * @brief Adds a row holding a single checkbox.
@@ -135,6 +145,17 @@ class PropertySection {
     Amethyst::TextLabel *rowText(Amethyst::TableScope &t, std::string_view label, std::string_view value);
 
     /**
+     * @brief Adds a row holding a single line text field.
+     * @param t Scope of the table the row is added to.
+     * @param label Text shown in the row's label column.
+     * @param text Text the field opens on.
+     * @param onCommitted Called with the field's text when enter is pressed or the field loses focus.
+     * @return The field, so its text can be updated as the subject changes.
+     */
+    Amethyst::TextInput *rowTextInput(Amethyst::TableScope &t, std::string_view label, std::string_view text,
+                                      const std::function<void(const std::string &)> &onCommitted);
+
+    /**
      * @brief Adds a row holding a colour swatch and its picker.
      * @param t Scope of the table the row is added to.
      * @param label Text shown in the row's label column.
@@ -152,9 +173,10 @@ class PropertySection {
      * @param out Receives the picker, which stays alive for as long as this section does.
      * @param config What the picker may select and how it presents it.
      * @param onSelected Called with the picked asset, or with no asset when the picker's remove button unselects it.
+     * @param onReset Called when the row's reset button is pressed, empty for a row without one; only in a table with a reset column.
      */
     void rowAssetPicker(Amethyst::TableScope &t, std::string_view label, std::optional<AssetPicker> &out, AssetPickerConfig config,
-                        const std::function<void(Rapture::AssetHandle)> &onSelected);
+                        const std::function<void(Rapture::AssetHandle)> &onSelected, const std::function<void()> &onReset = {});
 
     /**
      * @brief Adds a row holding a scene object field.
@@ -200,9 +222,35 @@ class PropertySection {
      * @param values The values the fields are bound to.
      * @param wholeNumbers True to edit the values as whole numbers.
      * @param onChanged Called after any value changes.
+     * @param onReset Called when the row's reset button is pressed, empty for a row without one; only in a table with a reset column.
+     * @param bounds The lowest and highest value every field accepts.
      */
     void rowFloatFields(Amethyst::TableScope &t, std::string_view label, std::span<float> values, bool wholeNumbers,
-                        const std::function<void(void)> &onChanged);
+                        const std::function<void(void)> &onChanged, const std::function<void()> &onReset = {}, FieldBounds bounds = {});
+
+    /**
+     * @brief Adds a row holding a single whole number field.
+     * @param t Scope of the table the row is added to.
+     * @param label Text shown in the row's label column.
+     * @param value The value the field is bound to.
+     * @param bounds The lowest and highest value the field accepts.
+     * @param onChanged Called after the value changes.
+     */
+    void rowIntField(Amethyst::TableScope &t, std::string_view label, int32_t *value, FieldBounds bounds,
+                     const std::function<void(void)> &onChanged);
+
+    /**
+     * @brief Adds a row for a value that may be left unset: a checkbox that sets it, followed by its fields while it is set.
+     * @param t Scope of the table the row is added to.
+     * @param label Text shown in the row's label column.
+     * @param enabled Whether the value is set, bound to the checkbox.
+     * @param values The value's components, bound to the fields.
+     * @param wholeNumbers True to edit the components as whole numbers.
+     * @param onToggled Called with whether the value is now set.
+     * @param onChanged Called after any component changes.
+     */
+    void rowOptionalFloatFields(Amethyst::TableScope &t, std::string_view label, bool *enabled, std::span<float> values, bool wholeNumbers,
+                                const std::function<void(bool)> &onToggled, const std::function<void(void)> &onChanged);
 
     /**
      * @brief Adds a row whose label carries a button that removes what the row shows.
@@ -296,6 +344,16 @@ class PropertySection {
      * @brief Called before any field of this section, or its removal, changes the subject
      */
     std::function<void()> onBeforeEdit;
+
+  private:
+    /**
+     * @brief Builds a field table with the given columns, and takes this section's body height from it.
+     * @param ch Scope of the collapsible header the table fills.
+     * @param addColumns Callback that declares the table's columns.
+     * @param fn Callback that adds the rows.
+     */
+    void buildFieldTable(Amethyst::CollapsibleHeaderScope &ch, const std::function<void(Amethyst::TableScope &)> &addColumns,
+                         const std::function<void(Amethyst::TableScope &)> &fn);
 
   protected:
     float m_bodyHeight = 0.0f;

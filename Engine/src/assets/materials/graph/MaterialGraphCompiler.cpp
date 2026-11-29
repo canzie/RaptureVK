@@ -1,19 +1,14 @@
 #include <rapture/assets/materials/graph/MaterialGraphCompiler.h>
 
-#include <rapture/assets/materials/Material.h>
-#include <rapture/assets/textures/ATexture.h>
-
 #include <cstdio>
 #include <cstring>
 #include <string_view>
 #include <unordered_map>
 #include <unordered_set>
-#include <variant>
 
 #include <rapture/assets/materials/graph/NodeRegistry.h>
 #include <rapture/core/utils/Log.h>
 #include <rapture/core/utils/rp_assert.h>
-#include <rapture/gpu/textures/Texture.h>
 
 namespace Rapture {
 
@@ -307,7 +302,8 @@ static void s_validateLiveTexturePins(const GraphContext &ctx, const std::vector
                 continue;
             }
             bool wired = ctx.wireInto(nodeId, i) != nullptr;
-            bool authored = i < node->inputTextures.size() && static_cast<bool>(node->inputTextures[i]);
+            bool authored = i < node->inputValues.size() && node->inputValues[i].has_value() &&
+                            node->inputValues[i]->texture != INVALID_ASSET_HANDLE;
             if (!wired && !authored) {
                 s_addDiagnostic(diagnostics, MaterialCompilerDiagnosticLevel::ERROR,
                                 "input pin '" + def->inputs[i].name + "' requires a texture but none is connected or set", nodeId);
@@ -317,31 +313,41 @@ static void s_validateLiveTexturePins(const GraphContext &ctx, const std::vector
 }
 
 /**
- * @brief Report every live parameter node without a name, with a name another live one already uses, or
- * with a texture default on a parameter that holds a number
+ * @brief Report every parameter without a name or with a name another parameter already uses
  *
  * An instance sets a parameter by name, so a name must pick out exactly one slot.
  */
-static void s_validateLiveParameters(const GraphContext &ctx, const std::vector<uint32_t> &order, DiagnosticList &diagnostics)
+static void s_validateParameterNames(const MaterialGraph &graph, DiagnosticList &diagnostics)
 {
     std::unordered_set<std::string_view> names;
+    for (const GraphParameter &parameter : graph.parameters) {
+        if (parameter.name.empty()) {
+            s_addDiagnostic(diagnostics, MaterialCompilerDiagnosticLevel::ERROR, "a parameter has no name", UINT32_MAX);
+        } else if (!names.insert(parameter.name).second) {
+            s_addDiagnostic(diagnostics, MaterialCompilerDiagnosticLevel::ERROR,
+                            "parameter name '" + parameter.name + "' is used by more than one parameter", UINT32_MAX);
+        }
+    }
+}
+
+/**
+ * @brief Report every live parameter node that reads no parameter of the graph, or one of another type than it outputs
+ */
+static void s_validateLiveParameterNodes(const GraphContext &ctx, const std::vector<uint32_t> &order, DiagnosticList &diagnostics)
+{
     for (uint32_t nodeId : order) {
-        if (!ctx.defById.at(nodeId)->parameter) {
+        const NodeDefinition *def = ctx.defById.at(nodeId);
+        if (!def->parameter) {
             continue;
         }
-        const GraphParameter &parameter = ctx.node(nodeId)->parameter;
-        bool holdsTexture = ctx.defById.at(nodeId)->outputs[0].type == PinType::TEXTURE;
-        if (!holdsTexture && std::holds_alternative<Ref<ATexture>>(parameter.defaultValue)) {
+        const GraphParameter *parameter = ctx.graph.findParameter(ctx.node(nodeId)->parameterId);
+        if (parameter == nullptr) {
+            s_addDiagnostic(diagnostics, MaterialCompilerDiagnosticLevel::ERROR, "parameter node reads no parameter of the graph", nodeId);
+        } else if (parameter->type != def->outputs[0].type) {
             s_addDiagnostic(diagnostics, MaterialCompilerDiagnosticLevel::ERROR,
-                            "parameter holds a number but its default is a texture", nodeId);
-        }
-
-        const ParameterId &name = parameter.name;
-        if (name.empty()) {
-            s_addDiagnostic(diagnostics, MaterialCompilerDiagnosticLevel::ERROR, "parameter has no name", nodeId);
-        } else if (!names.insert(name).second) {
-            s_addDiagnostic(diagnostics, MaterialCompilerDiagnosticLevel::ERROR,
-                            "parameter name '" + name + "' is used by more than one parameter node", nodeId);
+                            "parameter node outputs a " + std::string(Graph_pinTypeGlsl(def->outputs[0].type)) + " but '" +
+                                parameter->name + "' holds a " + Graph_pinTypeGlsl(parameter->type),
+                            nodeId);
         }
     }
 }
@@ -424,14 +430,9 @@ static GraphBufferOffset s_reserveSlot(GraphInstanceData &defaults, GraphBufferO
     return offset;
 }
 
-static uint32_t s_getTextureIndexOrDefault(const Ref<ATexture> &texture)
-{
-    return texture ? texture->getBindlessIndex() : MaterialManager::getDefaultTextureIndex();
-}
-
 // TODO: an optimised compile that bakes inline values into literals instead of giving them slots
 /**
- * @brief Lay out the instance slice: one slot per live parameter node and per unwired authored pin
+ * @brief Lay out the instance slice: one slot per parameter a live node reads and per unwired authored pin
  *
  * A wired pin draws its value from upstream and an unauthored pin bakes its literal default. Every
  * unwired texture pin counts as authored, since validation rejected a live one with nothing set. The
@@ -441,26 +442,31 @@ static void s_assignResources(const GraphContext &ctx, const std::vector<uint32_
                               CompileResult &result)
 {
     GraphBufferOffset next = 0;
+    std::unordered_map<uint32_t, GraphPoolSlot> parameterSlots;
     for (uint32_t nodeId : order) {
         const GraphNode *node = ctx.node(nodeId);
         const NodeDefinition *def = ctx.defById.at(nodeId);
 
         if (def->parameter) {
-            PinType type = def->outputs[0].type;
-            GraphBufferOffset offset = s_reserveSlot(result.defaults, next, type);
-            const GraphParameterValue &defaultValue = node->parameter.defaultValue;
-            if (type == PinType::TEXTURE) {
-                // a texture parameter holding no texture uses the default one
-                const Ref<ATexture> *texture = std::get_if<Ref<ATexture>>(&defaultValue);
-                result.defaults[offset] = s_getTextureIndexOrDefault(texture != nullptr ? *texture : Ref<ATexture>{});
-                if (texture != nullptr && *texture) {
-                    result.textureRefs.push_back(*texture);
+            const GraphParameter &parameter = *ctx.graph.findParameter(node->parameterId);
+            auto [slot, firstReader] = parameterSlots.try_emplace(parameter.id);
+            if (firstReader) {
+                GraphBufferOffset offset = s_reserveSlot(result.defaults, next, parameter.type);
+                if (parameter.type == PinType::TEXTURE) {
+                    result.textureSlots.push_back({.offset = offset, .texture = parameter.defaultValue.texture});
+                } else {
+                    s_packValue(result.defaults, offset, parameter.defaultValue, parameter.type);
                 }
-            } else {
-                s_packValue(result.defaults, offset, std::get<PinValue>(defaultValue), type);
+                slot->second = {offset, parameter.type};
+                result.parameters.push_back({.name = parameter.name,
+                                             .type = parameter.type,
+                                             .offset = offset,
+                                             .defaultValue = parameter.defaultValue,
+                                             .locked = parameter.locked,
+                                             .min = parameter.min,
+                                             .max = parameter.max});
             }
-            layout.parameters[nodeId] = {offset, type};
-            result.parameters.push_back({.name = node->parameter.name, .type = type, .offset = offset});
+            layout.parameters[nodeId] = slot->second;
             continue;
         }
 
@@ -471,11 +477,10 @@ static void s_assignResources(const GraphContext &ctx, const std::vector<uint32_
 
             const PinDef &pin = def->inputs[i];
             if (pin.type == PinType::TEXTURE) {
-                Ref<ATexture> texture = node->inputTextures[i];
                 GraphBufferOffset offset = s_reserveSlot(result.defaults, next, PinType::TEXTURE);
-                result.defaults[offset] = s_getTextureIndexOrDefault(texture);
                 layout.pins.slots[Graph_pinKey(nodeId, i)] = {offset, PinType::TEXTURE};
-                result.textureRefs.push_back(std::move(texture));
+                bool authored = i < node->inputValues.size() && node->inputValues[i].has_value();
+                result.textureSlots.push_back({.offset = offset, .texture = authored ? node->inputValues[i]->texture : INVALID_ASSET_HANDLE});
                 continue;
             }
 
@@ -594,7 +599,7 @@ static std::string s_fallbackExpr(const GraphContext &ctx, const GraphOutputFiel
 }
 
 /**
- * @brief The value expression for one output field: its bound pin, its authored slot, or its fallback
+ * @brief The value expression for one output field: its bound pin, its authored slot, its fallback, or its pin's default
  */
 static std::string s_emitFieldValue(const GraphContext &ctx, const GraphOutputField &field, const SliceLayout &layout,
                                     const EmittedMap &emitted)
@@ -616,7 +621,11 @@ static std::string s_emitFieldValue(const GraphContext &ctx, const GraphOutputFi
     if (slot != layout.pins.slots.end()) {
         return s_coerce(s_poolRead(slot->second.offset, slot->second.type), slot->second.type, field.type);
     }
-    return s_fallbackExpr(ctx, field);
+    if (!field.fallback.empty()) {
+        return s_fallbackExpr(ctx, field);
+    }
+    const PinDef &pinDef = ctx.sinkDef.inputs[pin];
+    return s_coerce(s_literal(pinDef.defaultValue, pinDef.type), pinDef.type, field.type);
 }
 
 /**
@@ -704,7 +713,8 @@ CompileResult MaterialGraphCompiler::compile(const MaterialGraph &graph)
     }
     s_reportDeadNodes(ctx, fullOrder, result.diagnostics);
     s_validateLiveTexturePins(ctx, fullOrder, result.diagnostics);
-    s_validateLiveParameters(ctx, fullOrder, result.diagnostics);
+    s_validateParameterNames(graph, result.diagnostics);
+    s_validateLiveParameterNodes(ctx, fullOrder, result.diagnostics);
     if (result.hasErrors()) {
         return result;
     }

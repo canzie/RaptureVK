@@ -12,6 +12,9 @@
 #include <rapture/app/Application.h>
 #include <rapture/assets/asset_manager/AssetManager.h>
 #include <rapture/assets/asset_manager/AssetRegistry.h>
+#include <rapture/assets/materials/AMaterial.h>
+#include <rapture/assets/materials/Material.h>
+#include <rapture/assets/materials/MaterialInstance.h>
 #include <rapture/core/ecs/entity_accessor.h>
 #include <rapture/core/utils/Log.h>
 #include <rapture/core/utils/StringFormat.h>
@@ -475,8 +478,6 @@ IconLabelButton *ContentBrowserPanel::addToolbarButtonIsland(std::string_view ic
 
 void ContentBrowserPanel::setupTopBar()
 {
-    const EditorContext &editor = *m_context.editor;
-
     Amethyst::UIScope(*m_root).frame(
         {
             .classes = {"content-browser-toolbar"},
@@ -499,7 +500,7 @@ void ContentBrowserPanel::setupTopBar()
     m_addBtn = addToolbarButtonIsland(Icons::SVG_PLUS, "Add", "hotbar-primary-button");
     m_addBtn->track(m_addBtn->onMouseButton1ClickCb.connect(
         [this]() { showAddMenu({m_addBtn->absolutePosition.x, m_addBtn->absolutePosition.y}); }));
-    ControlTooltip_attach(*m_addBtn, CONTENT_BROWSER_TOOLTIPS[CONTENT_BROWSER_TOOLTIP_ADD], editor);
+    ControlTooltip_attach(*m_addBtn, CONTENT_BROWSER_TOOLTIPS[CONTENT_BROWSER_TOOLTIP_ADD]);
     addToolbarSeparator();
 
     m_importBtn = addToolbarButtonIsland(Icons::SVG_FOLDER_PLUS, "Import", "hotbar-button");
@@ -508,7 +509,7 @@ void ContentBrowserPanel::setupTopBar()
         windows->openFileDialog(FILE_DIALOG_OPEN,
                                 [this, windows](const std::filesystem::path &path) { windows->openImportPanel(path, m_currentDirectory); });
     }));
-    ControlTooltip_attach(*m_importBtn, CONTENT_BROWSER_TOOLTIPS[CONTENT_BROWSER_TOOLTIP_IMPORT], editor);
+    ControlTooltip_attach(*m_importBtn, CONTENT_BROWSER_TOOLTIPS[CONTENT_BROWSER_TOOLTIP_IMPORT]);
     addToolbarSeparator();
 
     Amethyst::Frame *navIsland = addToolbarIsland();
@@ -523,9 +524,9 @@ void ContentBrowserPanel::setupTopBar()
     m_goBackBtn->track(m_goBackBtn->onMouseButton1ClickCb.connect([this]() { navigateBack(); }));
     m_goForwardBtn->track(m_goForwardBtn->onMouseButton1ClickCb.connect([this]() { navigateForward(); }));
     m_goUpBtn->track(m_goUpBtn->onMouseButton1ClickCb.connect([this]() { navigateUp(); }));
-    ControlTooltip_attach(*m_goBackBtn, CONTENT_BROWSER_TOOLTIPS[CONTENT_BROWSER_TOOLTIP_BACK], editor);
-    ControlTooltip_attach(*m_goForwardBtn, CONTENT_BROWSER_TOOLTIPS[CONTENT_BROWSER_TOOLTIP_FORWARD], editor);
-    ControlTooltip_attach(*m_goUpBtn, CONTENT_BROWSER_TOOLTIPS[CONTENT_BROWSER_TOOLTIP_UP], editor);
+    ControlTooltip_attach(*m_goBackBtn, CONTENT_BROWSER_TOOLTIPS[CONTENT_BROWSER_TOOLTIP_BACK]);
+    ControlTooltip_attach(*m_goForwardBtn, CONTENT_BROWSER_TOOLTIPS[CONTENT_BROWSER_TOOLTIP_FORWARD]);
+    ControlTooltip_attach(*m_goUpBtn, CONTENT_BROWSER_TOOLTIPS[CONTENT_BROWSER_TOOLTIP_UP]);
     addToolbarSeparator();
 
     // the breadcrumb takes what the other islands leave, sharing it with the search field within its limits
@@ -568,12 +569,12 @@ void ContentBrowserPanel::setupTopBar()
             std::function<void()> dock = std::move(m_onDockRequested);
             dock();
         }));
-        ControlTooltip_attach(*dockButton, CONTENT_BROWSER_TOOLTIPS[CONTENT_BROWSER_TOOLTIP_DOCK], editor);
+        ControlTooltip_attach(*dockButton, CONTENT_BROWSER_TOOLTIPS[CONTENT_BROWSER_TOOLTIP_DOCK]);
     }
 
     m_settingsBtn = addToolbarIsland()->add<IconButton>(Icons::SVG_SETTINGS, SETTINGS_ICON_SIZE, navClasses);
     s_placeToolbarControl(*m_settingsBtn, 0.0f, navButtonSize);
-    ControlTooltip_attach(*m_settingsBtn, CONTENT_BROWSER_TOOLTIPS[CONTENT_BROWSER_TOOLTIP_SETTINGS], editor);
+    ControlTooltip_attach(*m_settingsBtn, CONTENT_BROWSER_TOOLTIPS[CONTENT_BROWSER_TOOLTIP_SETTINGS]);
 }
 
 void ContentBrowserPanel::setupSideBar()
@@ -819,7 +820,8 @@ MenuItems ContentBrowserPanel::buildAddMenuItems()
     items.push_back(AddAssetMenuItem::createIconRow("Refresh", Icons::SVG_REFRESH, [this]() { refresh(); }));
 
     items.push_back(SeparatorMenuItem::create("Create Basic Asset"));
-    items.push_back(AddAssetMenuItem::createAssetRow("Material", Rapture::ASSET_MATERIAL, []() { s_createAssetStub("material"); }));
+    items.push_back(
+        AddAssetMenuItem::createAssetRow("Base Material", Rapture::ASSET_MATERIAL, [this]() { beginCreate(CONTENT_EDIT_BASE_MATERIAL); }));
     items.push_back(AddAssetMenuItem::createAssetRow("World", Rapture::ASSET_WORLD, []() { s_createAssetStub("world"); }));
     items.push_back(
         AddAssetMenuItem::createAssetRow("Script", Rapture::ASSET_SCRIPT, [this]() { beginCreate(CONTENT_EDIT_SCRIPT); }));
@@ -894,11 +896,44 @@ void ContentBrowserPanel::beginCreate(ContentEditKind kind, const Rapture::TypeI
     case CONTENT_EDIT_SCRIPT:
         m_edit.initialName = s_uniqueAssetName(m_currentDirectory, "Script", Rapture::ASSET_SCRIPT);
         break;
+    case CONTENT_EDIT_BASE_MATERIAL:
+        m_edit.initialName = s_uniqueAssetName(m_currentDirectory, "Base Material", Rapture::ASSET_MATERIAL);
+        break;
     default:
         break;
     }
 
     refresh();
+}
+
+void ContentBrowserPanel::beginCreateMaterialInstance(Rapture::AssetHandle baseMaterial)
+{
+    m_edit = {};
+    m_edit.kind = CONTENT_EDIT_MATERIAL_INSTANCE;
+    m_edit.baseMaterial = baseMaterial;
+    const std::string baseName = Rapture::AssetManager::getAssetMetadata(baseMaterial).getName();
+    m_edit.initialName = s_uniqueAssetName(m_currentDirectory, baseName + " Instance", Rapture::ASSET_MATERIAL_INSTANCE);
+    refresh();
+}
+
+Rapture::AssetType ContentBrowserPanel::assetTypeOfPendingCreate() const
+{
+    switch (m_edit.kind) {
+    case CONTENT_EDIT_MODULE:
+        return Rapture::ASSET_MODULE;
+    case CONTENT_EDIT_SCRIPT:
+        return Rapture::ASSET_SCRIPT;
+    case CONTENT_EDIT_BASE_MATERIAL:
+        return Rapture::ASSET_MATERIAL;
+    case CONTENT_EDIT_MATERIAL_INSTANCE:
+        return Rapture::ASSET_MATERIAL_INSTANCE;
+    case CONTENT_EDIT_NONE:
+    case CONTENT_EDIT_FOLDER:
+    case CONTENT_EDIT_RENAME:
+    case CONTENT_EDIT_COUNT:
+        break;
+    }
+    return Rapture::ASSET_NONE;
 }
 
 void ContentBrowserPanel::beginRename(size_t index, const std::filesystem::path &target)
@@ -961,6 +996,12 @@ void ContentBrowserPanel::commitEdit()
         case CONTENT_EDIT_SCRIPT:
             createScript(name);
             break;
+        case CONTENT_EDIT_BASE_MATERIAL:
+            createBaseMaterial(name);
+            break;
+        case CONTENT_EDIT_MATERIAL_INSTANCE:
+            createMaterialInstance(edit.baseMaterial, name);
+            break;
         case CONTENT_EDIT_RENAME:
             renameItem(edit.target, name);
             break;
@@ -1007,6 +1048,32 @@ void ContentBrowserPanel::createScript(std::string_view name)
     m_context.editor->workspaces->openAsset(script);
 }
 
+void ContentBrowserPanel::createBaseMaterial(std::string_view name)
+{
+    Rapture::Ref<Rapture::AMaterial> material = Rapture::MaterialManager::createMaterialFromDefault(std::string(name), m_currentDirectory);
+    if (!material) {
+        RP_ERROR("Could not create a base material named '{}' in '{}'", name, m_currentDirectory.string());
+    }
+}
+
+void ContentBrowserPanel::createMaterialInstance(Rapture::AssetHandle baseMaterial, std::string_view name)
+{
+    Rapture::Ref<Rapture::AMaterial> base = Rapture::AssetManager::getAsset<Rapture::AMaterial>(baseMaterial);
+    if (!base) {
+        RP_ERROR("Could not create '{}', its base material is gone", name);
+        return;
+    }
+
+    Rapture::AssetImportDataRequest request;
+    request.data = Rapture::MaterialInstanceImportData{std::make_unique<Rapture::MaterialInstance>(std::move(base), std::string(name))};
+    request.output = m_currentDirectory;
+    request.name = std::string(name);
+
+    if (!Rapture::AssetManager::importAsset(std::move(request))) {
+        RP_ERROR("Could not create a material instance named '{}' in '{}'", name, m_currentDirectory.string());
+    }
+}
+
 void ContentBrowserPanel::createFolder(std::string_view name)
 {
     std::error_code ec;
@@ -1047,8 +1114,8 @@ void ContentBrowserPanel::showContextMenu(Amethyst::vec2 pos, std::vector<std::u
 // the asset types that have a workspace to open in
 static bool s_opensInWorkspace(Rapture::AssetType type)
 {
-    return type == Rapture::ASSET_MODULE || type == Rapture::ASSET_MATERIAL_INSTANCE || type == Rapture::ASSET_STATIC_MESH ||
-           type == Rapture::ASSET_SKELETAL_MESH || type == Rapture::ASSET_SKELETON;
+    return type == Rapture::ASSET_MODULE || type == Rapture::ASSET_MATERIAL || type == Rapture::ASSET_MATERIAL_INSTANCE ||
+           type == Rapture::ASSET_STATIC_MESH || type == Rapture::ASSET_SKELETAL_MESH || type == Rapture::ASSET_SKELETON;
 }
 
 std::vector<std::unique_ptr<Amethyst::ContextMenu::ItemData>> ContentBrowserPanel::assetActions(Rapture::AssetType type,
@@ -1063,6 +1130,9 @@ std::vector<std::unique_ptr<Amethyst::ContextMenu::ItemData>> ContentBrowserPane
     switch (type) {
     case Rapture::ASSET_MODULE:
         items.push_back(Amethyst::makeActionItem("Load in scene", [this, handle]() { s_spawnModule(handle, m_scene); }));
+        break;
+    case Rapture::ASSET_MATERIAL:
+        items.push_back(Amethyst::makeActionItem("Create Instance", [this, handle]() { beginCreateMaterialInstance(handle); }));
         break;
     default:
         break;
@@ -1273,7 +1343,7 @@ void ContentBrowserPanel::refreshFileBrowser()
         index++;
     }
 
-    if (m_edit.kind == CONTENT_EDIT_FOLDER || m_edit.kind == CONTENT_EDIT_MODULE || m_edit.kind == CONTENT_EDIT_SCRIPT) {
+    if (m_edit.kind != CONTENT_EDIT_NONE && m_edit.kind != CONTENT_EDIT_RENAME) {
         auto &item = acquirePoolItem(index);
         item.container->setBaseProperties({.layoutOrder = static_cast<uint32_t>(index)});
         item.clickConnection.disconnect();
@@ -1286,7 +1356,7 @@ void ContentBrowserPanel::refreshFileBrowser()
             item.icon->setClasses({"content-browser-card-icon-folder"});
             layoutCardFooter(item, "", std::nullopt);
         } else {
-            Rapture::AssetType assetType = m_edit.kind == CONTENT_EDIT_MODULE ? Rapture::ASSET_MODULE : Rapture::ASSET_SCRIPT;
+            Rapture::AssetType assetType = assetTypeOfPendingCreate();
             item.icon->setSvg(Asset_iconForType(assetType, m_edit.objectClass));
             item.icon->setClasses({"content-browser-card-icon"});
             layoutCardFooter(item, Asset_labelForType(assetType, m_edit.objectClass), Asset_colorForType(assetType));

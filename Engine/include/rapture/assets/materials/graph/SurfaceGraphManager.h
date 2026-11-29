@@ -13,7 +13,6 @@
 
 namespace Rapture {
 
-class ATexture;
 class MaterialPipelineManager;
 
 /**
@@ -88,11 +87,11 @@ class SurfaceGraphManager {
     std::vector<CompiledParameter> getParameters(GraphId graphId) const;
 
     /**
-     * @brief The textures a graph references, to retain alongside a seeded instance
+     * @brief The texture slots of a graph's slice
      * @param graphId The graph to query
-     * @return The texture references, or empty if the id is unknown
+     * @return The texture slots, or empty if the id is unknown
      */
-    std::vector<Ref<ATexture>> getTextureRefs(GraphId graphId) const;
+    std::vector<GraphTextureSlot> getTextureSlots(GraphId graphId) const;
 
   private:
     void requestPipelines(GraphId graphId);

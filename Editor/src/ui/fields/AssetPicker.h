@@ -46,6 +46,7 @@ struct AssetPickerConfig {
     float popupWidth = 0.0f; // 0 = match the picker's own width
     float previewSize = 56.0f;
     bool allowsEmpty = false; // shows the remove button, which unselects the asset
+    bool locked = false;      // shows the asset without offering to change it
 };
 
 /**

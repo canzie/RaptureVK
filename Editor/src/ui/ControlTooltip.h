@@ -10,8 +10,6 @@ namespace Amethyst {
 class UIObject;
 } // namespace Amethyst
 
-struct EditorContext;
-
 /**
  * @brief What a control says about itself when the cursor rests on it
  */
@@ -25,9 +23,17 @@ struct ControlTooltip {
 /**
  * @brief Shows a tooltip when the cursor rests on a control, replacing one it already shows
  * @param control The control the tooltip describes
- * @param tooltip The text it shows, its description or else its name, and the command whose keys it shows
- * @param editor The editor whose shortcuts the tooltip shows
+ * @param tooltip The text it shows, its description or else its name
  */
-void ControlTooltip_attach(Amethyst::UIObject &control, const ControlTooltip &tooltip, const EditorContext &editor);
+void ControlTooltip_attach(Amethyst::UIObject &control, const ControlTooltip &tooltip);
+
+/**
+ * @brief Shows a tooltip when the cursor rests on a control, with the keys of the tooltip's command beside its text,
+ * replacing one it already shows
+ * @param control The control the tooltip describes
+ * @param tooltip The text it shows, its description or else its name, and the command whose keys it shows
+ * @param shortcuts The registry the command's keys are read from
+ */
+void ControlTooltip_attachWithShortcut(Amethyst::UIObject &control, const ControlTooltip &tooltip, const ShortcutRegistry &shortcuts);
 
 #endif // RAPTURE__CONTROL_TOOLTIP_H

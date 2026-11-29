@@ -2,20 +2,17 @@
 
 #include "Icons.h"
 #include "panels/MaterialDetailsPanel.h"
+#include "panels/MaterialParametersPanel.h"
 #include "panels/NodeEditorPanel.h"
 #include "panels/ViewportPanel.h"
 #include "ui/ControlTooltip.h"
 #include "ui/controls/IconLabelButton.h"
 
 #include <rapture/assets/asset_manager/AssetManager.h>
-#include <rapture/assets/asset_manager/ReservedAssets.h>
-#include <rapture/core/utils/EnginePaths.h>
-#include <rapture/scene/Scene.h>
-#include <rapture/scene/instances/Camera3D.h>
-#include <rapture/scene/instances/DirectionalLight3D.h>
-#include <rapture/scene/instances/Environment.h>
-#include <rapture/scene/instances/SceneObject.h>
-#include <rapture/scene/instances/StaticMesh3D.h>
+#include <rapture/assets/materials/AMaterial.h>
+#include <rapture/assets/materials/AMaterialInstance.h>
+#include <rapture/assets/materials/MaterialInstance.h>
+#include <rapture/core/utils/Log.h>
 
 #include <components/extensions/ui_list_layout.h>
 #include <components/text_label.h>
@@ -36,12 +33,12 @@ static constexpr std::array<ControlTooltip, MATERIAL_EDITOR_TOOLTIP_COUNT> MATER
     {.name = "Save", .description = "Writes the base material and its compiled graph to its file"},
 }};
 
-static constexpr std::string_view PREVIEW_SCENE_NAME = "MaterialPreview";
-
 static constexpr float SIDE_COLUMN_SPLIT = 0.28f;
-static constexpr float PREVIEW_SPLIT = 0.6f;
+static constexpr float PREVIEW_SPLIT = 0.45f;
+static constexpr float PARAMETERS_SPLIT = 0.35f;
 
 static constexpr std::string_view COMPILE_BUTTON_CLASS = "hotbar-primary-button";
+static constexpr std::string_view STATUS_NOTE_CLASS = "compile-status-note";
 static constexpr float COMPILE_STATUS_DOT_SIZE = 8.0f;
 static constexpr float COMPILE_STATUS_GAP = 8.0f;
 static constexpr std::array<std::string_view, MaterialEditorWorkspace::COMPILE_STATUS_COUNT> COMPILE_STATUS_DOT_CLASSES = {
@@ -50,56 +47,28 @@ static constexpr std::array<std::string_view, MaterialEditorWorkspace::COMPILE_S
     "compile-status-failed",
 };
 
-static constexpr float SKY_INTENSITY = 1.0f;
-static constexpr float SUN_INTENSITY = 3.0f;
-static constexpr glm::vec3 LIGHT_ROTATION = glm::vec3(-0.6f, 0.5f, 0.0f);
-
-static constexpr glm::vec3 CAMERA_POSITION = glm::vec3(0.0f, 0.0f, 4.0f);
-static constexpr float CAMERA_FIELD_OF_VIEW = 60.0f;
-static constexpr float CAMERA_NEAR_PLANE = 0.1f;
-static constexpr float CAMERA_FAR_PLANE = 100.0f;
-
 MaterialEditorWorkspace::MaterialEditorWorkspace(const EditorContext &context, Rapture::AssetHandle handle)
-    : PreviewWorkspace(context, handle, PREVIEW_SCENE_NAME)
+    : MaterialPreviewWorkspace(context, handle)
 {
-    Rapture::Scene *scene = preview().scene();
-    Rapture::SceneObject *root = scene->root();
-
-    m_previewSphere = root->add<Rapture::StaticMesh3D>("Preview Sphere");
-    m_previewSphere->setMesh(Rapture::RE_PRIMITIVE_SPHERE_MESH);
-
-    auto *camera = root->add<Rapture::Camera3D>("Preview Camera");
-    camera->setPosition(CAMERA_POSITION);
-    camera->setFieldOfView(CAMERA_FIELD_OF_VIEW);
-    camera->setNearPlane(CAMERA_NEAR_PLANE);
-    camera->setFarPlane(CAMERA_FAR_PLANE);
-
-    auto *light = root->add<Rapture::DirectionalLight3D>("Preview Light");
-    light->setRotation(LIGHT_ROTATION);
-    light->setColor(glm::vec3(1.0f));
-    light->setIntensity(SUN_INTENSITY);
-
-    Rapture::Environment *environment = scene->environment();
-    // TODO: make this a reserved asset, so opening a material never reaches the disk
-    m_skybox = Rapture::AssetManager::importAsset(Rapture::EnginePaths::assetDirectory() / "textures/cubemaps/default.cubemap");
-    if (environment != nullptr && m_skybox) {
-        environment->setSkybox(m_skybox->handle());
-        environment->setSkyIntensity(SKY_INTENSITY);
+    Rapture::Ref<Rapture::AMaterial> base = Rapture::AssetManager::getAsset<Rapture::AMaterial>(handle);
+    if (!base) {
+        RP_ERROR("'{}' holds no base material, its preview stays empty", assetName());
+        return;
     }
 
-    m_context.viewport = preview().createViewport(camera->accessor());
-
-    scene->locked = true;
+    const std::string previewName = std::string(assetName()) + " Preview";
+    auto instance = std::make_unique<Rapture::MaterialInstance>(std::move(base), previewName);
+    m_previewMaterial = Rapture::AssetManager::registerVirtualAsset(std::make_unique<Rapture::AMaterialInstance>(std::move(instance)),
+                                                                    previewName, Rapture::ASSET_MATERIAL_INSTANCE)
+                            .as<Rapture::AMaterialInstance>();
 }
 
-std::string_view MaterialEditorWorkspace::tabIcon() const
-{
-    return Icons::SVG_MATERIAL;
-}
+MaterialEditorWorkspace::~MaterialEditorWorkspace() = default;
 
 void MaterialEditorWorkspace::build()
 {
     Amethyst::TabBar *previewTabBar = nullptr;
+    Amethyst::TabBar *parametersTabBar = nullptr;
     Amethyst::TabBar *detailsTabBar = nullptr;
     Amethyst::TabBar *graphTabBar = nullptr;
     Amethyst::DockScope(*m_contentDock)
@@ -109,15 +78,22 @@ void MaterialEditorWorkspace::build()
                 side.split(
                     Amethyst::SplitAxis::HORIZONTAL, PREVIEW_SPLIT,
                     [&](Amethyst::DockScope &top) { top.panel([&](Amethyst::TabBarScope &tb) { previewTabBar = &tb.component; }); },
-                    [&](Amethyst::DockScope &bottom) { bottom.panel([&](Amethyst::TabBarScope &tb) { detailsTabBar = &tb.component; }); });
+                    [&](Amethyst::DockScope &bottom) {
+                        bottom.split(
+                            Amethyst::SplitAxis::HORIZONTAL, PARAMETERS_SPLIT,
+                            [&](Amethyst::DockScope &upper) {
+                                upper.panel([&](Amethyst::TabBarScope &tb) { parametersTabBar = &tb.component; });
+                            },
+                            [&](Amethyst::DockScope &lower) {
+                                lower.panel([&](Amethyst::TabBarScope &tb) { detailsTabBar = &tb.component; });
+                            });
+                    });
             },
             [&](Amethyst::DockScope &main) { main.panel([&](Amethyst::TabBarScope &tb) { graphTabBar = &tb.component; }); });
 
     addPanel(std::make_unique<ViewportPanel>(m_context, ViewportOverlays{.toolbar = true, .orientationGizmo = false}), previewTabBar);
 
     m_nodeEditor = addPanel(std::make_unique<NodeEditorPanel>(m_context, handle()), graphTabBar);
-    m_materialSelectedConn =
-        m_nodeEditor->onMaterialSelectionChanged().connect([this](Rapture::AssetHandle shown) { showMaterialOnSphere(shown); });
     m_compiledConn = m_nodeEditor->onCompiled().connect(
         [this](bool succeeded, size_t nodeCount) {
             (void)nodeCount;
@@ -131,29 +107,39 @@ void MaterialEditorWorkspace::build()
         (void)nodeId;
         showCompileStatus(COMPILE_STATUS_CHANGED);
     });
+    m_parametersChangedConn = m_nodeEditor->onParametersChanged().connect([this]() { showCompileStatus(COMPILE_STATUS_CHANGED); });
 
-    addPanel(std::make_unique<MaterialDetailsPanel>(m_context, handle(), *m_nodeEditor), detailsTabBar);
+    addPanel(std::make_unique<MaterialParametersPanel>(m_context, *m_nodeEditor), parametersTabBar);
 
-    // the panel loaded the material before these connections existed, so the sphere and status are set here
-    showMaterialOnSphere(handle());
+    const Rapture::AssetHandle previewMaterial = m_previewMaterial ? m_previewMaterial.get()->handle() : Rapture::INVALID_ASSET_HANDLE;
+    addPanel(std::make_unique<MaterialDetailsPanel>(m_context, previewMaterial, *m_nodeEditor), detailsTabBar);
+    showMaterialOnPreview(previewMaterial);
+
     showCompileStatus(COMPILE_STATUS_COMPILED);
 }
 
 void MaterialEditorWorkspace::buildHotbar()
 {
+    if (isReadOnly()) {
+        addFittedHotbarItem([](Amethyst::UIScope &slot) {
+            slot.textLabel({
+                .classes = {std::string(STATUS_NOTE_CLASS)},
+                .base = {.automaticSize = Amethyst::AutomaticSize::X, .size = Amethyst::UDim2::fromScale(0.0f, 1.0f)},
+                .label = "Read-only",
+            });
+        });
+        return;
+    }
+
     IconLabelButton *compileButton = addHotbarButton("Compile", Icons::SVG_BUILD, COMPILE_BUTTON_CLASS, [this]() {
         if (m_nodeEditor != nullptr) {
             m_nodeEditor->compileGraph();
         }
     });
-    ControlTooltip_attach(*compileButton, MATERIAL_EDITOR_TOOLTIPS[MATERIAL_EDITOR_TOOLTIP_COMPILE], m_editor);
+    ControlTooltip_attach(*compileButton, MATERIAL_EDITOR_TOOLTIPS[MATERIAL_EDITOR_TOOLTIP_COMPILE]);
 
-    IconLabelButton *saveButton = addHotbarButton("Save", Icons::SVG_SAVE, [this]() {
-        if (m_nodeEditor != nullptr) {
-            m_nodeEditor->saveBaseMaterial();
-        }
-    });
-    ControlTooltip_attach(*saveButton, MATERIAL_EDITOR_TOOLTIPS[MATERIAL_EDITOR_TOOLTIP_SAVE], m_editor);
+    IconLabelButton *saveButton = addHotbarButton("Save", Icons::SVG_SAVE, [this]() { saveOpenAsset(); });
+    ControlTooltip_attach(*saveButton, MATERIAL_EDITOR_TOOLTIPS[MATERIAL_EDITOR_TOOLTIP_SAVE]);
     addHotbarSeparator();
 
     addFittedHotbarItem([this](Amethyst::UIScope &slot) {
@@ -169,7 +155,7 @@ void MaterialEditorWorkspace::buildHotbar()
             [this](Amethyst::FrameScope &dot) { m_compileStatusDot = &dot.component; });
         slot.textLabel(
             {
-                .classes = {"compile-status-note"},
+                .classes = {std::string(STATUS_NOTE_CLASS)},
                 .base = {.automaticSize = Amethyst::AutomaticSize::X, .layoutOrder = 1, .size = Amethyst::UDim2::fromScale(0.0f, 1.0f)},
             },
             [this](Amethyst::TextLabelScope &label) { m_compileStatusLabel = &label.component; });
@@ -180,6 +166,10 @@ void MaterialEditorWorkspace::buildHotbar()
 
 void MaterialEditorWorkspace::showCompileStatus(CompileStatus status)
 {
+    if (m_compileStatusDot == nullptr || m_compileStatusLabel == nullptr) {
+        return;
+    }
+
     m_compileStatusDot->setClasses({std::string(COMPILE_STATUS_DOT_CLASSES[status])});
     switch (status) {
     case COMPILE_STATUS_COMPILED:
@@ -194,9 +184,4 @@ void MaterialEditorWorkspace::showCompileStatus(CompileStatus status)
     case COMPILE_STATUS_COUNT:
         break;
     }
-}
-
-void MaterialEditorWorkspace::showMaterialOnSphere(Rapture::AssetHandle handle)
-{
-    m_previewSphere->setMaterial(0, handle);
 }

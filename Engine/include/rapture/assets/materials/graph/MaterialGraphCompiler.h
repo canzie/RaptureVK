@@ -3,6 +3,7 @@
 
 #include <array>
 #include <cstdint>
+#include <optional>
 #include <rapture/assets/asset_manager/Asset.h>
 #include <string>
 #include <unordered_map>
@@ -14,8 +15,6 @@
 #include <rapture/assets/materials/graph/MaterialGraph.h>
 
 namespace Rapture {
-
-class ATexture;
 
 /**
  * @brief Codegen scheme version, bumped when the emitted GLSL shape changes
@@ -74,12 +73,24 @@ struct GraphSlotMapping {
 };
 
 /**
- * @brief A parameter of a compiled graph: the name instances set it by and where its value sits in the slice
+ * @brief A parameter a compiled graph exposes to its instances
  */
 struct CompiledParameter {
     ParameterId name;
     PinType type = PinType::FLOAT;
     GraphBufferOffset offset = 0;
+    PinValue defaultValue = {};
+    bool locked = false;
+    std::optional<PinValue> min = std::nullopt;
+    std::optional<PinValue> max = std::nullopt;
+};
+
+/**
+ * @brief A slot of the instance slice that holds a texture, and its default
+ */
+struct GraphTextureSlot {
+    GraphBufferOffset offset = 0;
+    AssetHandle texture = INVALID_ASSET_HANDLE;
 };
 
 /**
@@ -100,10 +111,10 @@ struct CompileResult {
     std::array<CompiledFunction, GP_COUNT> functions; // one per pass, sharing the slice layout below
     GraphId graphId = 0;                    // global identifier for the graph among all registered graphs
 
-    GraphInstanceData defaults; // packed default slice, one uint per texture index and per value component
+    GraphInstanceData defaults; // packed default slice
     GraphSlotMapping mapping;                  // inline pin values, by (node, pin)
     std::vector<CompiledParameter> parameters; // parameter nodes, by name
-    std::vector<Ref<ATexture>> textureRefs; // holds every texture the slice references so it is not evicted
+    std::vector<GraphTextureSlot> textureSlots;
 
     /**
      * @brief Whether any diagnostic is an error

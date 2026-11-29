@@ -11,21 +11,14 @@
 #include <rapture/core/events/AssetEvents.h>
 
 #include <cstring>
-#include <map>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
 
 namespace Rapture {
-
-class Texture;
-
-struct PendingTexture {
-    ParameterId parameterId;
-    Texture *texture;
-};
 
 class MaterialInstance {
   public:
@@ -43,69 +36,87 @@ class MaterialInstance {
     const MaterialData &getData() const { return m_data; }
     uint32_t getFlags() const { return m_data.flags; }
 
+    /**
+     * @brief Override a parameter of the base material
+     * @param id The parameter to set
+     * @param value The value to set it to
+     */
     template <typename T>
     void setParameter(const ParameterId &id, const T &value)
     {
-        setValueParameter(id, PinValue(value), static_cast<uint32_t>(sizeof(T) / sizeof(uint32_t)));
+        overrideParameter(id, PinValue(value), Graph_pinTypeOf<T>());
     }
 
+    /**
+     * @brief The value a parameter holds, overridden or the base material's default
+     * @param id The parameter to read
+     * @return The value, or a zeroed one if the parameter does not exist or holds another type
+     */
     template <typename T>
     T getParameter(const ParameterId &id) const
     {
         T value{};
-        const CompiledParameter *parameter = m_baseMaterial->findParameter(id);
-        if (parameter == nullptr) {
+        std::optional<uint32_t> index = m_baseMaterial->findParameterIndex(id);
+        if (!index.has_value() || *index >= m_parameters.size()) {
             return value;
         }
-        if (parameter->offset + sizeof(T) / sizeof(uint32_t) <= m_slice.size()) {
-            std::memcpy(&value, &m_slice[parameter->offset], sizeof(T));
+        if (m_baseMaterial->getCompiledParameters()[*index].type != Graph_pinTypeOf<T>()) {
+            return value;
         }
+        std::memcpy(&value, &m_parameters[*index].value, sizeof(T));
         return value;
     }
 
     /**
-     * @brief Override a texture parameter, replacing any earlier override of it
-     * @param id The texture parameter to set
-     * @param texture The texture to bind, null to go back to the base material's default
+     * @brief Whether this instance overrides a parameter of its base material
+     * @param id The parameter to look up
+     * @return True if this instance overrides it
      */
-    void setParameter(const ParameterId &id, Ref<ATexture> texture);
+    bool isParameterOverridden(const ParameterId &id) const;
 
     /**
-     * @brief Binds the texture parameters whose texture has finished loading
-     * @return Whether any texture parameter is still waiting on its texture
+     * @brief Drop this instance's override of a parameter, going back to the base material's default
+     * @param id The parameter to reset
+     */
+    void resetParameter(const ParameterId &id);
+
+    /**
+     * @brief Binds the textures that have finished loading
+     * @return Whether any texture is still loading
      */
     bool bindLoadedPendingTextures();
 
     /**
-     * @brief The texture overriding a texture parameter, for reading a material back into a graph
-     * @param id The texture parameter to look up
-     * @return The overriding texture, or null if the parameter is not overridden
-     */
-    Ref<ATexture> getTextureRef(const ParameterId &id) const;
-
-    /**
-     * @brief Turn this instance into a graph material backed by a generated surface function
+     * @brief Shade this instance with a compiled graph
      * @param graphId The compiled graph the instance is shaded by
-     * @param data Graph instance pool (compiler-assigned textures and values)
-     * @param textures Textures the pool indexes, retained so they are not evicted while in use
      */
-    void setGraph(GraphId graphId, const GraphInstanceData &data, std::vector<Ref<ATexture>> textures);
+    void setGraph(GraphId graphId);
 
     /**
-     * @brief Re-seed from the base material's current graph, keeping every override whose parameter still has its name and type
+     * @brief Re-seed from the base material's current graph, keeping the overrides it still allows
+     * @param previousParameters The parameters the base exposed before its graph changed
      */
-    void refreshFromBaseMaterial();
+    void refreshFromBaseMaterial(const std::vector<CompiledParameter> &previousParameters);
 
   private:
-    struct ValueOverride {
+    struct InstanceParameter {
         PinValue value;
-        PinType type = PinType::FLOAT;
+        bool overridden = false;
+    };
+
+    struct SliceTexture {
+        GraphBufferOffset offset = 0;
+        Ref<ATexture> texture;
+        bool bound = false;
     };
 
     void syncToGPU();
-    void setValueParameter(const ParameterId &id, const PinValue &value, uint32_t components);
+    void seedParametersFromBaseMaterial();
+    void overrideParameter(const ParameterId &id, const PinValue &value, PinType type);
+    void writeParameterToSlice(uint32_t index);
+    void setSliceTexture(GraphBufferOffset offset, AssetHandle texture);
+    uint32_t bindSliceTexture(SliceTexture &sliceTexture);
     void writeSlice(uint32_t offset, const uint32_t *words, uint32_t wordCount);
-    void writeTextureIndex(const ParameterId &id, uint32_t bindlessIndex);
 
     std::string m_name;
     Ref<AMaterial> m_baseMaterial;
@@ -115,13 +126,11 @@ class MaterialInstance {
     MaterialData m_data;
     GraphInstanceData m_slice;
 
-    std::vector<PendingTexture> m_pendingTextures;
-    std::mutex m_pendingTexturesMutex;
-    bool m_awaitingTextures = false;
+    std::vector<InstanceParameter> m_parameters;
 
-    std::map<ParameterId, ValueOverride> m_valueOverrides;
-    std::map<ParameterId, Ref<ATexture>> m_textureOverrides;
-    std::vector<Ref<ATexture>> m_graphTextureRefs;
+    std::vector<SliceTexture> m_sliceTextures;
+    std::mutex m_sliceTexturesMutex;
+    bool m_awaitingTextures = false;
 };
 
 } // namespace Rapture

@@ -50,6 +50,9 @@ inline constexpr const char *SVG_COPY = ICON_SVG("<rect x=\"5\" y=\"5\" width=\"
 inline constexpr const char *SVG_RESET = ICON_SVG("<path d=\"M3.5 8a4.5 4.5 0 108-3.2\"/>"
                                                   "<path d=\"M12 2v3h-3\"/>");
 
+inline constexpr const char *SVG_REVERT = ICON_SVG("<path d=\"M4 6h5.5a3 3 0 010 6H7\"/>"
+                                                   "<path d=\"M6.5 3.5L4 6l2.5 2.5\"/>");
+
 inline constexpr const char *SVG_EYE = ICON_SVG("<path d=\"M1.5 8s2.5-4.5 6.5-4.5S14.5 8 14.5 8 12 12.5 8 12.5 1.5 8 1.5 8z\"/>"
                                                 "<circle cx=\"8\" cy=\"8\" r=\"1.6\"/>");
 
@@ -182,6 +185,11 @@ inline constexpr const char *SVG_TRANSFORM = ICON_SVG("<path d=\"M2 14l4-4M2 14h
 
 inline constexpr const char *SVG_MATERIAL = ICON_SVG("<circle cx=\"8\" cy=\"8\" r=\"5\"/>"
                                                      "<path d=\"M3 8c0-2 2-3 5-3s5 1 5 3\"/>");
+
+inline constexpr const char *SVG_BASE_MATERIAL = ICON_SVG("<circle cx=\"6.5\" cy=\"6.5\" r=\"4.5\"/>"
+                                                          "<path d=\"M2 6.5c0-1.8 2-2.7 4.5-2.7s4.5.9 4.5 2.7\"/>"
+                                                          "<path d=\"M9.7 9.7l1.6 1.6\"/>"
+                                                          "<circle cx=\"12.6\" cy=\"12.6\" r=\"1.6\"/>");
 
 inline constexpr const char *SVG_TAG = ICON_SVG("<path d=\"M3 8l5-5h5v5l-5 5-5-5z\"/>"
                                                 "<circle cx=\"10\" cy=\"6\" r=\".8\" fill=\"#ffffff\"/>");

@@ -67,7 +67,7 @@ struct GraphInputDef {
 struct GraphOutputField {
     std::string_view name = {};
     PinType type = PinType::FLOAT;
-    std::string_view fallback = {};         // value when the field's sink pin is unconnected
+    std::string_view fallback = {};         // expression in place of the sink pin's default when it is unconnected, the value of a constant field
     bool constant = false;                  // no sink pin, always the fallback
     std::string_view glslTypeOverride = {}; // struct field type when it is not a PinType
 };

@@ -4,8 +4,12 @@
 #include "Icons.h"
 #include "inspector/AssetEditorBase.h"
 
+#include <rapture/assets/materials/MaterialParameters.h>
+#include <rapture/assets/materials/graph/MaterialGraphTypes.h>
+
 #include <glm/gtc/quaternion.hpp>
 
+#include <array>
 #include <functional>
 #include <optional>
 #include <string>
@@ -14,6 +18,7 @@
 
 namespace Rapture {
 class Bone3D;
+class MaterialInstance;
 } // namespace Rapture
 
 /**
@@ -246,6 +251,39 @@ class TextureImportAssetEditor : public AssetEditorBase {
     const char *icon() const override { return Icons::SVG_FOLDER_PLUS; }
     void buildBody(Amethyst::CollapsibleHeaderScope &ch) override { (void)ch; }
     void sync(Rapture::AssetHandle handle) override { (void)handle; }
+};
+
+/**
+ * @brief The parameters of an open material instance, each showing whether it overrides its base material
+ */
+class MaterialInstanceAssetEditor : public AssetEditorBase {
+  public:
+    const char *title() const override { return m_title.c_str(); }
+    const char *icon() const override { return Icons::SVG_MATERIAL; }
+    void setSubject(Rapture::AssetHandle handle) override;
+    void buildBody(Amethyst::CollapsibleHeaderScope &ch) override;
+    void sync(Rapture::AssetHandle handle) override;
+
+  private:
+    struct ParameterRow {
+        Rapture::ParameterId id;
+        Rapture::PinType type = Rapture::PinType::FLOAT;
+        bool locked = false;
+        bool overridden = false;
+        std::optional<Rapture::PinValue> min = std::nullopt;
+        std::optional<Rapture::PinValue> max = std::nullopt;
+        std::array<float, 4> values = {};
+        std::optional<AssetPicker> texturePicker = std::nullopt;
+        Rapture::AssetHandle shownTexture = Rapture::INVALID_ASSET_HANDLE;
+    };
+
+    void buildParameterRow(Amethyst::TableScope &t, Rapture::MaterialInstance &instance, size_t rowIndex, bool readOnly);
+    bool rowsMatchInstance(const Rapture::MaterialInstance &instance) const;
+
+  private:
+    std::string m_title;
+    std::optional<AssetPicker> m_baseMaterialPicker = std::nullopt;
+    std::vector<ParameterRow> m_rows;
 };
 
 #endif // RAPTURE__ASSET_EDITORS_H

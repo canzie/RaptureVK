@@ -1,7 +1,5 @@
 #include <rapture/assets/materials/graph/SurfaceGraphManager.h>
 
-#include <rapture/assets/textures/ATexture.h>
-
 #include <array>
 #include <mutex>
 #include <string>
@@ -192,13 +190,13 @@ std::vector<CompiledParameter> SurfaceGraphManager::getParameters(GraphId graphI
     return m_graphs[graphId].parameters;
 }
 
-std::vector<Ref<ATexture>> SurfaceGraphManager::getTextureRefs(GraphId graphId) const
+std::vector<GraphTextureSlot> SurfaceGraphManager::getTextureSlots(GraphId graphId) const
 {
     std::shared_lock lock(m_mutex);
     if (graphId >= m_graphs.size()) {
         return {};
     }
-    return m_graphs[graphId].textureRefs;
+    return m_graphs[graphId].textureSlots;
 }
 
 } // namespace Rapture

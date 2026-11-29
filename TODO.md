@@ -22,11 +22,8 @@ servers
 
 ### Engine Architecture
 
-
 - make it run on windows???
 - TODO later: BC7 (high quality RGBA) and BC6H (HDR) encoders
-- shader/pipeline hot reloading
-- parallise/jobify shader compilation (note, current stack size is too small for this, maybe spawn another process and use gslang exec???)
 - virtual texturing??? like decima i guess
 
 ---

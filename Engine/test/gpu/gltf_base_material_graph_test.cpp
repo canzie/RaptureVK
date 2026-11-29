@@ -11,7 +11,6 @@
 #include <cstdint>
 #include <map>
 #include <string>
-#include <variant>
 
 class GltfBaseMaterialGraph : public WindowlessGpuTest {
   protected:
@@ -133,7 +132,7 @@ TEST_F(GltfBaseMaterialGraph, ExposesEveryGltfParameterAtItsType)
     EXPECT_TRUE(result.mapping.slots.empty());
 }
 
-TEST_F(GltfBaseMaterialGraph, StoresEachTextureParameterAsItsDefaultTexturesBindlessIndex)
+TEST_F(GltfBaseMaterialGraph, RecordsEachTextureParameterSlotWithItsDefaultTextureHandle)
 {
     Rapture::CompileResult result = compileGltfBaseGraph();
     ASSERT_TRUE(result.success);
@@ -148,15 +147,18 @@ TEST_F(GltfBaseMaterialGraph, StoresEachTextureParameterAsItsDefaultTexturesBind
         }
         textureParameters++;
 
-        auto node = std::find_if(graph.nodes.begin(), graph.nodes.end(),
-                                 [&](const Rapture::GraphNode &candidate) { return candidate.parameter.name == parameter.name; });
-        ASSERT_NE(node, graph.nodes.end());
-        const auto *texture = std::get_if<Rapture::Ref<Rapture::ATexture>>(&node->parameter.defaultValue);
-        ASSERT_NE(texture, nullptr);
-        ASSERT_TRUE(static_cast<bool>(*texture));
-        ASSERT_LT(parameter.offset, result.defaults.size());
-        EXPECT_EQ(result.defaults[parameter.offset], (*texture)->getBindlessIndex());
+        auto declared = std::find_if(graph.parameters.begin(), graph.parameters.end(),
+                                     [&](const Rapture::GraphParameter &candidate) { return candidate.name == parameter.name; });
+        ASSERT_NE(declared, graph.parameters.end());
+        const Rapture::AssetHandle texture = declared->defaultValue.texture;
+        ASSERT_NE(texture, Rapture::INVALID_ASSET_HANDLE);
+        EXPECT_EQ(parameter.defaultValue.texture, texture);
+
+        auto slot = std::find_if(result.textureSlots.begin(), result.textureSlots.end(),
+                                 [&](const Rapture::GraphTextureSlot &candidate) { return candidate.offset == parameter.offset; });
+        ASSERT_NE(slot, result.textureSlots.end());
+        EXPECT_EQ(slot->texture, texture);
     }
     EXPECT_EQ(textureParameters, 5u);
-    EXPECT_EQ(result.textureRefs.size(), 5u);
+    EXPECT_EQ(result.textureSlots.size(), 5u);
 }

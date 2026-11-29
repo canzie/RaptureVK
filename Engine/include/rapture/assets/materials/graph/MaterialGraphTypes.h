@@ -2,11 +2,15 @@
 #define RAPTURE__MATERIAL_GRAPH_TYPES_H
 
 #include <cstdint>
+#include <optional>
 #include <string>
 #include <string_view>
+#include <type_traits>
 #include <vector>
 
 #include <glm/glm.hpp>
+
+#include <rapture/assets/asset_manager/AssetCommon.h>
 
 namespace Rapture {
 
@@ -172,7 +176,7 @@ enum class GraphNodeType {
                                                         X(TERRAIN_PEAKS_VALLEYS) X(SURFACE_OUTPUT)
 
 /**
- * @brief A pin default stored as whichever scalar or vector type the pin uses
+ * @brief A pin value stored as the type the pin uses
  *
  * The widest member overlaps the narrower ones, so a scalar default splats across the
  * vector components and the type read back matches the pin type.
@@ -183,6 +187,7 @@ union PinValue {
     glm::vec2 v2;
     glm::vec3 v3;
     glm::vec4 v4;
+    AssetHandle texture;
 
     constexpr PinValue() : v4(0.0f) {}
     constexpr PinValue(float value) : v4(value) {}
@@ -190,13 +195,39 @@ union PinValue {
     constexpr PinValue(glm::vec2 value) : v2(value) {}
     constexpr PinValue(glm::vec3 value) : v3(value) {}
     constexpr PinValue(glm::vec4 value) : v4(value) {}
+    constexpr explicit PinValue(AssetHandle value) : v4(0.0f) { texture = value; }
 };
+
+/**
+ * @brief The pin type a C++ value type is stored as
+ * @return The pin type of T
+ */
+template <typename T>
+constexpr PinType Graph_pinTypeOf()
+{
+    if constexpr (std::is_same_v<T, float>) {
+        return PinType::FLOAT;
+    } else if constexpr (std::is_same_v<T, int32_t>) {
+        return PinType::INT;
+    } else if constexpr (std::is_same_v<T, glm::vec2>) {
+        return PinType::VEC2;
+    } else if constexpr (std::is_same_v<T, glm::vec3>) {
+        return PinType::VEC3;
+    } else if constexpr (std::is_same_v<T, glm::vec4>) {
+        return PinType::VEC4;
+    } else {
+        static_assert(std::is_same_v<T, AssetHandle>, "no pin type stores this type");
+        return PinType::TEXTURE;
+    }
+}
 
 struct PinDef {
     std::string name; // referenced in a template as {name}
     PinType type;
-    PinValue defaultValue{};       // emitted as a literal when an input pin is unconnected
+    PinValue defaultValue{};       // the value of an input pin nothing is wired into or authored on
     std::string glslTemplate = {}; // this output pin's expression on a multi output node
+    std::optional<PinValue> min = std::nullopt; // lowest value an authored input takes, component by component
+    std::optional<PinValue> max = std::nullopt; // highest value an authored input takes, component by component
 };
 
 /**
@@ -238,6 +269,32 @@ const char *Graph_pinTypeGlsl(PinType type);
  * @return The component count, 1 to 4
  */
 uint32_t Graph_pinTypeComponents(PinType type);
+
+/**
+ * @brief Whether two values hold the same thing for a pin type, reading only the components that type has
+ * @param a The first value
+ * @param b The second value
+ * @param type The type of value both hold
+ * @return True if every component the type has is equal
+ */
+bool Graph_pinValuesEqual(const PinValue &a, const PinValue &b, PinType type);
+
+/**
+ * @brief Hold every component of a value between the matching components of two bounds
+ * @param value The value to clamp
+ * @param type The type of value it and the bounds hold
+ * @param min The lowest value, empty for no lower bound
+ * @param max The highest value, empty for no upper bound
+ * @return The clamped value, unchanged for a texture
+ */
+PinValue Graph_clampPinValue(const PinValue &value, PinType type, const std::optional<PinValue> &min, const std::optional<PinValue> &max);
+
+/**
+ * @brief The node type that reads a parameter of a pin type
+ * @param type The parameter's pin type
+ * @return The parameter node type for it
+ */
+GraphNodeType Graph_parameterNodeType(PinType type);
 
 /**
  * @brief Stable serialization name for a node type

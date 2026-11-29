@@ -1,18 +1,16 @@
 #include <rapture/assets/materials/graph/MaterialGraph.h>
 
-#include <rapture/assets/asset_manager/AssetManager.h>
-#include <rapture/assets/textures/ATexture.h>
+#include <rapture/assets/materials/graph/NodeRegistry.h>
 #include <rapture/core/utils/Log.h>
 
 #include <cstring>
-#include <type_traits>
 
 namespace Rapture {
 
 static constexpr uint32_t GRAPH_BLOB_MAGIC = 0x52475052; // "RPGR", identifies the blob as a material graph
 
 // Version packs major in the high 16 bits and minor in the low 16, matching the other asset blobs.
-static constexpr uint16_t GRAPH_BLOB_VERSION_MAJOR = 2;
+static constexpr uint16_t GRAPH_BLOB_VERSION_MAJOR = 6;
 static constexpr uint16_t GRAPH_BLOB_VERSION_MINOR = 0;
 static constexpr uint32_t GRAPH_BLOB_VERSION = (static_cast<uint32_t>(GRAPH_BLOB_VERSION_MAJOR) << 16) | GRAPH_BLOB_VERSION_MINOR;
 
@@ -24,18 +22,25 @@ struct GraphBlobHeader {
     uint32_t connectionCount = 0;
     uint32_t nodesOffset = 0;       // byte offset of the node section
     uint32_t connectionsOffset = 0; // byte offset of the connection section
-    uint32_t reserved = 0;
+    uint32_t parameterCount = 0;
+    uint32_t parametersOffset = 0; // byte offset of the parameter section
 };
 
-static constexpr uint8_t PARAMETER_VALUE_NUMBER = 0;
-static constexpr uint8_t PARAMETER_VALUE_TEXTURE = 1;
-static_assert(std::is_same_v<std::variant_alternative_t<PARAMETER_VALUE_NUMBER, GraphParameterValue>, PinValue>);
-static_assert(std::is_same_v<std::variant_alternative_t<PARAMETER_VALUE_TEXTURE, GraphParameterValue>, Ref<ATexture>>);
 
 const GraphNode *MaterialGraph::findNode(uint32_t id) const
 {
     for (const auto &node : nodes) {
         if (node.id == id) return &node;
+    }
+    return nullptr;
+}
+
+const GraphParameter *MaterialGraph::findParameter(uint32_t id) const
+{
+    for (const GraphParameter &parameter : parameters) {
+        if (parameter.id == id) {
+            return &parameter;
+        }
     }
     return nullptr;
 }
@@ -47,10 +52,15 @@ std::vector<uint8_t> MaterialGraph::serialize() const
         out.insert(out.end(), bytes, bytes + size);
     };
     auto appendU32 = [&](std::vector<uint8_t> &out, uint32_t v) { appendBytes(out, &v, sizeof(v)); };
-    auto appendU64 = [&](std::vector<uint8_t> &out, uint64_t v) { appendBytes(out, &v, sizeof(v)); };
     auto appendString = [&](std::vector<uint8_t> &out, std::string_view s) {
         appendU32(out, static_cast<uint32_t>(s.size()));
         appendBytes(out, s.data(), s.size());
+    };
+    auto appendOptionalPinValue = [&](std::vector<uint8_t> &out, const std::optional<PinValue> &value) {
+        uint8_t present = value.has_value() ? 1u : 0u;
+        appendBytes(out, &present, sizeof(present));
+        PinValue stored = value.value_or(PinValue{});
+        appendBytes(out, &stored, sizeof(stored));
     };
 
     std::vector<uint8_t> nameSection;
@@ -71,20 +81,7 @@ std::vector<uint8_t> MaterialGraph::serialize() const
             }
         }
 
-        appendU32(nodeSection, static_cast<uint32_t>(node.inputTextures.size()));
-        for (const Ref<ATexture> &texture : node.inputTextures) {
-            AssetHandle handle = texture ? texture.get()->handle() : INVALID_ASSET_HANDLE;
-            appendU64(nodeSection, handle);
-        }
-
-        appendString(nodeSection, node.parameter.name);
-        uint8_t valueIndex = static_cast<uint8_t>(node.parameter.defaultValue.index());
-        appendBytes(nodeSection, &valueIndex, sizeof(valueIndex));
-        if (const PinValue *value = std::get_if<PinValue>(&node.parameter.defaultValue)) {
-            appendBytes(nodeSection, value, sizeof(PinValue));
-        } else if (const Ref<ATexture> *texture = std::get_if<Ref<ATexture>>(&node.parameter.defaultValue)) {
-            appendU64(nodeSection, *texture ? texture->get()->handle() : INVALID_ASSET_HANDLE);
-        }
+        appendU32(nodeSection, node.parameterId);
     }
 
     std::vector<uint8_t> connectionSection;
@@ -95,18 +92,34 @@ std::vector<uint8_t> MaterialGraph::serialize() const
         appendU32(connectionSection, connection.dstPin);
     }
 
+    // a parameter's type is stored as the name of the node type that reads it, which is stable across enum changes
+    std::vector<uint8_t> parameterSection;
+    for (const GraphParameter &parameter : parameters) {
+        appendU32(parameterSection, parameter.id);
+        appendString(parameterSection, parameter.name);
+        appendString(parameterSection, Graph_nodeTypeName(Graph_parameterNodeType(parameter.type)));
+        appendBytes(parameterSection, &parameter.defaultValue, sizeof(PinValue));
+        uint8_t locked = parameter.locked ? 1u : 0u;
+        appendBytes(parameterSection, &locked, sizeof(locked));
+        appendOptionalPinValue(parameterSection, parameter.min);
+        appendOptionalPinValue(parameterSection, parameter.max);
+    }
+
     GraphBlobHeader header;
     header.outputNodeId = outputNodeId;
     header.nodeCount = static_cast<uint32_t>(nodes.size());
     header.connectionCount = static_cast<uint32_t>(connections.size());
     header.nodesOffset = static_cast<uint32_t>(sizeof(GraphBlobHeader) + nameSection.size());
     header.connectionsOffset = static_cast<uint32_t>(header.nodesOffset + nodeSection.size());
+    header.parameterCount = static_cast<uint32_t>(parameters.size());
+    header.parametersOffset = static_cast<uint32_t>(header.connectionsOffset + connectionSection.size());
 
     std::vector<uint8_t> blob(sizeof(GraphBlobHeader));
     std::memcpy(blob.data(), &header, sizeof(GraphBlobHeader));
     blob.insert(blob.end(), nameSection.begin(), nameSection.end());
     blob.insert(blob.end(), nodeSection.begin(), nodeSection.end());
     blob.insert(blob.end(), connectionSection.begin(), connectionSection.end());
+    blob.insert(blob.end(), parameterSection.begin(), parameterSection.end());
     return blob;
 }
 
@@ -138,7 +151,15 @@ std::optional<MaterialGraph> MaterialGraph::deserialize(std::span<const uint8_t>
         return true;
     };
     auto readU32 = [&](uint32_t &v) { return read(&v, sizeof(v)); };
-    auto readU64 = [&](uint64_t &v) { return read(&v, sizeof(v)); };
+    auto readOptionalPinValue = [&](std::optional<PinValue> &value) -> bool {
+        uint8_t present = 0;
+        PinValue stored;
+        if (!read(&present, sizeof(present)) || !read(&stored, sizeof(stored))) {
+            return false;
+        }
+        value = present != 0 ? std::optional<PinValue>(stored) : std::nullopt;
+        return true;
+    };
     auto readString = [&](std::string &s) -> bool {
         uint32_t length = 0;
         if (!readU32(length) || offset + length > blob.size()) {
@@ -192,42 +213,8 @@ std::optional<MaterialGraph> MaterialGraph::deserialize(std::span<const uint8_t>
             }
         }
 
-        uint32_t textureCount = 0;
-        if (!readU32(textureCount)) {
-            return std::nullopt;
-        }
-        node.inputTextures.reserve(textureCount);
-        for (uint32_t t = 0; t < textureCount; ++t) {
-            uint64_t handle = INVALID_ASSET_HANDLE;
-            if (!readU64(handle)) {
-                return std::nullopt;
-            }
-            node.inputTextures.push_back(handle != INVALID_ASSET_HANDLE ? AssetManager::getAsset<ATexture>(handle)
-                                                                        : Ref<ATexture>{});
-        }
-
-        uint8_t valueIndex = 0;
-        if (!readString(node.parameter.name) || !read(&valueIndex, sizeof(valueIndex))) {
+        if (!readU32(node.parameterId)) {
             RP_CORE_ERROR("Graph blob node {} parameter is truncated", i);
-            return std::nullopt;
-        }
-        if (valueIndex == PARAMETER_VALUE_NUMBER) {
-            PinValue value;
-            if (!read(&value, sizeof(PinValue))) {
-                RP_CORE_ERROR("Graph blob node {} parameter value is truncated", i);
-                return std::nullopt;
-            }
-            node.parameter.defaultValue = value;
-        } else if (valueIndex == PARAMETER_VALUE_TEXTURE) {
-            uint64_t handle = INVALID_ASSET_HANDLE;
-            if (!readU64(handle)) {
-                RP_CORE_ERROR("Graph blob node {} parameter texture is truncated", i);
-                return std::nullopt;
-            }
-            node.parameter.defaultValue =
-                handle != INVALID_ASSET_HANDLE ? AssetManager::getAsset<ATexture>(handle) : Ref<ATexture>{};
-        } else {
-            RP_CORE_ERROR("Graph blob node {} parameter holds an unknown kind of value {}", i, valueIndex);
             return std::nullopt;
         }
 
@@ -244,6 +231,28 @@ std::optional<MaterialGraph> MaterialGraph::deserialize(std::span<const uint8_t>
             return std::nullopt;
         }
         graph.connections.push_back(connection);
+    }
+
+    offset = header.parametersOffset;
+    graph.parameters.reserve(header.parameterCount);
+    for (uint32_t i = 0; i < header.parameterCount; ++i) {
+        GraphParameter parameter;
+        std::string nodeTypeName;
+        uint8_t locked = 0;
+        if (!readU32(parameter.id) || !readString(parameter.name) || !readString(nodeTypeName) ||
+            !read(&parameter.defaultValue, sizeof(PinValue)) || !read(&locked, sizeof(locked)) || !readOptionalPinValue(parameter.min) ||
+            !readOptionalPinValue(parameter.max)) {
+            RP_CORE_ERROR("Graph blob parameter {} is truncated", i);
+            return std::nullopt;
+        }
+        const NodeDefinition *readingNode = NodeRegistry::get(Graph_nodeTypeFromName(nodeTypeName));
+        if (readingNode == nullptr || !readingNode->parameter) {
+            RP_CORE_ERROR("Graph blob parameter '{}' has an unknown type '{}'", parameter.name, nodeTypeName);
+            return std::nullopt;
+        }
+        parameter.type = readingNode->outputs[0].type;
+        parameter.locked = locked != 0;
+        graph.parameters.push_back(std::move(parameter));
     }
 
     return graph;

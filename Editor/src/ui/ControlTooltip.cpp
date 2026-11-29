@@ -1,7 +1,5 @@
 #include "ControlTooltip.h"
 
-#include "context/EditorContext.h"
-
 #include <components/extensions/ui_tooltip.h>
 #include <components/text_label.h>
 #include <components/tooltip.h>
@@ -64,13 +62,22 @@ static void s_fillControlTooltip(Amethyst::Tooltip &surface, const ControlToolti
         });
 }
 
-void ControlTooltip_attach(Amethyst::UIObject &control, const ControlTooltip &tooltip, const EditorContext &editor)
+static void s_attachControlTooltip(Amethyst::UIObject &control, const ControlTooltip &tooltip, const ShortcutRegistry *shortcuts)
 {
     Amethyst::UITooltip *extension = control.getExtension<Amethyst::UITooltip>();
     if (extension == nullptr) {
         extension = control.addExtension<Amethyst::UITooltip>();
     }
 
-    const ShortcutRegistry *shortcuts = editor.shortcuts;
     extension->build = [tooltip, shortcuts](Amethyst::Tooltip &surface) { s_fillControlTooltip(surface, tooltip, shortcuts); };
+}
+
+void ControlTooltip_attach(Amethyst::UIObject &control, const ControlTooltip &tooltip)
+{
+    s_attachControlTooltip(control, tooltip, nullptr);
+}
+
+void ControlTooltip_attachWithShortcut(Amethyst::UIObject &control, const ControlTooltip &tooltip, const ShortcutRegistry &shortcuts)
+{
+    s_attachControlTooltip(control, tooltip, &shortcuts);
 }

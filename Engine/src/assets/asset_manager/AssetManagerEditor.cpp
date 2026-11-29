@@ -472,6 +472,7 @@ Asset *AssetManagerEditor::registerReservedAsset(AssetHandle handle, std::unique
     metadata->storageType = AssetStorageType::VIRTUAL;
     metadata->name = name;
     metadata->sizeHintBytes = s_assetSizeHint(*asset);
+    metadata->readOnly = true;
 
     AssetSlot &slot = m_assets.insert(handle, std::move(metadata));
     slot.asset = std::move(asset);
@@ -737,6 +738,10 @@ bool AssetManagerEditor::saveAsset(AssetHandle handle, const std::filesystem::pa
     }
 
     AssetMetadata &metadata = *slot->metadata;
+    if (metadata.readOnly) {
+        RP_CORE_WARN("'{}' is read-only and is not saved", metadata.getName());
+        return false;
+    }
     std::vector<uint8_t> payload = slot->asset->serialize();
 
     if (metadata.assetPath.empty()) {

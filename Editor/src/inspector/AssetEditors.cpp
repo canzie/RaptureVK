@@ -1,6 +1,11 @@
 #include "AssetEditors.h"
 
+#include "ui/GraphVisuals.h"
+
 #include <rapture/assets/asset_manager/AssetManager.h>
+#include <rapture/assets/materials/AMaterialInstance.h>
+#include <rapture/assets/materials/Material.h>
+#include <rapture/assets/materials/MaterialInstance.h>
 #include <rapture/assets/meshes/AMesh.h>
 #include <rapture/assets/meshes/ASkeletalMesh.h>
 #include <rapture/assets/meshes/AStaticMesh.h>
@@ -10,7 +15,9 @@
 #include <rapture/scene/instances/Bone3D.h>
 #include <rapture/scene/instances/SkeletonPose.h>
 
+#include <cctype>
 #include <cstdio>
+#include <format>
 #include <iterator>
 #include <span>
 #include <vector>
@@ -561,5 +568,247 @@ void TextureAssetEditor::sync(Rapture::AssetHandle handle)
     }
     if (m_gpuMemory != nullptr) {
         m_gpuMemory->setText(s_formatMegabytes(texture->texture().getSizeBytes()));
+    }
+}
+
+static Rapture::MaterialInstance *s_materialInstance(Rapture::AssetHandle handle)
+{
+    auto *asset = s_assetAs<Rapture::AMaterialInstance>(handle);
+    return asset != nullptr ? &asset->material() : nullptr;
+}
+
+static std::string s_parameterLabel(std::string_view id)
+{
+    std::string label(id);
+    bool wordStart = true;
+    for (char &c : label) {
+        if (c == '_') {
+            c = ' ';
+            wordStart = true;
+            continue;
+        }
+        if (wordStart) {
+            c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
+        }
+        wordStart = false;
+    }
+    return label;
+}
+
+static void s_readParameterValues(const Rapture::MaterialInstance &instance, const Rapture::ParameterId &id, Rapture::PinType type,
+                                  std::array<float, 4> &values)
+{
+    switch (type) {
+    case Rapture::PinType::FLOAT:
+        values[0] = instance.getParameter<float>(id);
+        break;
+    case Rapture::PinType::INT:
+        values[0] = static_cast<float>(instance.getParameter<int32_t>(id));
+        break;
+    case Rapture::PinType::VEC2: {
+        const glm::vec2 v = instance.getParameter<glm::vec2>(id);
+        values = {v.x, v.y, 0.0f, 0.0f};
+        break;
+    }
+    case Rapture::PinType::VEC3: {
+        const glm::vec3 v = instance.getParameter<glm::vec3>(id);
+        values = {v.x, v.y, v.z, 0.0f};
+        break;
+    }
+    case Rapture::PinType::VEC4: {
+        const glm::vec4 v = instance.getParameter<glm::vec4>(id);
+        values = {v.x, v.y, v.z, v.w};
+        break;
+    }
+    case Rapture::PinType::TEXTURE:
+        break;
+    }
+}
+
+static void s_writeParameterValues(Rapture::MaterialInstance &instance, const Rapture::ParameterId &id, Rapture::PinType type,
+                                   const std::array<float, 4> &values)
+{
+    switch (type) {
+    case Rapture::PinType::FLOAT:
+        instance.setParameter(id, values[0]);
+        break;
+    case Rapture::PinType::INT:
+        instance.setParameter(id, static_cast<int32_t>(values[0]));
+        break;
+    case Rapture::PinType::VEC2:
+        instance.setParameter(id, glm::vec2(values[0], values[1]));
+        break;
+    case Rapture::PinType::VEC3:
+        instance.setParameter(id, glm::vec3(values[0], values[1], values[2]));
+        break;
+    case Rapture::PinType::VEC4:
+        instance.setParameter(id, glm::vec4(values[0], values[1], values[2], values[3]));
+        break;
+    case Rapture::PinType::TEXTURE:
+        break;
+    }
+}
+
+static std::string s_formatParameterValue(const Rapture::MaterialInstance &instance, const Rapture::ParameterId &id, Rapture::PinType type)
+{
+    if (type == Rapture::PinType::TEXTURE) {
+        const Rapture::AssetHandle texture = instance.getParameter<Rapture::AssetHandle>(id);
+        return texture == Rapture::INVALID_ASSET_HANDLE ? std::string("None") : Rapture::AssetManager::getAssetMetadata(texture).getName();
+    }
+
+    std::array<float, 4> values = {};
+    s_readParameterValues(instance, id, type, values);
+    std::string text;
+    for (uint32_t i = 0; i < Rapture::Graph_pinTypeComponents(type); ++i) {
+        if (i > 0) {
+            text += ", ";
+        }
+        text += type == Rapture::PinType::INT ? std::to_string(static_cast<int32_t>(values[i])) : std::format("{:.3f}", values[i]);
+    }
+    return text;
+}
+
+void MaterialInstanceAssetEditor::setSubject(Rapture::AssetHandle handle)
+{
+    AssetEditorBase::setSubject(handle);
+    m_title = Rapture::AssetManager::getAssetMetadata(handle).getName();
+}
+
+void MaterialInstanceAssetEditor::buildBody(Amethyst::CollapsibleHeaderScope &ch)
+{
+    m_rows.clear();
+    Rapture::MaterialInstance *instance = s_materialInstance(m_handle);
+    const Rapture::BaseMaterial *base = instance != nullptr ? instance->getBaseMaterial() : nullptr;
+    const bool readOnly = Rapture::AssetManager::getAssetMetadata(m_handle).readOnly;
+
+    if (base != nullptr) {
+        m_rows.reserve(base->getCompiledParameters().size());
+        for (const Rapture::CompiledParameter &parameter : base->getCompiledParameters()) {
+            m_rows.push_back({.id = parameter.name,
+                              .type = parameter.type,
+                              .locked = parameter.locked,
+                              .overridden = instance->isParameterOverridden(parameter.name),
+                              .min = parameter.min,
+                              .max = parameter.max});
+        }
+    }
+
+    fieldTableWithResetColumn(ch, [&](Amethyst::TableScope &t) {
+        rowAssetPicker(t, "Base material", m_baseMaterialPicker, AssetPickerConfig{.types = {Rapture::ASSET_MATERIAL}, .locked = true}, {});
+        m_baseMaterialPicker->setAsset(instance != nullptr ? instance->getBaseMaterialHandle() : Rapture::INVALID_ASSET_HANDLE);
+        for (size_t i = 0; i < m_rows.size(); ++i) {
+            buildParameterRow(t, *instance, i, readOnly);
+        }
+    });
+}
+
+void MaterialInstanceAssetEditor::buildParameterRow(Amethyst::TableScope &t, Rapture::MaterialInstance &instance, size_t rowIndex,
+                                                    bool readOnly)
+{
+    ParameterRow &row = m_rows[rowIndex];
+    const std::string label = s_parameterLabel(row.id);
+
+    if (readOnly || row.locked) {
+        rowText(t, label, s_formatParameterValue(instance, row.id, row.type));
+        return;
+    }
+
+    std::function<void()> onReset;
+    if (row.overridden) {
+        onReset = [this, rowIndex]() {
+            if (Rapture::MaterialInstance *edited = s_materialInstance(m_handle)) {
+                edited->resetParameter(m_rows[rowIndex].id);
+            }
+            requestRefresh();
+        };
+    }
+
+    if (row.type == Rapture::PinType::TEXTURE) {
+        rowAssetPicker(
+            t, label, row.texturePicker, AssetPickerConfig{.types = {Rapture::ASSET_TEXTURE}},
+            [this, rowIndex](Rapture::AssetHandle texture) {
+                if (Rapture::MaterialInstance *edited = s_materialInstance(m_handle)) {
+                    edited->setParameter(m_rows[rowIndex].id, texture);
+                }
+                if (!m_rows[rowIndex].overridden) {
+                    requestRefresh();
+                }
+            },
+            onReset);
+        row.shownTexture = instance.getParameter<Rapture::AssetHandle>(row.id);
+        row.texturePicker->setAsset(row.shownTexture);
+        return;
+    }
+
+    s_readParameterValues(instance, row.id, row.type, row.values);
+    const auto writeValues = [this, rowIndex]() {
+        const ParameterRow &edited = m_rows[rowIndex];
+        if (Rapture::MaterialInstance *material = s_materialInstance(m_handle)) {
+            s_writeParameterValues(*material, edited.id, edited.type, edited.values);
+        }
+        if (!edited.overridden) {
+            requestRefresh();
+        }
+    };
+
+    if (row.type == Rapture::PinType::FLOAT && row.min.has_value() && row.max.has_value()) {
+        rowSlider(t, label, &row.values[0], row.min->f, row.max->f, [writeValues](float) { writeValues(); }, "%.3f", onReset);
+        return;
+    }
+    const std::span<float> values(row.values.data(), Rapture::Graph_pinTypeComponents(row.type));
+    rowFloatFields(t, label, values, row.type == Rapture::PinType::INT, writeValues, onReset, PinType_fieldBounds(row.type, row.min, row.max));
+}
+
+static bool s_sameBound(const std::optional<Rapture::PinValue> &a, const std::optional<Rapture::PinValue> &b, Rapture::PinType type)
+{
+    if (a.has_value() != b.has_value()) {
+        return false;
+    }
+    return !a.has_value() || Rapture::Graph_pinValuesEqual(*a, *b, type);
+}
+
+bool MaterialInstanceAssetEditor::rowsMatchInstance(const Rapture::MaterialInstance &instance) const
+{
+    const Rapture::BaseMaterial *base = instance.getBaseMaterial();
+    if (base == nullptr) {
+        return m_rows.empty();
+    }
+
+    const std::vector<Rapture::CompiledParameter> &parameters = base->getCompiledParameters();
+    if (parameters.size() != m_rows.size()) {
+        return false;
+    }
+    for (size_t i = 0; i < parameters.size(); ++i) {
+        const ParameterRow &row = m_rows[i];
+        if (parameters[i].name != row.id || parameters[i].type != row.type || parameters[i].locked != row.locked ||
+            !s_sameBound(parameters[i].min, row.min, row.type) || !s_sameBound(parameters[i].max, row.max, row.type) ||
+            instance.isParameterOverridden(row.id) != row.overridden) {
+            return false;
+        }
+    }
+    return true;
+}
+
+void MaterialInstanceAssetEditor::sync(Rapture::AssetHandle handle)
+{
+    Rapture::MaterialInstance *instance = s_materialInstance(handle);
+    if (instance == nullptr) {
+        return;
+    }
+    if (!rowsMatchInstance(*instance)) {
+        requestRefresh();
+        return;
+    }
+
+    for (ParameterRow &row : m_rows) {
+        if (row.type != Rapture::PinType::TEXTURE) {
+            s_readParameterValues(*instance, row.id, row.type, row.values);
+            continue;
+        }
+        const Rapture::AssetHandle texture = instance->getParameter<Rapture::AssetHandle>(row.id);
+        if (row.texturePicker.has_value() && texture != row.shownTexture) {
+            row.shownTexture = texture;
+            row.texturePicker->setAsset(texture);
+        }
     }
 }

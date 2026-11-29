@@ -13,12 +13,12 @@
 class NodeEditorPanel;
 
 /**
- * @brief The settings of the open material, or of the node selected in its graph
+ * @brief The settings of the parameter or node selected in a material graph, or the parameters of the material previewing it
  */
 class MaterialDetailsPanel : public Panel {
   public:
     std::string_view typeName() const override { return "MaterialDetailsPanel"; }
-    MaterialDetailsPanel(const WorkspaceContext &context, Rapture::AssetHandle material, NodeEditorPanel &graph);
+    MaterialDetailsPanel(const WorkspaceContext &context, Rapture::AssetHandle previewMaterial, NodeEditorPanel &graph);
 
     void onUpdate(float dt) override;
 
@@ -27,18 +27,19 @@ class MaterialDetailsPanel : public Panel {
 
   private:
     /**
-     * @brief Shows a node, or the material when there is none
-     * @param nodeId The node to show, 0 for the material
+     * @brief Shows the selected parameter, else a node, else the preview material's parameters
+     * @param nodeId The node to show when no parameter is selected, 0 for the preview material
      */
     void showNode(uint32_t nodeId);
 
   private:
-    Rapture::AssetRef m_material;
+    Rapture::AssetHandle m_previewMaterial = Rapture::INVALID_ASSET_HANDLE;
     NodeEditorPanel &m_graph;
     std::optional<PropertySectionList> m_sections;
     uint32_t m_shownNode = 0;
     bool m_rebuildPending = false;
 
+    Rapture::EventConnection m_parameterSelectedConn;
     Rapture::EventConnection m_primaryNodeConn;
     Rapture::EventConnection m_nodeEditedConn;
     Rapture::EventConnection m_nodeValuesConn;

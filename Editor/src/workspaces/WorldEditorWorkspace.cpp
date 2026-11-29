@@ -163,10 +163,10 @@ void WorldEditorWorkspace::buildHotbar()
         addHotbarButton("Add", Icons::SVG_CUBE, PRIMARY_HOTBAR_BUTTON_CLASS, [this]() { showShapeMenu(*m_addShapeButton); });
     addShapeButton->getIcon().addClass(std::string(ADD_SHAPE_ICON_CLASS));
     m_addShapeButton = addShapeButton;
-    ControlTooltip_attach(*m_addShapeButton, WORLD_EDITOR_TOOLTIPS[WORLD_EDITOR_TOOLTIP_ADD_SHAPE], m_editor);
+    ControlTooltip_attach(*m_addShapeButton, WORLD_EDITOR_TOOLTIPS[WORLD_EDITOR_TOOLTIP_ADD_SHAPE]);
     addHotbarSeparator();
     IconLabelButton *saveButton = addHotbarButton("Save World", Icons::SVG_SAVE, [this]() { saveWorld(); });
-    ControlTooltip_attach(*saveButton, WORLD_EDITOR_TOOLTIPS[WORLD_EDITOR_TOOLTIP_SAVE_WORLD], m_editor);
+    ControlTooltip_attach(*saveButton, WORLD_EDITOR_TOOLTIPS[WORLD_EDITOR_TOOLTIP_SAVE_WORLD]);
     addHotbarSeparator();
 
     const float groupInset = PLAY_GROUP_BORDER + PLAY_GROUP_PADDING;
@@ -247,9 +247,9 @@ void WorldEditorWorkspace::setupPlayControls(Amethyst::Frame &group)
     m_stepButton = group.add<IconButton>(Icons::SVG_FRAME_ADVANCE, PLAY_ICON_SIZE, buttonClasses);
     m_stepButton->setBaseProperties({.layoutOrder = 2, .size = buttonSize});
 
-    ControlTooltip_attach(*m_playButton, WORLD_EDITOR_TOOLTIPS[WORLD_EDITOR_TOOLTIP_PLAY], m_editor);
-    ControlTooltip_attach(*m_pauseButton, WORLD_EDITOR_TOOLTIPS[WORLD_EDITOR_TOOLTIP_PAUSE], m_editor);
-    ControlTooltip_attach(*m_stepButton, WORLD_EDITOR_TOOLTIPS[WORLD_EDITOR_TOOLTIP_STEP], m_editor);
+    ControlTooltip_attach(*m_playButton, WORLD_EDITOR_TOOLTIPS[WORLD_EDITOR_TOOLTIP_PLAY]);
+    ControlTooltip_attach(*m_pauseButton, WORLD_EDITOR_TOOLTIPS[WORLD_EDITOR_TOOLTIP_PAUSE]);
+    ControlTooltip_attach(*m_stepButton, WORLD_EDITOR_TOOLTIPS[WORLD_EDITOR_TOOLTIP_STEP]);
 }
 
 void WorldEditorWorkspace::setupShortcuts()
@@ -285,14 +285,14 @@ void WorldEditorWorkspace::syncPlayButtons()
     const bool playing = isPlaying();
     m_playButton->setIcon(playing ? Icons::SVG_STOP : Icons::SVG_PLAY);
     m_playButton->setGuiStateFlag(Amethyst::GUI_STATE_ACTIVE, playing);
-    ControlTooltip_attach(*m_playButton, WORLD_EDITOR_TOOLTIPS[playing ? WORLD_EDITOR_TOOLTIP_STOP : WORLD_EDITOR_TOOLTIP_PLAY],
-                          m_editor);
+    ControlTooltip_attachWithShortcut(*m_playButton,
+                                      WORLD_EDITOR_TOOLTIPS[playing ? WORLD_EDITOR_TOOLTIP_STOP : WORLD_EDITOR_TOOLTIP_PLAY],
+                                      *m_editor.shortcuts);
 
     const bool paused = m_world->playState() == Rapture::PlayState::PAUSED;
     m_pauseButton->setIcon(paused ? Icons::SVG_PLAY : Icons::SVG_PAUSE);
     m_pauseButton->setGuiStateFlag(Amethyst::GUI_STATE_ACTIVE, paused);
-    ControlTooltip_attach(*m_pauseButton, WORLD_EDITOR_TOOLTIPS[paused ? WORLD_EDITOR_TOOLTIP_RESUME : WORLD_EDITOR_TOOLTIP_PAUSE],
-                          m_editor);
+    ControlTooltip_attach(*m_pauseButton, WORLD_EDITOR_TOOLTIPS[paused ? WORLD_EDITOR_TOOLTIP_RESUME : WORLD_EDITOR_TOOLTIP_PAUSE]);
 }
 
 void WorldEditorWorkspace::startPlay()

@@ -10,7 +10,6 @@
 #include <optional>
 #include <string>
 #include <string_view>
-#include <variant>
 #include <vector>
 
 using Rapture::CompileResult;
@@ -92,13 +91,13 @@ TEST_F(MaterialGraphCompilerTest, EmitsTheExpectedFunctionForEveryPass)
                                         "vec2 _n1=si.uv;\n"
                                         "float _n2=(_n1).x;\n"
                                         "float _n3=_n2 * _n0;\n"
-                                        "surf.albedo=vec3(1.0);\n"
+                                        "surf.albedo=vec3(1.0, 1.0, 1.0);\n"
                                         "surf.normal=normalize(si.worldNormal);\n"
                                         "surf.roughness=_n3;\n"
                                         "surf.metallic=uintBitsToFloat(u_graphPool.data[base + 1]);\n"
                                         "surf.ao=1.0;\n"
                                         "surf.specular=0.04;\n"
-                                        "surf.emission=vec4(1.0);\n"
+                                        "surf.emission=vec4(1.0, 1.0, 1.0, 1.0);\n"
                                         "surf.emissiveStrength=0.0;\n"
                                         "surf.shadingModelId=SM_OPENPBR_STANDARD;\n"
                                         "return surf;\n";
@@ -106,9 +105,9 @@ TEST_F(MaterialGraphCompilerTest, EmitsTheExpectedFunctionForEveryPass)
 
     // roughness and metallic are not diffuse channels, so the nodes feeding them are not emitted
     const std::string expectedDiffuse = "SurfaceDataDiffuse surf;\n"
-                                        "surf.albedo=vec3(1.0);\n"
+                                        "surf.albedo=vec3(1.0, 1.0, 1.0);\n"
                                         "surf.normal=normalize(si.worldNormal);\n"
-                                        "surf.emission=vec4(1.0);\n"
+                                        "surf.emission=vec4(1.0, 1.0, 1.0, 1.0);\n"
                                         "surf.emissiveStrength=0.0;\n"
                                         "return surf;\n";
     EXPECT_EQ(result.functions[Rapture::GP_DIFFUSE].glslBody, expectedDiffuse);
@@ -330,7 +329,8 @@ TEST_F(MaterialGraphCompilerTest, ReadsAnAuthoredSinkPinFromItsSlot)
 TEST_F(MaterialGraphCompilerTest, GivesAParameterANamedSlotHoldingItsDefault)
 {
     MaterialGraph graph = makeGraphWithSink("Parameter");
-    graph.nodes.push_back({.id = 1, .type = GN::PARAMETER_FLOAT, .parameter = {.name = "rough", .defaultValue = PinValue(0.3f)}});
+    graph.parameters.push_back({.id = 1, .name = "rough", .type = PinType::FLOAT, .defaultValue = PinValue(0.3f)});
+    graph.nodes.push_back({.id = 1, .type = GN::PARAMETER_FLOAT, .parameterId = 1});
     graph.connections = {{1, 0, SINK_ID, SINK_PIN_ROUGHNESS}};
 
     CompileResult result = compileGraph(graph);
@@ -349,8 +349,8 @@ TEST_F(MaterialGraphCompilerTest, GivesAParameterANamedSlotHoldingItsDefault)
 TEST_F(MaterialGraphCompilerTest, PacksParametersAndInlineValuesInDependencyOrder)
 {
     MaterialGraph graph = makeGraphWithSink("Mixed");
-    graph.nodes.push_back(
-        {.id = 1, .type = GN::PARAMETER_VEC3, .parameter = {.name = "tint", .defaultValue = PinValue(glm::vec3(1.0f, 2.0f, 3.0f))}});
+    graph.parameters.push_back({.id = 1, .name = "tint", .type = PinType::VEC3, .defaultValue = PinValue(glm::vec3(1.0f, 2.0f, 3.0f))});
+    graph.nodes.push_back({.id = 1, .type = GN::PARAMETER_VEC3, .parameterId = 1});
     graph.nodes.push_back({.id = 2, .type = GN::CONSTANT_FLOAT, .inputValues = {PinValue(0.5f)}});
     graph.connections = {{1, 0, SINK_ID, SINK_PIN_ALBEDO}, {2, 0, SINK_ID, SINK_PIN_ROUGHNESS}};
 
@@ -365,7 +365,8 @@ TEST_F(MaterialGraphCompilerTest, PacksParametersAndInlineValuesInDependencyOrde
 TEST_F(MaterialGraphCompilerTest, FeedsATextureParameterIntoATextureSample)
 {
     MaterialGraph graph = makeGraphWithSink("TextureParameter");
-    graph.nodes.push_back({.id = 1, .type = GN::PARAMETER_TEXTURE, .parameter = {.name = "map"}});
+    graph.parameters.push_back({.id = 1, .name = "map", .type = PinType::TEXTURE});
+    graph.nodes.push_back({.id = 1, .type = GN::PARAMETER_TEXTURE, .parameterId = 1});
     graph.nodes.push_back({.id = 2, .type = GN::TEXTURE_SAMPLE});
     graph.connections = {{1, 0, 2, 0}, {2, 0, SINK_ID, SINK_PIN_ALBEDO}};
 
@@ -373,8 +374,10 @@ TEST_F(MaterialGraphCompilerTest, FeedsATextureParameterIntoATextureSample)
     ASSERT_TRUE(result.success);
     ASSERT_EQ(result.parameters.size(), 1u);
     EXPECT_EQ(result.parameters[0].type, PinType::TEXTURE);
-    EXPECT_EQ(result.defaults, (Rapture::GraphInstanceData{Rapture::MaterialManager::getDefaultTextureIndex()}));
-    EXPECT_TRUE(result.textureRefs.empty());
+    EXPECT_EQ(result.defaults, (Rapture::GraphInstanceData{0u}));
+    ASSERT_EQ(result.textureSlots.size(), 1u);
+    EXPECT_EQ(result.textureSlots[0].offset, 0u);
+    EXPECT_EQ(result.textureSlots[0].texture, Rapture::INVALID_ASSET_HANDLE);
 
     const std::string &glsl = result.functions[Rapture::GP_GBUFFER].glslBody;
     EXPECT_NE(glsl.find("uint _n0=u_graphPool.data[base + 0];"), std::string::npos) << glsl;
@@ -384,7 +387,8 @@ TEST_F(MaterialGraphCompilerTest, FeedsATextureParameterIntoATextureSample)
 TEST_F(MaterialGraphCompilerTest, RejectsATextureWiredIntoANonTexturePin)
 {
     MaterialGraph graph = makeGraphWithSink("TextureAsFloat");
-    graph.nodes.push_back({.id = 1, .type = GN::PARAMETER_TEXTURE, .parameter = {.name = "map"}});
+    graph.parameters.push_back({.id = 1, .name = "map", .type = PinType::TEXTURE});
+    graph.nodes.push_back({.id = 1, .type = GN::PARAMETER_TEXTURE, .parameterId = 1});
     graph.connections = {{1, 0, SINK_ID, SINK_PIN_ROUGHNESS}};
 
     CompileResult result = compileGraph(graph);
@@ -395,19 +399,22 @@ TEST_F(MaterialGraphCompilerTest, RejectsATextureWiredIntoANonTexturePin)
 TEST_F(MaterialGraphCompilerTest, RejectsAParameterWithoutAName)
 {
     MaterialGraph graph = makeGraphWithSink("Unnamed");
-    graph.nodes.push_back({.id = 1, .type = GN::PARAMETER_FLOAT});
+    graph.parameters.push_back({.id = 1, .type = PinType::FLOAT});
+    graph.nodes.push_back({.id = 1, .type = GN::PARAMETER_FLOAT, .parameterId = 1});
     graph.connections = {{1, 0, SINK_ID, SINK_PIN_ROUGHNESS}};
 
     CompileResult result = compileGraph(graph);
     EXPECT_FALSE(result.success);
-    EXPECT_TRUE(hasDiagnostic(result, MaterialCompilerDiagnosticLevel::ERROR, 1));
+    EXPECT_TRUE(hasDiagnosticContaining(result, MaterialCompilerDiagnosticLevel::ERROR, "no name"));
 }
 
 TEST_F(MaterialGraphCompilerTest, RejectsTwoParametersWithTheSameName)
 {
     MaterialGraph graph = makeGraphWithSink("SameName");
-    graph.nodes.push_back({.id = 1, .type = GN::PARAMETER_FLOAT, .parameter = {.name = "value"}});
-    graph.nodes.push_back({.id = 2, .type = GN::PARAMETER_FLOAT, .parameter = {.name = "value"}});
+    graph.parameters.push_back({.id = 1, .name = "value", .type = PinType::FLOAT});
+    graph.parameters.push_back({.id = 2, .name = "value", .type = PinType::FLOAT});
+    graph.nodes.push_back({.id = 1, .type = GN::PARAMETER_FLOAT, .parameterId = 1});
+    graph.nodes.push_back({.id = 2, .type = GN::PARAMETER_FLOAT, .parameterId = 2});
     graph.connections = {{1, 0, SINK_ID, SINK_PIN_ROUGHNESS}, {2, 0, SINK_ID, SINK_PIN_METALLIC}};
 
     CompileResult result = compileGraph(graph);
@@ -415,11 +422,56 @@ TEST_F(MaterialGraphCompilerTest, RejectsTwoParametersWithTheSameName)
     EXPECT_TRUE(hasDiagnosticContaining(result, MaterialCompilerDiagnosticLevel::ERROR, "'value'"));
 }
 
-TEST_F(MaterialGraphCompilerTest, RejectsANumberParameterWithATextureDefault)
+TEST_F(MaterialGraphCompilerTest, KeepsParametersThroughASerializeRoundTrip)
 {
-    MaterialGraph graph = makeGraphWithSink("TextureDefault");
-    graph.nodes.push_back(
-        {.id = 1, .type = GN::PARAMETER_FLOAT, .parameter = {.name = "value", .defaultValue = Rapture::Ref<Rapture::ATexture>{}}});
+    MaterialGraph graph = makeGraphWithSink("RoundTrip");
+    graph.parameters.push_back(
+        {.id = 7, .name = "tint", .type = PinType::VEC3, .defaultValue = PinValue(glm::vec3(1.0f, 2.0f, 3.0f)), .locked = true});
+    graph.parameters.push_back({.id = 9, .name = "map", .type = PinType::TEXTURE, .defaultValue = PinValue(Rapture::AssetHandle{42})});
+    graph.nodes.push_back({.id = 1, .type = GN::PARAMETER_VEC3, .parameterId = 7});
+    graph.nodes.push_back({.id = 2, .type = GN::PARAMETER_TEXTURE, .parameterId = 9});
+
+    std::optional<MaterialGraph> restored = MaterialGraph::deserialize(graph.serialize());
+    ASSERT_TRUE(restored.has_value());
+
+    const Rapture::GraphNode *tintNode = restored->findNode(1);
+    ASSERT_NE(tintNode, nullptr);
+    EXPECT_EQ(tintNode->parameterId, 7u);
+
+    const Rapture::GraphParameter *tint = restored->findParameter(7);
+    ASSERT_NE(tint, nullptr);
+    EXPECT_EQ(tint->name, "tint");
+    EXPECT_EQ(tint->type, PinType::VEC3);
+    EXPECT_EQ(tint->defaultValue.v3, glm::vec3(1.0f, 2.0f, 3.0f));
+    EXPECT_TRUE(tint->locked);
+
+    const Rapture::GraphParameter *map = restored->findParameter(9);
+    ASSERT_NE(map, nullptr);
+    EXPECT_EQ(map->name, "map");
+    EXPECT_EQ(map->type, PinType::TEXTURE);
+    EXPECT_EQ(map->defaultValue.texture, Rapture::AssetHandle{42});
+    EXPECT_FALSE(map->locked);
+}
+
+TEST_F(MaterialGraphCompilerTest, SharesOneSlotBetweenNodesReadingTheSameParameter)
+{
+    MaterialGraph graph = makeGraphWithSink("SharedParameter");
+    graph.parameters.push_back({.id = 1, .name = "value", .type = PinType::FLOAT, .defaultValue = PinValue(0.4f)});
+    graph.nodes.push_back({.id = 1, .type = GN::PARAMETER_FLOAT, .parameterId = 1});
+    graph.nodes.push_back({.id = 2, .type = GN::PARAMETER_FLOAT, .parameterId = 1});
+    graph.connections = {{1, 0, SINK_ID, SINK_PIN_ROUGHNESS}, {2, 0, SINK_ID, SINK_PIN_METALLIC}};
+
+    CompileResult result = compileGraph(graph);
+    ASSERT_TRUE(result.success);
+    ASSERT_EQ(result.parameters.size(), 1u);
+    EXPECT_EQ(result.defaults, (Rapture::GraphInstanceData{floatBits(0.4f)}));
+}
+
+TEST_F(MaterialGraphCompilerTest, RejectsAParameterNodeWhoseParameterHoldsAnotherType)
+{
+    MaterialGraph graph = makeGraphWithSink("MismatchedParameter");
+    graph.parameters.push_back({.id = 1, .name = "tint", .type = PinType::VEC3});
+    graph.nodes.push_back({.id = 1, .type = GN::PARAMETER_FLOAT, .parameterId = 1});
     graph.connections = {{1, 0, SINK_ID, SINK_PIN_ROUGHNESS}};
 
     CompileResult result = compileGraph(graph);
@@ -427,36 +479,12 @@ TEST_F(MaterialGraphCompilerTest, RejectsANumberParameterWithATextureDefault)
     EXPECT_TRUE(hasDiagnostic(result, MaterialCompilerDiagnosticLevel::ERROR, 1));
 }
 
-TEST_F(MaterialGraphCompilerTest, KeepsParametersThroughASerializeRoundTrip)
-{
-    MaterialGraph graph = makeGraphWithSink("RoundTrip");
-    graph.nodes.push_back(
-        {.id = 1, .type = GN::PARAMETER_VEC3, .parameter = {.name = "tint", .defaultValue = PinValue(glm::vec3(1.0f, 2.0f, 3.0f))}});
-    graph.nodes.push_back({.id = 2, .type = GN::PARAMETER_TEXTURE, .parameter = {.name = "map", .defaultValue = Rapture::Ref<Rapture::ATexture>{}}});
-
-    std::optional<MaterialGraph> restored = MaterialGraph::deserialize(graph.serialize());
-    ASSERT_TRUE(restored.has_value());
-
-    const Rapture::GraphNode *tint = restored->findNode(1);
-    ASSERT_NE(tint, nullptr);
-    EXPECT_EQ(tint->parameter.name, "tint");
-    const PinValue *value = std::get_if<PinValue>(&tint->parameter.defaultValue);
-    ASSERT_NE(value, nullptr);
-    EXPECT_EQ(value->v3, glm::vec3(1.0f, 2.0f, 3.0f));
-
-    const Rapture::GraphNode *map = restored->findNode(2);
-    ASSERT_NE(map, nullptr);
-    EXPECT_EQ(map->parameter.name, "map");
-    const auto *texture = std::get_if<Rapture::Ref<Rapture::ATexture>>(&map->parameter.defaultValue);
-    ASSERT_NE(texture, nullptr);
-    EXPECT_FALSE(static_cast<bool>(*texture));
-}
-
 TEST_F(MaterialGraphCompilerTest, ExposesNoParameterForADeadParameterNode)
 {
     MaterialGraph graph = makeGraphWithSink("DeadParameter");
-    graph.nodes.push_back({.id = 1, .type = GN::PARAMETER_FLOAT, .parameter = {.name = "unused"}});
-    graph.nodes.push_back({.id = 2, .type = GN::PARAMETER_FLOAT, .parameter = {.name = "unused"}});
+    graph.parameters.push_back({.id = 1, .name = "unused", .type = PinType::FLOAT});
+    graph.nodes.push_back({.id = 1, .type = GN::PARAMETER_FLOAT, .parameterId = 1});
+    graph.nodes.push_back({.id = 2, .type = GN::PARAMETER_FLOAT, .parameterId = 1});
 
     CompileResult result = compileGraph(graph);
     ASSERT_TRUE(result.success);
@@ -467,7 +495,8 @@ TEST_F(MaterialGraphCompilerTest, ExposesNoParameterForADeadParameterNode)
 TEST_F(MaterialGraphCompilerTest, EmitsTheSameGlslForGraphsThatDifferOnlyInName)
 {
     MaterialGraph named = makeGraphWithSink("1 my-graph");
-    named.nodes.push_back({.id = 1, .type = GN::PARAMETER_FLOAT, .parameter = {.name = "userTyped"}});
+    named.parameters.push_back({.id = 1, .name = "userTyped", .type = PinType::FLOAT});
+    named.nodes.push_back({.id = 1, .type = GN::PARAMETER_FLOAT, .parameterId = 1});
     named.connections = {{1, 0, SINK_ID, SINK_PIN_ROUGHNESS}};
     MaterialGraph renamed = named;
     renamed.name = "other";

@@ -167,6 +167,15 @@ A volume material for local fog volumes fits the same model as clouds: a domain 
 
 ## 7. Order of work
 
+Status on 2026-11-29, branch `material-pipelines`: steps 2 to 4 are in, except the SPIR-V `.cache` and the disk pipeline cache from step 2, and the editor side of step 6 is done. The material work is done for now; terrain or volumetric materials reopen it, with step 5 and the `.cache` as the next steps then.
+
+- **2 (in, `ce21e92`, `7d7abb4`, `43cc272`, `a4fc189`).** One raster pipeline per base, compiled in the background from in-memory surface includes. MDI batches were replaced by frustum draw lists and render pass draw lists rather than a batch key change; cascaded shadows draw through a frustum draw list of their own.
+- **3 (in, `e07f946`).** `BaseMaterial::setGraph` compiles, replaces the graph and refreshes every live instance, keeping the overrides whose parameter survives with the same type. The editor's Compile no longer writes files or waits for the device.
+- **4 (in, `d2a5fa6`).** Trace, sort (ranges kernel plus scatter) and one shade-and-light dispatch per base. The generated dispatcher files and `writeGeneratedFiles` are gone. Every registered base gets a dispatch, not only the ones in the TLAS.
+- **Pipeline ownership changed with step 4.** `MaterialPipelineManager` no longer knows any shader or pipeline state: consumers register pipeline kinds (`registerPipelineKind`), `GBufferPass` and `DynamicDiffuseGI` register theirs once in `Application`, and a kind registered late is built for every existing base from the stored surface sources.
+- **Graph passes are an enum.** `GraphPass` (`GP_GBUFFER`, `GP_DIFFUSE`) indexes every domain's `GraphPassDefinition` array and every compile result; every domain defines every pass, terrain included.
+- **6, editor side (done 2026-11-29).** Instances open `MaterialInstanceWorkspace` (preview, a parameter list with per-row reset, "Open Base Material"); bases open `MaterialEditorWorkspace`, previewed on a virtual instance whose values show in Details when nothing is selected. Parameters are graph-level declarations (`MaterialGraph::parameters`: id, name, type, default, lock, typed min/max) placed on the canvas by dragging from `MaterialParametersPanel`; nodes reading one carry its id, and nodes sharing a parameter share its slot. An instance keeps one table of parameter values and overrides, and loads and binds every texture its slice holds; nothing before an instance holds a bindless index. `AssetMetadata::readOnly` marks reserved assets, which neither save nor edit. Each pin's default lives on its node definition only, and the editor writes an input only when it differs from that default. Bases and instances are created from the content browser.
+
 1. Part C fixes, the ones independent of the dispatch change: texture parameter replace, arena size, dead-node validation, texture wire validation, editor authored pins.
 2. Per-base raster pipelines with SPIR-V stored at save, the disk pipeline cache, the MDI key change, and terrain.
 3. Editing (§3), which depends on 2.
@@ -180,10 +189,11 @@ A volume material for local fog volumes fits the same model as clouds: a domain 
 
 ## 8. Still open
 
-- Whether lighting folded into the per-base GI pass gets the overhead down to the estimated ~0.5 ms on the real ProbeTrace.
+- Why the per-base shade pass costs more than the shading part of the old single pass. Tracy on the 4070, editor at a quarter of the screen: the single pass was 1.06 ms, the first split 1.53 ms (trace 475, sort 213, shade 851 µs), and after splitting the hit record into an 8-byte sort key plus a 20-byte hit written only for shaded rays it is 1.24 ms (trace 332, sort 50, shade 857 µs). Transforming hit vertices once and dropping the probe position recompute did not move the shade pass. An Nsight GPU trace of the frame showed the front end waiting for idle ~71% of the frame, but the CLI export has no per-pass split; that needs debug labels on the passes.
 - How the `.cache` entries for compiled shaders are keyed and invalidated. SPIR-V goes into a regenerable `.cache` directory keyed by a hash of the graph and the compiler version, never into the base material asset, so deleting the cache only costs a recompile. The `VkPipelineCache` goes next to it, per machine.
 - The ray traced mask's restricted form: whether one texture and channel covers the masked materials that actually get authored.
 - Pipeline creation for a base seen for the first time on a machine (~35 ms cold for raster plus GI): how much of it runs on the loading threads in parallel, and whether a level should warm the pipeline cache for its bases ahead of time.
 - Whether the path tracer's per-dispatch CPU cost matters once dispatches are recorded once (§2.5).
-- Where the material pipeline manager lives. It starts in `MaterialManager` next to `SurfaceGraphManager`, which fits its key (the base material) but not what it owns (Vulkan pipelines built from renderer pass settings).
+- Where the material pipeline manager lives. It is owned by `MaterialManager` next to `SurfaceGraphManager`; since consumers register their own pipeline kinds it holds no renderer settings, but it still owns Vulkan pipelines.
+- How passes look for a domain whose sink is not a surface (clouds, volumes): `GraphPass` is global today, so such a domain would need passes that belong to its sink.
 - Whether compiling shaders on 512 KB job fibers holds up under a stress test with many bases loading at once.

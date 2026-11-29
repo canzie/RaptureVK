@@ -80,6 +80,8 @@ class ContentBrowserPanel : public Panel {
         CONTENT_EDIT_FOLDER,
         CONTENT_EDIT_MODULE,
         CONTENT_EDIT_SCRIPT,
+        CONTENT_EDIT_BASE_MATERIAL,
+        CONTENT_EDIT_MATERIAL_INSTANCE,
         CONTENT_EDIT_RENAME,
         CONTENT_EDIT_COUNT
     };
@@ -88,6 +90,7 @@ class ContentBrowserPanel : public Panel {
         ContentEditKind kind = CONTENT_EDIT_NONE;
         size_t itemIndex = SIZE_MAX;
         const Rapture::TypeInfo *objectClass = nullptr;
+        Rapture::AssetHandle baseMaterial = Rapture::INVALID_ASSET_HANDLE;
         std::filesystem::path target;
         std::string initialName;
     };
@@ -165,6 +168,18 @@ class ContentBrowserPanel : public Panel {
     void beginRename(size_t index, const std::filesystem::path &target);
 
     /**
+     * @brief Puts a placeholder tile in the grid for the user to name, which creates an instance of a base material once confirmed
+     * @param baseMaterial The base material the instance is of
+     */
+    void beginCreateMaterialInstance(Rapture::AssetHandle baseMaterial);
+
+    /**
+     * @brief The type of asset the placeholder tile being named creates
+     * @return The asset type, ASSET_NONE for a folder or nothing pending
+     */
+    Rapture::AssetType assetTypeOfPendingCreate(void) const;
+
+    /**
      * @brief Swaps an item's name label for a field holding that name
      * @param item The item being named
      * @param initialName The name the field starts with
@@ -190,6 +205,19 @@ class ContentBrowserPanel : public Panel {
      * @param name The asset's name
      */
     void createScript(std::string_view name);
+
+    /**
+     * @brief Creates a base material starting from the default material's graph
+     * @param name The asset's name
+     */
+    void createBaseMaterial(std::string_view name);
+
+    /**
+     * @brief Creates an instance of a base material overriding nothing
+     * @param baseMaterial The base material the instance is of
+     * @param name The asset's name
+     */
+    void createMaterialInstance(Rapture::AssetHandle baseMaterial, std::string_view name);
 
     /**
      * @brief Renames a file or folder on disk

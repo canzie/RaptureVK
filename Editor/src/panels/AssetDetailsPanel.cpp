@@ -79,6 +79,7 @@ void AssetDetailsPanel::refresh()
         ensure<TextureAssetEditor>(type == Rapture::ASSET_TEXTURE);
         ensure<TextureSamplingAssetEditor>(type == Rapture::ASSET_TEXTURE);
         ensure<TextureImportAssetEditor>(type == Rapture::ASSET_TEXTURE);
+        ensure<MaterialInstanceAssetEditor>(type == Rapture::ASSET_MATERIAL_INSTANCE);
     });
 }
 

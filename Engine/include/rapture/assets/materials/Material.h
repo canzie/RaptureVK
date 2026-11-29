@@ -13,6 +13,7 @@
 #include <filesystem>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <span>
 #include <string>
 #include <unordered_map>
@@ -28,14 +29,6 @@ class MaterialPipelineManager;
 
 // Maximum number of live material instances backed by the shared SSBO arena
 constexpr uint32_t MAX_MATERIALS = 4096;
-
-/**
- * @brief A parameter a base material exposes and the type of value it holds
- */
-struct MaterialParameterInfo {
-    ParameterId id;
-    PinType type;
-};
 
 class BaseMaterial {
   public:
@@ -72,10 +65,17 @@ class BaseMaterial {
     const CompiledParameter *findParameter(const ParameterId &id) const;
 
     /**
-     * @brief The parameters this base exposes, by name
-     * @return Every parameter and its type, sorted by name
+     * @brief Look up where a parameter sits among the parameters this base exposes
+     * @param id The parameter to look up
+     * @return Its index into getCompiledParameters, or empty if this base does not expose it
      */
-    std::vector<MaterialParameterInfo> getParameters() const;
+    std::optional<uint32_t> findParameterIndex(const ParameterId &id) const;
+
+    /**
+     * @brief The parameters this base exposes
+     * @return The compiled parameters
+     */
+    const std::vector<CompiledParameter> &getCompiledParameters() const { return m_parameters; }
 
     /**
      * @brief Replace this base's graph, refreshing every live instance of it
@@ -92,7 +92,8 @@ class BaseMaterial {
   private:
     std::string m_name;
     GraphId m_graphId;
-    std::unordered_map<ParameterId, CompiledParameter> m_parameters;
+    std::vector<CompiledParameter> m_parameters;
+    std::unordered_map<ParameterId, uint32_t> m_parameterIndices;
     MaterialGraph m_graph;
 
 };
@@ -111,6 +112,14 @@ class MaterialManager {
     static Ref<AMaterial> getMaterial(const std::string &name);
     static Ref<AMaterial> createMaterial(const std::string &name, GraphId graphId, MaterialGraph graph,
                                          std::filesystem::path outputFolder);
+    /**
+     * @brief Creates a base material starting from the default material's graph, and writes it into a folder
+     * @param name The material's name
+     * @param outputFolder The folder its asset file is written to
+     * @return The material, or null if it could not be created
+     */
+    static Ref<AMaterial> createMaterialFromDefault(const std::string &name, std::filesystem::path outputFolder);
+
     static Ref<AMaterial> createBuiltinMaterial(const std::string &name, GraphId graphId, MaterialGraph graph,
                                                 AssetHandle reservedHandle);
     static uint32_t getDefaultTextureIndex();
@@ -179,8 +188,9 @@ class MaterialManager {
     /**
      * @brief Refresh every live instance of a base material from its current graph
      * @param base The base material whose instances are refreshed
+     * @param previousParameters The parameters the base exposed before its graph changed
      */
-    static void refreshInstancesOfBase(const BaseMaterial &base);
+    static void refreshInstancesOfBase(const BaseMaterial &base, const std::vector<CompiledParameter> &previousParameters);
 
     /**
      * @brief Adds a live instance to the ones of its base material

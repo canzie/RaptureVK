@@ -69,8 +69,9 @@ Amethyst::Color3 Asset_colorForType(Rapture::AssetType type)
     case Rapture::ASSET_SHADER:
         return Amethyst::Color3(0.45f, 0.85f, 0.45f); // green
     case Rapture::ASSET_MATERIAL:
-    case Rapture::ASSET_MATERIAL_INSTANCE:
         return Amethyst::Color3(0.68f, 0.45f, 0.95f); // violet
+    case Rapture::ASSET_MATERIAL_INSTANCE:
+        return Amethyst::Color3(0.84f, 0.70f, 1.00f); // lilac
     case Rapture::ASSET_STATIC_MESH:
     case Rapture::ASSET_SKELETAL_MESH:
         return Amethyst::Color3(0.95f, 0.60f, 0.25f); // orange
@@ -126,6 +127,7 @@ const char *Asset_iconForType(Rapture::AssetType type, const Rapture::TypeInfo *
     case Rapture::ASSET_SHADER:
         return Icons::SVG_SCRIPT;
     case Rapture::ASSET_MATERIAL:
+        return Icons::SVG_BASE_MATERIAL;
     case Rapture::ASSET_MATERIAL_INSTANCE:
         return Icons::SVG_MATERIAL;
     case Rapture::ASSET_STATIC_MESH:

@@ -29,6 +29,7 @@ static constexpr std::string_view MISSING_NAME_CLASS = "asset-field-name-missing
 static constexpr std::string_view TYPE_CLASS = "asset-field-type";
 static constexpr std::string_view EXPECTED_TYPE_CLASS = "asset-field-type-expected";
 static constexpr std::string_view REMOVE_BUTTON_CLASS = "asset-field-button";
+static constexpr std::string_view LOCKED_FACE_CLASS = "asset-field-locked";
 
 // name match quality, lower sorts first
 static constexpr int32_t SCORE_EXACT = 0;
@@ -198,6 +199,11 @@ void AssetPicker::buildFace(Amethyst::UIScope &parent)
 
             buildNameAndType(f);
             buildRemoveButton();
+
+            if (m_config.locked) {
+                m_root->addClass(LOCKED_FACE_CLASS);
+                return;
+            }
 
             m_root->track(m_root->onHoverChanged.connect(
                 [this](bool hovered) { s_setGuiStateFlag(*m_root, Amethyst::GUI_STATE_HOVERED, hovered); }));

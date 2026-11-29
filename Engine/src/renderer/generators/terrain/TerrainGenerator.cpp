@@ -464,13 +464,12 @@ void TerrainGenerator::createTerrainMaterials()
                                                     ASSET_MATERIAL_INSTANCE)
                      .as<AMaterialInstance>();
 
-    SurfaceGraphManager &graphs = MaterialManager::getSurfaceGraphManager();
-    GraphId graphId = graphs.registerGraph(s_buildTerrainGraph());
+    GraphId graphId = MaterialManager::getSurfaceGraphManager().registerGraph(s_buildTerrainGraph());
     if (graphId == INVALID_GRAPH_ID) {
         RP_CORE_ERROR("Failed to compile the terrain material graph, terrain keeps its base material");
         return;
     }
-    m_material->setGraph(graphId, graphs.getDefaults(graphId), graphs.getTextureRefs(graphId));
+    m_material->setGraph(graphId);
 
     RP_CORE_INFO("Terrain material created: index={}, graph={}", m_material->getBindlessIndex(), graphId);
 }

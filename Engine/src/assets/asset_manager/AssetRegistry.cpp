@@ -54,7 +54,7 @@ static constexpr std::array<AssetClass, ASSET_TYPE_COUNT> ASSET_CLASSES = {{
     {.assetType = ASSET_MATERIAL,
      .fileMagic = Asset_fourCC("MTL "),
      .fileExtension = ".rmat",
-     .displayName = "Material",
+     .displayName = "Base Material",
      .deserialize = [](const AssetMetadata &,
                        std::span<const uint8_t> payload) { return s_wrap<AMaterial>(BaseMaterial::deserialize(payload)); }},
 

@@ -117,6 +117,8 @@ static void s_validateDomain(const GraphDomainDefinition &domain)
                       domainName, pass.structName, field.name, missing);
 
             if (field.constant) {
+                RP_ASSERT(!field.fallback.empty(), "graph domain '{}' pass '{}' constant field '{}' has no value", domainName,
+                          pass.structName, field.name);
                 continue;
             }
             const PinDef *pin = nullptr;
@@ -168,20 +170,20 @@ void GraphDomainRegistry::registerDomain(GraphDomainDefinition domain)
  * @brief The full channel set a SURFACE_OUTPUT sink drives
  *
  * Shared by every domain sinking into SURFACE_OUTPUT. The fallbacks read domain inputs through
- * {$name}, so the same list serves each domain's own input struct.
+ * {$name}, so the same list serves each domain's own input struct. A field without a fallback takes its
+ * sink pin's default.
  */
 static std::vector<GraphOutputField> s_surfaceOutputFields()
 {
     return {
-        {.name = "albedo", .type = PinType::VEC3, .fallback = "vec3(1.0)"},
+        {.name = "albedo", .type = PinType::VEC3},
         {.name = "normal", .type = PinType::VEC3, .fallback = "normalize({$worldNormal})"},
-        {.name = "roughness", .type = PinType::FLOAT, .fallback = "0.5"},
-        {.name = "metallic", .type = PinType::FLOAT, .fallback = "0.0"},
-        {.name = "ao", .type = PinType::FLOAT, .fallback = "1.0"},
-        // Dielectric F0, already folded from OpenPBR's specular_weight and specular_ior. 0.04 is ior 1.5
-        {.name = "specular", .type = PinType::FLOAT, .fallback = "0.04"},
-        {.name = "emission", .type = PinType::VEC4, .fallback = "vec4(1.0)"},
-        {.name = "emissiveStrength", .type = PinType::FLOAT, .fallback = "0.0"},
+        {.name = "roughness", .type = PinType::FLOAT},
+        {.name = "metallic", .type = PinType::FLOAT},
+        {.name = "ao", .type = PinType::FLOAT},
+        {.name = "specular", .type = PinType::FLOAT},
+        {.name = "emission", .type = PinType::VEC4},
+        {.name = "emissiveStrength", .type = PinType::FLOAT},
         {.name = "shadingModelId", .fallback = "SM_OPENPBR_STANDARD", .constant = true, .glslTypeOverride = "uint"},
     };
 }
@@ -194,10 +196,10 @@ static std::vector<GraphOutputField> s_surfaceOutputFields()
 static std::vector<GraphOutputField> s_diffuseOutputFields()
 {
     return {
-        {.name = "albedo", .type = PinType::VEC3, .fallback = "vec3(1.0)"},
+        {.name = "albedo", .type = PinType::VEC3},
         {.name = "normal", .type = PinType::VEC3, .fallback = "normalize({$worldNormal})"},
-        {.name = "emission", .type = PinType::VEC4, .fallback = "vec4(1.0)"},
-        {.name = "emissiveStrength", .type = PinType::FLOAT, .fallback = "0.0"},
+        {.name = "emission", .type = PinType::VEC4},
+        {.name = "emissiveStrength", .type = PinType::FLOAT},
     };
 }
 

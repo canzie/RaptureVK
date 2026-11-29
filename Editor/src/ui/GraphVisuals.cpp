@@ -83,3 +83,40 @@ Amethyst::Color3 PinType_color(Rapture::PinType type)
     }
     return Amethyst::Color3::fromHex(0x9A9A9A);
 }
+
+std::string_view PinType_name(Rapture::PinType type)
+{
+    switch (type) {
+    case Rapture::PinType::FLOAT:
+        return "Float";
+    case Rapture::PinType::INT:
+        return "Integer";
+    case Rapture::PinType::VEC2:
+        return "Vector 2";
+    case Rapture::PinType::VEC3:
+        return "Vector 3";
+    case Rapture::PinType::VEC4:
+        return "Vector 4";
+    case Rapture::PinType::TEXTURE:
+        return "Texture";
+    }
+    return "Float";
+}
+
+static glm::vec4 s_boundComponents(Rapture::PinType type, const Rapture::PinValue &bound)
+{
+    return type == Rapture::PinType::INT ? glm::vec4(static_cast<float>(bound.i)) : bound.v4;
+}
+
+FieldBounds PinType_fieldBounds(Rapture::PinType type, const std::optional<Rapture::PinValue> &min,
+                                const std::optional<Rapture::PinValue> &max)
+{
+    FieldBounds bounds;
+    if (min.has_value()) {
+        bounds.min = s_boundComponents(type, *min);
+    }
+    if (max.has_value()) {
+        bounds.max = s_boundComponents(type, *max);
+    }
+    return bounds;
+}

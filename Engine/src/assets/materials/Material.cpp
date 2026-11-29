@@ -76,10 +76,10 @@ BaseMaterial::BaseMaterial(std::string name, GraphId graphId, MaterialGraph grap
 
 void BaseMaterial::rebuildParameters()
 {
-    m_parameters.clear();
-    for (CompiledParameter &parameter : MaterialManager::getSurfaceGraphManager().getParameters(m_graphId)) {
-        ParameterId id = parameter.name;
-        m_parameters.emplace(std::move(id), std::move(parameter));
+    m_parameters = MaterialManager::getSurfaceGraphManager().getParameters(m_graphId);
+    m_parameterIndices.clear();
+    for (uint32_t i = 0; i < m_parameters.size(); ++i) {
+        m_parameterIndices.emplace(m_parameters[i].name, i);
     }
 }
 
@@ -90,26 +90,25 @@ bool BaseMaterial::setGraph(MaterialGraph graph)
     }
 
     m_graph = std::move(graph);
+    std::vector<CompiledParameter> previousParameters = std::move(m_parameters);
     rebuildParameters();
-    MaterialManager::refreshInstancesOfBase(*this);
+    MaterialManager::refreshInstancesOfBase(*this, previousParameters);
     return true;
 }
 
 const CompiledParameter *BaseMaterial::findParameter(const ParameterId &id) const
 {
-    auto it = m_parameters.find(id);
-    return it == m_parameters.end() ? nullptr : &it->second;
+    std::optional<uint32_t> index = findParameterIndex(id);
+    return index.has_value() ? &m_parameters[*index] : nullptr;
 }
 
-std::vector<MaterialParameterInfo> BaseMaterial::getParameters() const
+std::optional<uint32_t> BaseMaterial::findParameterIndex(const ParameterId &id) const
 {
-    std::vector<MaterialParameterInfo> parameters;
-    parameters.reserve(m_parameters.size());
-    for (const auto &[id, parameter] : m_parameters) {
-        parameters.push_back({.id = id, .type = parameter.type});
+    auto it = m_parameterIndices.find(id);
+    if (it == m_parameterIndices.end()) {
+        return std::nullopt;
     }
-    std::sort(parameters.begin(), parameters.end(), [](const MaterialParameterInfo &a, const MaterialParameterInfo &b) { return a.id < b.id; });
-    return parameters;
+    return it->second;
 }
 
 std::vector<uint8_t> BaseMaterial::serialize() const
@@ -314,23 +313,28 @@ void MaterialManager::writeGraphData(const VirtualStorageBuffer::Allocation &all
     s_graphBuffer->write(allocation, std::as_bytes(data), static_cast<VkDeviceSize>(uintOffset) * sizeof(uint32_t));
 }
 
-static GraphNode s_makeParameterNode(uint32_t id, GraphNodeType type, const ParameterId &name, PinValue defaultValue)
+static MaterialGraph s_makeOutputOnlyGraph(std::string name, GraphDomain domain)
 {
-    return {.id = id, .type = type, .parameter = {.name = name, .defaultValue = defaultValue}};
+    MaterialGraph graph;
+    graph.name = std::move(name);
+    graph.domain = domain;
+    graph.nodes.push_back({.id = 1, .type = GraphNodeType::SURFACE_OUTPUT});
+    graph.outputNodeId = 1;
+    return graph;
 }
 
-static GraphNode s_makeTextureParameterNode(uint32_t id, const ParameterId &name, Ref<ATexture> defaultTexture)
+static void s_addParameterNode(MaterialGraph &graph, uint32_t nodeId, const ParameterId &name, PinType type, PinValue defaultValue)
 {
-    return {.id = id, .type = GraphNodeType::PARAMETER_TEXTURE, .parameter = {.name = name, .defaultValue = std::move(defaultTexture)}};
+    const uint32_t parameterId = static_cast<uint32_t>(graph.parameters.size()) + 1;
+    graph.parameters.push_back({.id = parameterId, .name = name, .type = type, .defaultValue = defaultValue});
+    graph.nodes.push_back({.id = nodeId, .type = Graph_parameterNodeType(type), .parameterId = parameterId});
 }
 
 static void s_createGltfBaseMaterial()
 {
-    Ref<ATexture> white = AssetManager::importDefaultAsset(ASSET_TEXTURE).as<ATexture>();
-    Ref<ATexture> flatNormal = AssetManager::registerReservedAsset(
-                                   RE_FLAT_NORMAL_TEXTURE, std::make_unique<ATexture>(Texture::createDefaultFlatNormalTexture()),
-                                   "<default_flat_normal>", ASSET_TEXTURE)
-                                   .as<ATexture>();
+    AssetManager::importDefaultAsset(ASSET_TEXTURE);
+    AssetManager::registerReservedAsset(RE_FLAT_NORMAL_TEXTURE, std::make_unique<ATexture>(Texture::createDefaultFlatNormalTexture()),
+                                        "<default_flat_normal>", ASSET_TEXTURE);
 
     using GN = GraphNodeType;
     MaterialGraph graph;
@@ -339,7 +343,7 @@ static void s_createGltfBaseMaterial()
     graph.nodes.push_back({.id = 1, .type = GN::TEXCOORD});
 
     graph.nodes.push_back({.id = 2, .type = GN::TEXTURE_SAMPLE});
-    graph.nodes.push_back(s_makeParameterNode(3, GN::PARAMETER_VEC4, MP_ALBEDO, PinValue(glm::vec4(1.0f))));
+    s_addParameterNode(graph, 3, MP_ALBEDO, PinType::VEC4, PinValue(glm::vec4(1.0f)));
     graph.nodes.push_back({.id = 4, .type = GN::MULTIPLY_VEC3});
 
     graph.nodes.push_back({.id = 5, .type = GN::TEXTURE_SAMPLE});
@@ -347,28 +351,28 @@ static void s_createGltfBaseMaterial()
 
     graph.nodes.push_back({.id = 7, .type = GN::TEXTURE_SAMPLE});
     graph.nodes.push_back({.id = 8, .type = GN::SPLIT_VEC4});
-    graph.nodes.push_back(s_makeParameterNode(9, GN::PARAMETER_FLOAT, MP_ROUGHNESS, PinValue(1.0f)));
+    s_addParameterNode(graph, 9, MP_ROUGHNESS, PinType::FLOAT, PinValue(1.0f));
     graph.nodes.push_back({.id = 10, .type = GN::MULTIPLY_FLOAT});
-    graph.nodes.push_back(s_makeParameterNode(11, GN::PARAMETER_FLOAT, MP_METALLIC, PinValue(1.0f)));
+    s_addParameterNode(graph, 11, MP_METALLIC, PinType::FLOAT, PinValue(1.0f));
     graph.nodes.push_back({.id = 12, .type = GN::MULTIPLY_FLOAT});
 
     graph.nodes.push_back({.id = 13, .type = GN::TEXTURE_SAMPLE});
-    graph.nodes.push_back(s_makeParameterNode(14, GN::PARAMETER_FLOAT, MP_AO, PinValue(1.0f)));
+    s_addParameterNode(graph, 14, MP_AO, PinType::FLOAT, PinValue(1.0f));
     graph.nodes.push_back({.id = 15, .type = GN::MULTIPLY_FLOAT});
 
     graph.nodes.push_back({.id = 16, .type = GN::TEXTURE_SAMPLE});
-    graph.nodes.push_back(s_makeParameterNode(17, GN::PARAMETER_VEC3, MP_EMISSIVE, PinValue(glm::vec3(1.0f))));
+    s_addParameterNode(graph, 17, MP_EMISSIVE, PinType::VEC3, PinValue(glm::vec3(1.0f)));
     graph.nodes.push_back({.id = 18, .type = GN::MULTIPLY_VEC3});
-    graph.nodes.push_back(s_makeParameterNode(19, GN::PARAMETER_FLOAT, MP_EMISSIVE_STRENGTH, PinValue(0.0f)));
+    s_addParameterNode(graph, 19, MP_EMISSIVE_STRENGTH, PinType::FLOAT, PinValue(0.0f));
 
     graph.nodes.push_back({.id = 20, .type = GN::SURFACE_OUTPUT});
     graph.outputNodeId = 20;
 
-    graph.nodes.push_back(s_makeTextureParameterNode(21, MP_ALBEDO_MAP, white));
-    graph.nodes.push_back(s_makeTextureParameterNode(22, MP_NORMAL_MAP, flatNormal));
-    graph.nodes.push_back(s_makeTextureParameterNode(23, MP_METALLIC_ROUGHNESS_MAP, white));
-    graph.nodes.push_back(s_makeTextureParameterNode(24, MP_AO_MAP, white));
-    graph.nodes.push_back(s_makeTextureParameterNode(25, MP_EMISSIVE_MAP, white));
+    s_addParameterNode(graph, 21, MP_ALBEDO_MAP, PinType::TEXTURE, PinValue(AssetHandle{RE_WHITE_TEXTURE}));
+    s_addParameterNode(graph, 22, MP_NORMAL_MAP, PinType::TEXTURE, PinValue(AssetHandle{RE_FLAT_NORMAL_TEXTURE}));
+    s_addParameterNode(graph, 23, MP_METALLIC_ROUGHNESS_MAP, PinType::TEXTURE, PinValue(AssetHandle{RE_WHITE_TEXTURE}));
+    s_addParameterNode(graph, 24, MP_AO_MAP, PinType::TEXTURE, PinValue(AssetHandle{RE_WHITE_TEXTURE}));
+    s_addParameterNode(graph, 25, MP_EMISSIVE_MAP, PinType::TEXTURE, PinValue(AssetHandle{RE_WHITE_TEXTURE}));
 
     graph.connections = {
         {1, 0, 2, 1},   {1, 0, 5, 1},   {1, 0, 7, 1},   {1, 0, 13, 1},  {1, 0, 16, 1},  {2, 0, 4, 0},
@@ -398,9 +402,8 @@ static void s_createGridMaterial()
     graph.domain = GD_SURFACE;
 
     graph.nodes.push_back({.id = 1, .type = GN::POSITION});
-    graph.nodes.push_back(s_makeParameterNode(2, GN::PARAMETER_VEC3, MP_GRID_SPACING, PinValue(glm::vec3(GRID_DEFAULT_SPACING))));
-    graph.nodes.push_back(
-        s_makeParameterNode(3, GN::PARAMETER_VEC3, MP_GRID_SUBDIVISIONS, PinValue(glm::vec3(GRID_DEFAULT_SUBDIVISIONS))));
+    s_addParameterNode(graph, 2, MP_GRID_SPACING, PinType::VEC3, PinValue(glm::vec3(GRID_DEFAULT_SPACING)));
+    s_addParameterNode(graph, 3, MP_GRID_SUBDIVISIONS, PinType::VEC3, PinValue(glm::vec3(GRID_DEFAULT_SUBDIVISIONS)));
     graph.nodes.push_back({.id = 4, .type = GN::DIVIDE_VEC3});
     graph.nodes.push_back({.id = 5, .type = GN::CONSTANT_VEC3, .inputValues = {PinValue(glm::vec3(0.5f))}});
     graph.nodes.push_back({.id = 6, .type = GN::MULTIPLY_VEC3});
@@ -423,18 +426,16 @@ static void s_createGridMaterial()
     graph.nodes.push_back({.id = 21, .type = GN::MAX_FLOAT});
     graph.nodes.push_back({.id = 22, .type = GN::MAX_FLOAT});
 
-    graph.nodes.push_back(s_makeParameterNode(23, GN::PARAMETER_FLOAT, MP_GRID_LINE_WIDTH, PinValue(GRID_DEFAULT_LINE_WIDTH)));
+    s_addParameterNode(graph, 23, MP_GRID_LINE_WIDTH, PinType::FLOAT, PinValue(GRID_DEFAULT_LINE_WIDTH));
     graph.nodes.push_back({.id = 24, .type = GN::SUBTRACT_FLOAT});
     graph.nodes.push_back({.id = 25, .type = GN::SMOOTHSTEP_FLOAT});
-    graph.nodes.push_back(
-        s_makeParameterNode(26, GN::PARAMETER_FLOAT, MP_GRID_MINOR_LINE_WIDTH, PinValue(GRID_DEFAULT_MINOR_LINE_WIDTH)));
+    s_addParameterNode(graph, 26, MP_GRID_MINOR_LINE_WIDTH, PinType::FLOAT, PinValue(GRID_DEFAULT_MINOR_LINE_WIDTH));
     graph.nodes.push_back({.id = 27, .type = GN::SUBTRACT_FLOAT});
     graph.nodes.push_back({.id = 28, .type = GN::SMOOTHSTEP_FLOAT});
 
-    graph.nodes.push_back(s_makeParameterNode(29, GN::PARAMETER_VEC3, MP_GRID_COLOR, PinValue(GRID_DEFAULT_COLOR)));
-    graph.nodes.push_back(s_makeParameterNode(30, GN::PARAMETER_VEC3, MP_GRID_LINE_COLOR, PinValue(GRID_DEFAULT_LINE_COLOR)));
-    graph.nodes.push_back(
-        s_makeParameterNode(31, GN::PARAMETER_VEC3, MP_GRID_MINOR_LINE_COLOR, PinValue(GRID_DEFAULT_MINOR_LINE_COLOR)));
+    s_addParameterNode(graph, 29, MP_GRID_COLOR, PinType::VEC3, PinValue(GRID_DEFAULT_COLOR));
+    s_addParameterNode(graph, 30, MP_GRID_LINE_COLOR, PinType::VEC3, PinValue(GRID_DEFAULT_LINE_COLOR));
+    s_addParameterNode(graph, 31, MP_GRID_MINOR_LINE_COLOR, PinType::VEC3, PinValue(GRID_DEFAULT_MINOR_LINE_COLOR));
     graph.nodes.push_back({.id = 32, .type = GN::MIX_VEC3});
     graph.nodes.push_back({.id = 33, .type = GN::MIX_VEC3});
 
@@ -469,11 +470,7 @@ void MaterialManager::createDefaultMaterials()
 {
     // Blender-style default surface: a bare output node resolves to white albedo, roughness 0.5,
     // metallic 0 and ao 1 from the SurfaceData fallbacks
-    MaterialGraph graph;
-    graph.name = "Default";
-    graph.domain = GD_SURFACE;
-    graph.nodes.push_back({.id = 1, .type = GraphNodeType::SURFACE_OUTPUT});
-    graph.outputNodeId = 1;
+    MaterialGraph graph = s_makeOutputOnlyGraph("Default", GD_SURFACE);
 
     GraphId graphId = s_surfaceGraphManager->registerGraph(graph);
     if (graphId == INVALID_GRAPH_ID) {
@@ -485,11 +482,7 @@ void MaterialManager::createDefaultMaterials()
     s_pipelineManager->setDomainFallback(GD_SURFACE, graphId);
 
     // The same bare output in the terrain domain, so terrain starts white and is authored from there
-    MaterialGraph terrainGraph;
-    terrainGraph.name = "Terrain";
-    terrainGraph.domain = GD_TERRAIN;
-    terrainGraph.nodes.push_back({.id = 1, .type = GraphNodeType::SURFACE_OUTPUT});
-    terrainGraph.outputNodeId = 1;
+    MaterialGraph terrainGraph = s_makeOutputOnlyGraph("Terrain", GD_TERRAIN);
 
     GraphId terrainGraphId = s_surfaceGraphManager->registerGraph(terrainGraph);
     if (terrainGraphId == INVALID_GRAPH_ID) {
@@ -534,6 +527,24 @@ Ref<AMaterial> MaterialManager::createMaterial(const std::string &name, GraphId 
     return ref.as<AMaterial>();
 }
 
+Ref<AMaterial> MaterialManager::createMaterialFromDefault(const std::string &name, std::filesystem::path outputFolder)
+{
+    Ref<AMaterial> defaultMaterial = AssetManager::getAsset<AMaterial>(RE_DEFAULT_MATERIAL);
+    if (!defaultMaterial) {
+        RP_CORE_ERROR("The default material is not registered, '{}' cannot start from it", name);
+        RP_ASSERT(static_cast<bool>(defaultMaterial), "The default material is registered as the material manager initialises");
+        return {};
+    }
+    MaterialGraph graph = defaultMaterial->getGraph();
+    graph.name = name;
+    GraphId graphId = getSurfaceGraphManager().registerGraph(graph);
+    if (graphId == INVALID_GRAPH_ID) {
+        RP_CORE_ERROR("Failed to compile the graph of new material '{}'", name);
+        return {};
+    }
+    return createMaterial(name, graphId, std::move(graph), std::move(outputFolder));
+}
+
 Ref<AMaterial> MaterialManager::createBuiltinMaterial(const std::string &name, GraphId graphId, MaterialGraph graph,
                                                       AssetHandle reservedHandle)
 {
@@ -573,7 +584,7 @@ void MaterialManager::bindLoadedPendingTextures()
     std::erase_if(s_instancesAwaitingTextures, [](MaterialInstance *instance) { return !instance->bindLoadedPendingTextures(); });
 }
 
-void MaterialManager::refreshInstancesOfBase(const BaseMaterial &base)
+void MaterialManager::refreshInstancesOfBase(const BaseMaterial &base, const std::vector<CompiledParameter> &previousParameters)
 {
     std::lock_guard<std::mutex> lock(s_instancesOfBaseMutex);
     auto it = s_instancesOfBase.find(&base);
@@ -581,7 +592,7 @@ void MaterialManager::refreshInstancesOfBase(const BaseMaterial &base)
         return;
     }
     for (MaterialInstance *instance : it->second) {
-        instance->refreshFromBaseMaterial();
+        instance->refreshFromBaseMaterial(previousParameters);
     }
 }
 

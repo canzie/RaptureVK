@@ -1,7 +1,7 @@
 #ifndef RAPTURE__MATERIAL_EDITOR_WORKSPACE_H
 #define RAPTURE__MATERIAL_EDITOR_WORKSPACE_H
 
-#include "PreviewWorkspace.h"
+#include "MaterialPreviewWorkspace.h"
 
 #include <rapture/assets/asset_manager/Asset.h>
 #include <rapture/core/events/EventSignal.h>
@@ -14,16 +14,17 @@ class TextLabel;
 } // namespace Amethyst
 
 namespace Rapture {
-class StaticMesh3D;
+class AMaterialInstance;
 } // namespace Rapture
 
 /**
- * @brief The workspace one open material is authored in, shown on a sphere beside its graph
+ * @brief The workspace one open base material is authored in, its graph beside a sphere showing an instance of it
  */
-class MaterialEditorWorkspace : public PreviewWorkspace {
+class MaterialEditorWorkspace : public MaterialPreviewWorkspace {
   public:
     std::string_view typeName() const override { return "MaterialEditorWorkspace"; }
     MaterialEditorWorkspace(const EditorContext &context, Rapture::AssetHandle handle);
+    ~MaterialEditorWorkspace() override;
 
     /**
      * @brief What the hotbar says about the graph's last compile
@@ -35,19 +36,11 @@ class MaterialEditorWorkspace : public PreviewWorkspace {
         COMPILE_STATUS_COUNT
     };
 
-    std::string_view tabIcon() const override;
-
   protected:
     void build() override;
     void buildHotbar() override;
 
   private:
-    /**
-     * @brief Binds a selected material instance onto the preview sphere
-     * @param handle The material asset to show
-     */
-    void showMaterialOnSphere(Rapture::AssetHandle handle);
-
     /**
      * @brief Shows the graph's compile status in the hotbar
      * @param status The status
@@ -61,9 +54,8 @@ class MaterialEditorWorkspace : public PreviewWorkspace {
     Rapture::EventConnection m_compiledConn;
     Rapture::EventConnection m_nodeEditedConn;
     Rapture::EventConnection m_nodeValuesConn;
-    Rapture::StaticMesh3D *m_previewSphere = nullptr;
-    Rapture::EventConnection m_materialSelectedConn;
-    Rapture::AssetRef m_skybox;
+    Rapture::EventConnection m_parametersChangedConn;
+    Rapture::Ref<Rapture::AMaterialInstance> m_previewMaterial;
 };
 
 #endif // RAPTURE__MATERIAL_EDITOR_WORKSPACE_H

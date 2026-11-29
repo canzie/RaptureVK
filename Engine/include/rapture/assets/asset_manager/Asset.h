@@ -39,6 +39,7 @@ struct AssetMetadata {
 
     AssetEvictionPolicy evictionPolicy = AssetEvictionPolicy::EVICT_IMMEDIATE;
     uint64_t sizeHintBytes = 0;
+    bool readOnly = false;
 
     /// The class a module's root is, so assets can be filtered by class without being loaded
     const TypeInfo *authoredClass = nullptr;

@@ -1,14 +1,18 @@
 #include "PropertySections.h"
 
 #include "Icons.h"
+#include "ui/ControlTooltip.h"
 #include "ui/chrome/HeaderLayouts.h"
 #include "ui/controls/IconButton.h"
 
 #include <components/checkbox.h>
 #include <components/context_menu_item.h>
 #include <components/common.h>
+#include <components/text_input.h>
 
 #include <array>
+#include <cmath>
+#include <limits>
 #include <span>
 #include <string_view>
 
@@ -26,6 +30,12 @@ static constexpr float AXIS_BAR_WIDTH = 3.0f;
 static constexpr float REMOVE_BUTTON_SIZE = 20.0f;
 static constexpr float REMOVE_ICON_SIZE = 10.0f;
 static constexpr std::string_view REMOVE_BUTTON_CLASS = "property-remove-button";
+static constexpr float RESET_COLUMN_WIDTH = 26.0f;
+static constexpr float OPTIONAL_CHECKBOX_SIZE = 18.0f;
+static constexpr float RESET_BUTTON_SIZE = 20.0f;
+static constexpr float RESET_ICON_SIZE = 12.0f;
+static constexpr std::string_view RESET_BUTTON_CLASS = "property-reset-button";
+static constexpr ControlTooltip RESET_TOOLTIP = {.name = "Reset", .description = "Goes back to the default value"};
 
 static constexpr std::array<std::string_view, 3> AXIS_BAR_CLASSES = {"axis-bar-x", "axis-bar-y", "axis-bar-z"};
 
@@ -60,6 +70,18 @@ static void s_removableLabelCell(Amethyst::UIScope &cell, std::string_view label
     remove->track(remove->onMouseButton1ClickCb.connect([onRemove]() { onRemove(); }));
 }
 
+static void s_resetCell(Amethyst::UIScope &cell, const std::function<void()> &onReset)
+{
+    auto *reset = cell.get().add<IconButton>(Icons::SVG_REVERT, RESET_ICON_SIZE, std::vector<std::string>{std::string(RESET_BUTTON_CLASS)});
+    reset->setBaseProperties({
+        .anchorPoint = Amethyst::vec2(0.5f, 0.5f),
+        .position = Amethyst::UDim2::fromScale(0.5f, 0.5f),
+        .size = Amethyst::UDim2::fromOffset(RESET_BUTTON_SIZE, RESET_BUTTON_SIZE),
+    });
+    reset->track(reset->onMouseButton1ClickCb.connect([onReset]() { onReset(); }));
+    ControlTooltip_attach(*reset, RESET_TOOLTIP);
+}
+
 static void s_assetPickerCell(Amethyst::UIScope &cell, std::optional<AssetPicker> &out, AssetPickerConfig config,
                               const std::function<void(Rapture::AssetHandle)> &onSelected)
 {
@@ -80,6 +102,24 @@ static void s_assetPickerCell(Amethyst::UIScope &cell, std::optional<AssetPicker
 
 void PropertySection::fieldTable(Amethyst::CollapsibleHeaderScope &ch, const std::function<void(Amethyst::TableScope &)> &fn)
 {
+    buildFieldTable(ch, [](Amethyst::TableScope &t) {
+        t.column("", LABEL_FRAC, Amethyst::TableColumnSizing::FIXED);
+        t.column("", 1.0f - LABEL_FRAC);
+    }, fn);
+}
+
+void PropertySection::fieldTableWithResetColumn(Amethyst::CollapsibleHeaderScope &ch, const std::function<void(Amethyst::TableScope &)> &fn)
+{
+    buildFieldTable(ch, [](Amethyst::TableScope &t) {
+        t.column("", LABEL_FRAC, Amethyst::TableColumnSizing::FIXED);
+        t.column("", 1.0f - LABEL_FRAC);
+        t.column({.sizing = Amethyst::TableColumnSizing::FIXED, .weight = 0.0f, .minWidth = RESET_COLUMN_WIDTH, .maxWidth = RESET_COLUMN_WIDTH});
+    }, fn);
+}
+
+void PropertySection::buildFieldTable(Amethyst::CollapsibleHeaderScope &ch, const std::function<void(Amethyst::TableScope &)> &addColumns,
+                                      const std::function<void(Amethyst::TableScope &)> &fn)
+{
     ch.table(
         {
             .table =
@@ -95,8 +135,7 @@ void PropertySection::fieldTable(Amethyst::CollapsibleHeaderScope &ch, const std
                 },
         },
         [&](Amethyst::TableScope &t) {
-            t.column("", LABEL_FRAC, Amethyst::TableColumnSizing::FIXED);
-            t.column("", 1.0f - LABEL_FRAC);
+            addColumns(t);
             fn(t);
             m_bodyHeight = t.component.contentHeight();
             t.component.setBaseProperties({.size = Amethyst::UDim2(1.0f, 0.0f, 0.0f, m_bodyHeight)});
@@ -167,7 +206,7 @@ void PropertySection::rowAxesVec3(Amethyst::TableScope &t, std::string_view labe
 }
 
 void PropertySection::rowSlider(Amethyst::TableScope &t, std::string_view label, float *value, float min, float max,
-                                const std::function<void(float)> &onChanged, std::string format)
+                                const std::function<void(float)> &onChanged, std::string format, const std::function<void()> &onReset)
 {
     const std::function<void(float)> edit = callBeforeEditFirst(onChanged);
     t.row([&](Amethyst::TableRowScope &tr) {
@@ -186,7 +225,35 @@ void PropertySection::rowSlider(Amethyst::TableScope &t, std::string_view label,
                 },
                 [edit](Amethyst::SliderFloatScope &s) { s.component.onValueChanged = edit; });
         });
+        if (onReset) {
+            tr.cell([reset = callBeforeEditFirst(onReset)](Amethyst::UIScope &cell) { s_resetCell(cell, reset); });
+        }
     });
+}
+
+Amethyst::TextInput *PropertySection::rowTextInput(Amethyst::TableScope &t, std::string_view label, std::string_view text,
+                                                  const std::function<void(const std::string &)> &onCommitted)
+{
+    Amethyst::TextInput *input = nullptr;
+    t.row([&](Amethyst::TableRowScope &tr) {
+        tr.cell([label](Amethyst::UIScope &cell) { s_labelCell(cell, label); });
+        tr.cell([&](Amethyst::UIScope &cell) {
+            input = cell.get().add<Amethyst::TextInput>();
+            input->addClass("property-input-field");
+            input->setText(std::string(text));
+            input->setBaseProperties({
+                .anchorPoint = Amethyst::vec2(0.0f, 0.5f),
+                .position = Amethyst::UDim2(0.0f, CONTROL_HPAD, 0.5f, 0.0f),
+                .size = Amethyst::UDim2(1.0f, -2.0f * CONTROL_HPAD, 1.0f, -2.0f * CONTROL_VPAD),
+            });
+            input->setTextInputProperties({.text = {.textYAlignment = Amethyst::TextYAlignment::CENTER}});
+        });
+    });
+
+    const std::function<void(const std::string &)> commit = callBeforeEditFirst(onCommitted);
+    input->onEnterPressed = [input, commit]() { commit(input->getText()); };
+    input->onFocusLost = [input, commit]() { commit(input->getText()); };
+    return input;
 }
 
 Amethyst::TextLabel *PropertySection::rowText(Amethyst::TableScope &t, std::string_view label, std::string_view value)
@@ -217,6 +284,31 @@ void PropertySection::fieldCheckbox(Amethyst::UIScope &cell, bool *value, const 
                             .size = Amethyst::UDim2::fromOffset(18.0f, 18.0f)},
                    .value = value},
                   [edit = callBeforeEditFirst(onChanged)](Amethyst::CheckboxScope &c) { c.component.onValueChanged = edit; });
+}
+
+void PropertySection::rowIntField(Amethyst::TableScope &t, std::string_view label, int32_t *value, FieldBounds bounds,
+                                  const std::function<void(void)> &onChanged)
+{
+    const int64_t min = bounds.min.has_value() ? static_cast<int64_t>(std::ceil(bounds.min->x)) : std::numeric_limits<int64_t>::min();
+    const int64_t max = bounds.max.has_value() ? static_cast<int64_t>(std::floor(bounds.max->x)) : std::numeric_limits<int64_t>::max();
+    t.row([&](Amethyst::TableRowScope &tr) {
+        tr.cell([label](Amethyst::UIScope &cell) { s_labelCell(cell, label); });
+        tr.cell([value, min, max, edit = callBeforeEditFirst(onChanged)](Amethyst::UIScope &cell) {
+            cell.dragInt(
+                {
+                    .classes = {"property-input-field"},
+                    .base = {.anchorPoint = glm::vec2(0.0f, 0.5f),
+                             .position = Amethyst::UDim2(0.0f, CONTROL_HPAD, 0.5f, 0.0f),
+                             .size = Amethyst::UDim2(0.0f, SINGLE_FIELD_WIDTH, 1.0f, -2.0f * CONTROL_VPAD)},
+                    .min = min,
+                    .max = max,
+                },
+                [value, edit](Amethyst::DragIntScope &d) {
+                    d.component.valueI = value;
+                    d.component.onValueChanged = [edit](int64_t) { edit(); };
+                });
+        });
+    });
 }
 
 void PropertySection::rowCheckbox(Amethyst::TableScope &t, std::string_view label, bool *value,
@@ -258,11 +350,15 @@ void PropertySection::rowColor(Amethyst::TableScope &t, std::string_view label, 
 }
 
 void PropertySection::rowAssetPicker(Amethyst::TableScope &t, std::string_view label, std::optional<AssetPicker> &out,
-                                     AssetPickerConfig config, const std::function<void(Rapture::AssetHandle)> &onSelected)
+                                     AssetPickerConfig config, const std::function<void(Rapture::AssetHandle)> &onSelected,
+                                     const std::function<void()> &onReset)
 {
     t.row(PICKER_ROW_HEIGHT, [&](Amethyst::TableRowScope &tr) {
         tr.cell([label](Amethyst::UIScope &cell) { s_labelCell(cell, label); });
         tr.cell([&](Amethyst::UIScope &cell) { s_assetPickerCell(cell, out, std::move(config), callBeforeEditFirst(onSelected)); });
+        if (onReset) {
+            tr.cell([reset = callBeforeEditFirst(onReset)](Amethyst::UIScope &cell) { s_resetCell(cell, reset); });
+        }
     });
 }
 
@@ -366,33 +462,82 @@ void PropertySection::rowRemovable(Amethyst::TableScope &t, std::string_view lab
     });
 }
 
+static void s_floatFieldsCell(Amethyst::UIScope &cell, std::span<float> values, bool wholeNumbers, const FieldBounds &bounds,
+                              const std::function<void(void)> &edit)
+{
+    const size_t count = values.size();
+    const float share = 1.0f / static_cast<float>(count);
+    for (size_t i = 0; i < count; ++i) {
+        const auto component = static_cast<glm::length_t>(i);
+        const double min = bounds.min.has_value() ? static_cast<double>((*bounds.min)[component]) : std::numeric_limits<double>::lowest();
+        const double max = bounds.max.has_value() ? static_cast<double>((*bounds.max)[component]) : std::numeric_limits<double>::max();
+        // the outer edges take the control padding, the inner ones half the gutter each
+        const float leftInset = i == 0 ? CONTROL_HPAD : CONTROL_GAP * 0.5f;
+        const float rightInset = i + 1 == count ? CONTROL_HPAD : CONTROL_GAP * 0.5f;
+
+        cell.dragFloat(
+            {
+                .classes = {"property-input-field"},
+                .base = {.anchorPoint = glm::vec2(0.0f, 0.5f),
+                         .position = Amethyst::UDim2(static_cast<float>(i) * share, leftInset, 0.5f, 0.0f),
+                         .size = Amethyst::UDim2(share, -(leftInset + rightInset), 1.0f, -2.0f * CONTROL_VPAD)},
+                .format = wholeNumbers ? "%.0f" : "%.3f",
+                .speed = wholeNumbers ? 1.0 : 0.01,
+                .min = min,
+                .max = max,
+            },
+            [&values, i, edit](Amethyst::DragFloatScope &d) {
+                d.component.valueF = &values[i];
+                d.component.onValueChanged = [edit](double) { edit(); };
+            });
+    }
+}
+
 void PropertySection::rowFloatFields(Amethyst::TableScope &t, std::string_view label, std::span<float> values, bool wholeNumbers,
-                                     const std::function<void(void)> &onChanged)
+                                     const std::function<void(void)> &onChanged, const std::function<void()> &onReset, FieldBounds bounds)
 {
     t.row([&](Amethyst::TableRowScope &tr) {
         tr.cell([label](Amethyst::UIScope &cell) { s_labelCell(cell, label); });
-        tr.cell([values, wholeNumbers, edit = callBeforeEditFirst(onChanged)](Amethyst::UIScope &cell) {
-            const size_t count = values.size();
-            const float share = 1.0f / static_cast<float>(count);
-            for (size_t i = 0; i < count; ++i) {
-                // the outer edges take the control padding, the inner ones half the gutter each
-                const float leftInset = i == 0 ? CONTROL_HPAD : CONTROL_GAP * 0.5f;
-                const float rightInset = i + 1 == count ? CONTROL_HPAD : CONTROL_GAP * 0.5f;
+        tr.cell([values, wholeNumbers, bounds, edit = callBeforeEditFirst(onChanged)](Amethyst::UIScope &cell) {
+            s_floatFieldsCell(cell, values, wholeNumbers, bounds, edit);
+        });
+        if (onReset) {
+            tr.cell([reset = callBeforeEditFirst(onReset)](Amethyst::UIScope &cell) { s_resetCell(cell, reset); });
+        }
+    });
+}
 
-                cell.dragFloat(
-                    {
-                        .classes = {"property-input-field"},
-                        .base = {.anchorPoint = glm::vec2(0.0f, 0.5f),
-                                 .position = Amethyst::UDim2(static_cast<float>(i) * share, leftInset, 0.5f, 0.0f),
-                                 .size = Amethyst::UDim2(share, -(leftInset + rightInset), 1.0f, -2.0f * CONTROL_VPAD)},
-                        .format = wholeNumbers ? "%.0f" : "%.3f",
-                        .speed = wholeNumbers ? 1.0 : 0.01,
-                    },
-                    [&values, i, edit](Amethyst::DragFloatScope &d) {
-                        d.component.valueF = &values[i];
-                        d.component.onValueChanged = [edit](double) { edit(); };
-                    });
-            }
+void PropertySection::rowOptionalFloatFields(Amethyst::TableScope &t, std::string_view label, bool *enabled, std::span<float> values,
+                                             bool wholeNumbers, const std::function<void(bool)> &onToggled,
+                                             const std::function<void(void)> &onChanged)
+{
+    t.row([&](Amethyst::TableRowScope &tr) {
+        tr.cell([label](Amethyst::UIScope &cell) { s_labelCell(cell, label); });
+        tr.cell([values, wholeNumbers, enabled, toggle = callBeforeEditFirst(onToggled), edit = callBeforeEditFirst(onChanged)](
+                    Amethyst::UIScope &cell) {
+            const float fieldsLeft = CONTROL_HPAD + OPTIONAL_CHECKBOX_SIZE;
+            Amethyst::Frame *fields = nullptr;
+            cell.frame(
+                {
+                    .base = {.position = Amethyst::UDim2::fromOffset(fieldsLeft, 0.0f),
+                             .size = Amethyst::UDim2(1.0f, -fieldsLeft, 1.0f, 0.0f),
+                             .visible = *enabled},
+                    .style = {.backgroundTransparency = 1.0f},
+                },
+                [&](Amethyst::FrameScope &frame) {
+                    fields = &frame.component;
+                    s_floatFieldsCell(frame, values, wholeNumbers, FieldBounds{}, edit);
+                });
+            cell.checkbox({.base = {.anchorPoint = glm::vec2(0.0f, 0.5f),
+                                    .position = Amethyst::UDim2(0.0f, CONTROL_HPAD, 0.5f, 0.0f),
+                                    .size = Amethyst::UDim2::fromOffset(OPTIONAL_CHECKBOX_SIZE, OPTIONAL_CHECKBOX_SIZE)},
+                           .value = enabled},
+                          [fields, toggle](Amethyst::CheckboxScope &c) {
+                              c.component.onValueChanged = [fields, toggle](bool on) {
+                                  fields->setBaseProperties({.visible = on});
+                                  toggle(on);
+                              };
+                          });
         });
     });
 }

@@ -1,153 +1,72 @@
 #include "MaterialDetailsPanel.h"
 
 #include "Icons.h"
+#include "inspector/AssetEditors.h"
 #include "panels/NodeEditorPanel.h"
 #include "ui/GraphVisuals.h"
 
 #include <rapture/assets/asset_manager/AssetManager.h>
-#include <rapture/assets/materials/AMaterialInstance.h>
-#include <rapture/assets/materials/Material.h>
-#include <rapture/assets/materials/MaterialInstance.h>
-#include <rapture/assets/textures/ATexture.h>
 
+#include <components/text_input.h>
 #include <components/ui_scope.h>
 
 #include <array>
-#include <cctype>
+#include <format>
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
 
 static constexpr float CONTENT_TOP = 4.0f;
 
-static std::string s_parameterLabel(std::string_view id)
+static std::string s_formatValues(std::span<const float> values, bool wholeNumbers)
 {
-    std::string label(id);
-    bool wordStart = true;
-    for (char &c : label) {
-        if (c == '_') {
-            c = ' ';
-            wordStart = true;
-            continue;
+    std::string text;
+    for (size_t i = 0; i < values.size(); ++i) {
+        if (i > 0) {
+            text += ", ";
         }
-        if (wordStart) {
-            c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
-        }
-        wordStart = false;
+        text += wholeNumbers ? std::to_string(static_cast<int64_t>(values[i])) : std::format("{:.3f}", values[i]);
     }
-    return label;
+    return text;
 }
 
-static void s_readParameter(const Rapture::MaterialInstance &material, const Rapture::MaterialParameterInfo &parameter,
-                            std::array<float, 4> &values)
+static void s_readPinValueIntoFields(const Rapture::PinValue &value, Rapture::PinType type, std::array<float, 4> &fields)
 {
-    switch (parameter.type) {
-    case Rapture::PinType::FLOAT:
-        values[0] = material.getParameter<float>(parameter.id);
-        break;
-    case Rapture::PinType::INT:
-        values[0] = static_cast<float>(material.getParameter<int32_t>(parameter.id));
-        break;
-    case Rapture::PinType::VEC2: {
-        const glm::vec2 v = material.getParameter<glm::vec2>(parameter.id);
-        values = {v.x, v.y, 0.0f, 0.0f};
-        break;
+    if (type == Rapture::PinType::INT) {
+        fields = {static_cast<float>(value.i), 0.0f, 0.0f, 0.0f};
+        return;
     }
-    case Rapture::PinType::VEC3: {
-        const glm::vec3 v = material.getParameter<glm::vec3>(parameter.id);
-        values = {v.x, v.y, v.z, 0.0f};
-        break;
-    }
-    case Rapture::PinType::VEC4: {
-        const glm::vec4 v = material.getParameter<glm::vec4>(parameter.id);
-        values = {v.x, v.y, v.z, v.w};
-        break;
-    }
-    case Rapture::PinType::TEXTURE:
-        break;
-    }
+    fields = {value.v4.x, value.v4.y, value.v4.z, value.v4.w};
 }
 
-static void s_writeParameter(Rapture::MaterialInstance &material, const Rapture::MaterialParameterInfo &parameter,
-                             const std::array<float, 4> &values)
+static Rapture::PinValue s_pinValueFromFields(Rapture::PinType type, const std::array<float, 4> &fields)
 {
-    switch (parameter.type) {
-    case Rapture::PinType::FLOAT:
-        material.setParameter(parameter.id, values[0]);
-        break;
+    switch (type) {
     case Rapture::PinType::INT:
-        material.setParameter(parameter.id, static_cast<int32_t>(values[0]));
-        break;
+        return Rapture::PinValue(static_cast<int32_t>(fields[0]));
     case Rapture::PinType::VEC2:
-        material.setParameter(parameter.id, glm::vec2(values[0], values[1]));
-        break;
+        return Rapture::PinValue(glm::vec2(fields[0], fields[1]));
     case Rapture::PinType::VEC3:
-        material.setParameter(parameter.id, glm::vec3(values[0], values[1], values[2]));
-        break;
+        return Rapture::PinValue(glm::vec3(fields[0], fields[1], fields[2]));
     case Rapture::PinType::VEC4:
-        material.setParameter(parameter.id, glm::vec4(values[0], values[1], values[2], values[3]));
-        break;
+        return Rapture::PinValue(glm::vec4(fields[0], fields[1], fields[2], fields[3]));
+    case Rapture::PinType::FLOAT:
     case Rapture::PinType::TEXTURE:
         break;
     }
+    return Rapture::PinValue(fields[0]);
 }
 
-/**
- * @brief The section showing the open material: its base and the values of the parameters it exposes
- */
-class MaterialSection : public PropertySection {
-  public:
-    explicit MaterialSection(Rapture::MaterialInstance &material) : m_material(material)
-    {
-        if (Rapture::BaseMaterial *base = material.getBaseMaterial()) {
-            m_parameters = base->getParameters();
-        }
-        m_values.resize(m_parameters.size());
-        m_texturePickers.resize(m_parameters.size());
+static std::string s_formatBound(const std::optional<Rapture::PinValue> &bound, Rapture::PinType type)
+{
+    if (!bound.has_value()) {
+        return "None";
     }
-
-    const char *title() const override { return m_material.getName().c_str(); }
-    const char *icon() const override { return Icons::SVG_MATERIAL; }
-
-    void buildBody(Amethyst::CollapsibleHeaderScope &ch) override
-    {
-        fieldTable(ch, [this](Amethyst::TableScope &t) {
-            const Rapture::BaseMaterial *base = m_material.getBaseMaterial();
-            rowText(t, "Base material", base != nullptr ? std::string_view(base->getName()) : std::string_view("None"));
-
-            for (size_t i = 0; i < m_parameters.size(); ++i) {
-                const Rapture::MaterialParameterInfo &parameter = m_parameters[i];
-                const std::string label = s_parameterLabel(parameter.id);
-
-                if (parameter.type == Rapture::PinType::TEXTURE) {
-                    rowAssetPicker(t, label, m_texturePickers[i], AssetPickerConfig{.types = {Rapture::ASSET_TEXTURE}},
-                                   [this, i](Rapture::AssetHandle handle) {
-                                       Rapture::Ref<Rapture::ATexture> texture = Rapture::AssetManager::getAsset<Rapture::ATexture>(handle);
-                                       if (texture) {
-                                           m_material.setParameter(m_parameters[i].id, std::move(texture));
-                                       }
-                                   });
-                    const Rapture::Ref<Rapture::ATexture> bound = m_material.getTextureRef(parameter.id);
-                    m_texturePickers[i]->setAsset(bound ? bound.get()->handle() : Rapture::INVALID_ASSET_HANDLE);
-                    continue;
-                }
-
-                s_readParameter(m_material, parameter, m_values[i]);
-                const std::span<float> values(m_values[i].data(), Rapture::Graph_pinTypeComponents(parameter.type));
-                rowFloatFields(t, label, values, parameter.type == Rapture::PinType::INT,
-                               [this, i]() { s_writeParameter(m_material, m_parameters[i], m_values[i]); });
-            }
-        });
-    }
-
-    void sync() override {}
-
-  private:
-    Rapture::MaterialInstance &m_material;
-    std::vector<Rapture::MaterialParameterInfo> m_parameters;
-    std::vector<std::array<float, 4>> m_values;
-    std::vector<std::optional<AssetPicker>> m_texturePickers;
-};
+    std::array<float, 4> values = {};
+    s_readPinValueIntoFields(*bound, type, values);
+    return s_formatValues(std::span<const float>(values.data(), Rapture::Graph_pinTypeComponents(type)), type == Rapture::PinType::INT);
+}
 
 /**
  * @brief The section showing one graph node: its variant, its texture and its values
@@ -164,6 +83,11 @@ class GraphNodeSection : public PropertySection {
 
     void buildBody(Amethyst::CollapsibleHeaderScope &ch) override
     {
+        if (m_graph.isReadOnly()) {
+            buildReadOnlyBody(ch);
+            return;
+        }
+
         fieldTable(ch, [this](Amethyst::TableScope &t) {
             bool anyRow = false;
 
@@ -182,10 +106,18 @@ class GraphNodeSection : public PropertySection {
             }
 
             for (const NodeEditorPanel::NodeValueRow &row : m_graph.getNodeValueRows(m_nodeId)) {
+                const bool bounded = row.bounds.min.has_value() && row.bounds.max.has_value();
                 if (row.connected) {
                     rowText(t, row.label, "Connected");
+                } else if (row.integerValue != nullptr) {
+                    rowIntField(t, row.label, row.integerValue, row.bounds,
+                                [this]() { m_graph.refreshNodeFields(m_nodeId); });
+                } else if (bounded && row.values.size() == 1) {
+                    rowSlider(t, row.label, &row.values[0], row.bounds.min->x, row.bounds.max->x, [this](float) { m_graph.refreshNodeFields(m_nodeId); },
+                              "%.3f");
                 } else {
-                    rowFloatFields(t, row.label, row.values, row.wholeNumbers, [this]() { m_graph.refreshNodeFields(m_nodeId); });
+                    rowFloatFields(t, row.label, row.values, false, [this]() { m_graph.refreshNodeFields(m_nodeId); }, {},
+                                   row.bounds);
                 }
                 anyRow = true;
             }
@@ -199,6 +131,26 @@ class GraphNodeSection : public PropertySection {
     void sync() override {}
 
   private:
+    void buildReadOnlyBody(Amethyst::CollapsibleHeaderScope &ch)
+    {
+        fieldTable(ch, [this](Amethyst::TableScope &t) {
+            if (!m_graph.getNodeVariantLabels(m_nodeId).empty()) {
+                rowText(t, "Type", m_graph.getNodeVariantLabel(m_nodeId));
+            }
+            if (m_graph.samplesTextureAsset(m_nodeId)) {
+                const Rapture::AssetHandle texture = m_graph.getNodeTexture(m_nodeId);
+                rowText(t, "Texture",
+                        texture != Rapture::INVALID_ASSET_HANDLE ? Rapture::AssetManager::getAssetMetadata(texture).getName() : "None");
+            }
+            for (const NodeEditorPanel::NodeValueRow &row : m_graph.getNodeValueRows(m_nodeId)) {
+                std::string shown = row.integerValue != nullptr ? std::to_string(*row.integerValue) : s_formatValues(row.values, false);
+                rowText(t, row.label, row.connected ? std::string("Connected") : shown);
+            }
+            rowText(t, "Category", GraphCategory_name(m_graph.getNodeCategory(m_nodeId)));
+        });
+    }
+
+  private:
     NodeEditorPanel &m_graph;
     uint32_t m_nodeId;
     std::string m_title;
@@ -206,8 +158,157 @@ class GraphNodeSection : public PropertySection {
     std::optional<AssetPicker> m_texturePicker;
 };
 
-MaterialDetailsPanel::MaterialDetailsPanel(const WorkspaceContext &context, Rapture::AssetHandle material, NodeEditorPanel &graph)
-    : Panel("Details", context), m_material(Rapture::AssetManager::getAsset(material)), m_graph(graph)
+/**
+ * @brief The section showing one parameter of the graph: its name, type, default and whether instances may override it
+ */
+class GraphParameterSection : public PropertySection {
+  public:
+    GraphParameterSection(NodeEditorPanel &graph, uint32_t parameterId) : m_graph(graph), m_parameterId(parameterId)
+    {
+        if (const Rapture::GraphParameter *parameter = graph.findParameter(parameterId)) {
+            m_title = parameter->name;
+        }
+    }
+
+    const char *title() const override { return m_title.c_str(); }
+    const char *icon() const override { return Icons::SVG_TAG; }
+
+    void buildBody(Amethyst::CollapsibleHeaderScope &ch) override
+    {
+        const Rapture::GraphParameter *parameter = m_graph.findParameter(m_parameterId);
+        if (parameter == nullptr) {
+            return;
+        }
+        m_type = parameter->type;
+        if (m_graph.isReadOnly()) {
+            buildReadOnlyBody(ch, *parameter);
+            return;
+        }
+
+        fieldTable(ch, [this, parameter](Amethyst::TableScope &t) {
+            m_nameInput = rowTextInput(t, "Name", parameter->name, [this](const std::string &name) {
+                m_graph.renameParameter(m_parameterId, name);
+                requestRefresh();
+            });
+
+            std::vector<std::string> typeNames;
+            for (Rapture::PinType type : PIN_TYPES) {
+                typeNames.emplace_back(PinType_name(type));
+            }
+            rowDropdown(t, "Type", PinType_name(parameter->type), typeNames, [this](int index) {
+                m_graph.setParameterType(m_parameterId, PIN_TYPES[static_cast<size_t>(index)]);
+                requestRefresh();
+            });
+
+            if (parameter->type == Rapture::PinType::TEXTURE) {
+                rowAssetPicker(t, "Default", m_texturePicker, AssetPickerConfig{.types = {Rapture::ASSET_TEXTURE}, .allowsEmpty = true},
+                               [this](Rapture::AssetHandle texture) { m_graph.setParameterDefault(m_parameterId, Rapture::PinValue(texture)); });
+                m_texturePicker->setAsset(parameter->defaultValue.texture);
+            } else {
+                buildDefaultRow(t, *parameter);
+
+                m_hasMin = parameter->min.has_value();
+                m_hasMax = parameter->max.has_value();
+                s_readPinValueIntoFields(parameter->min.value_or(parameter->defaultValue), m_type, m_minValues);
+                s_readPinValueIntoFields(parameter->max.value_or(parameter->defaultValue), m_type, m_maxValues);
+                const uint32_t components = Rapture::Graph_pinTypeComponents(m_type);
+                const bool wholeNumbers = m_type == Rapture::PinType::INT;
+                rowOptionalFloatFields(t, "Min", &m_hasMin, std::span<float>(m_minValues.data(), components), wholeNumbers,
+                                       [this](bool) { toggleRangeBound(); }, [this]() { applyRange(); });
+                rowOptionalFloatFields(t, "Max", &m_hasMax, std::span<float>(m_maxValues.data(), components), wholeNumbers,
+                                       [this](bool) { toggleRangeBound(); }, [this]() { applyRange(); });
+            }
+
+            m_locked = parameter->locked;
+            rowCheckbox(t, "Locked", &m_locked, [this](bool locked) { m_graph.setParameterLocked(m_parameterId, locked); });
+        });
+    }
+
+    void sync() override
+    {
+        const Rapture::GraphParameter *parameter = m_graph.findParameter(m_parameterId);
+        if (parameter != nullptr && parameter->type != m_type) {
+            requestRefresh();
+            return;
+        }
+        if (parameter != nullptr && m_nameInput != nullptr && !m_nameInput->isFocused() && m_nameInput->getText() != parameter->name) {
+            m_nameInput->setText(parameter->name);
+        }
+        // a range can clamp the default, so the default's fields follow the parameter rather than holding what was typed
+        if (parameter != nullptr && parameter->type != Rapture::PinType::TEXTURE) {
+            s_readPinValueIntoFields(parameter->defaultValue, m_type, m_defaultValues);
+        }
+    }
+
+  private:
+    void buildDefaultRow(Amethyst::TableScope &t, const Rapture::GraphParameter &parameter)
+    {
+        s_readPinValueIntoFields(parameter.defaultValue, m_type, m_defaultValues);
+        const auto writeDefault = [this]() { m_graph.setParameterDefault(m_parameterId, s_pinValueFromFields(m_type, m_defaultValues)); };
+
+        const bool bounded = parameter.min.has_value() && parameter.max.has_value();
+        if (m_type == Rapture::PinType::FLOAT && bounded) {
+            rowSlider(t, "Default", &m_defaultValues[0], parameter.min->f, parameter.max->f, [writeDefault](float) { writeDefault(); },
+                      "%.3f");
+            return;
+        }
+        const std::span<float> values(m_defaultValues.data(), Rapture::Graph_pinTypeComponents(m_type));
+        rowFloatFields(t, "Default", values, m_type == Rapture::PinType::INT, writeDefault, {},
+                       PinType_fieldBounds(m_type, parameter.min, parameter.max));
+    }
+
+    void applyRange()
+    {
+        m_graph.setParameterRange(m_parameterId,
+                                  m_hasMin ? std::optional<Rapture::PinValue>(s_pinValueFromFields(m_type, m_minValues)) : std::nullopt,
+                                  m_hasMax ? std::optional<Rapture::PinValue>(s_pinValueFromFields(m_type, m_maxValues)) : std::nullopt);
+    }
+
+    // a bound coming or going changes which fields its row and the default show, so the section is built anew
+    void toggleRangeBound()
+    {
+        applyRange();
+        requestRefresh();
+    }
+
+    void buildReadOnlyBody(Amethyst::CollapsibleHeaderScope &ch, const Rapture::GraphParameter &parameter)
+    {
+        fieldTable(ch, [this, &parameter](Amethyst::TableScope &t) {
+            rowText(t, "Name", parameter.name);
+            rowText(t, "Type", PinType_name(parameter.type));
+            if (parameter.type == Rapture::PinType::TEXTURE) {
+                const Rapture::AssetHandle texture = parameter.defaultValue.texture;
+                rowText(t, "Default",
+                        texture != Rapture::INVALID_ASSET_HANDLE ? Rapture::AssetManager::getAssetMetadata(texture).getName() : "None");
+            } else {
+                std::array<float, 4> values = {};
+                s_readPinValueIntoFields(parameter.defaultValue, parameter.type, values);
+                const std::span<const float> shown(values.data(), Rapture::Graph_pinTypeComponents(parameter.type));
+                rowText(t, "Default", s_formatValues(shown, parameter.type == Rapture::PinType::INT));
+                rowText(t, "Min", s_formatBound(parameter.min, parameter.type));
+                rowText(t, "Max", s_formatBound(parameter.max, parameter.type));
+            }
+            rowText(t, "Locked", parameter.locked ? "Yes" : "No");
+        });
+    }
+
+  private:
+    NodeEditorPanel &m_graph;
+    uint32_t m_parameterId;
+    std::string m_title;
+    Amethyst::TextInput *m_nameInput = nullptr;
+    Rapture::PinType m_type = Rapture::PinType::FLOAT;
+    std::array<float, 4> m_defaultValues = {};
+    std::optional<AssetPicker> m_texturePicker;
+    bool m_locked = false;
+    bool m_hasMin = false;
+    bool m_hasMax = false;
+    std::array<float, 4> m_minValues = {};
+    std::array<float, 4> m_maxValues = {};
+};
+
+MaterialDetailsPanel::MaterialDetailsPanel(const WorkspaceContext &context, Rapture::AssetHandle previewMaterial, NodeEditorPanel &graph)
+    : Panel("Details", context), m_previewMaterial(previewMaterial), m_graph(graph)
 {
     m_icon = Icons::SVG_PROPERTIES;
 }
@@ -232,6 +333,10 @@ void MaterialDetailsPanel::build(Amethyst::UIScope &scope)
                                         },
                                 });
 
+    m_parameterSelectedConn = m_graph.onParameterSelected().connect([this](uint32_t parameterId) {
+        (void)parameterId;
+        m_rebuildPending = true;
+    });
     m_primaryNodeConn = m_graph.onPrimaryNodeChanged().connect([this](uint32_t nodeId) {
         m_shownNode = nodeId;
         m_rebuildPending = true;
@@ -254,23 +359,26 @@ void MaterialDetailsPanel::build(Amethyst::UIScope &scope)
 void MaterialDetailsPanel::onUpdate(float dt)
 {
     (void)dt;
-    if (m_rebuildPending) {
+    if (m_sections->consumeRefreshRequest() || m_rebuildPending) {
         m_rebuildPending = false;
         showNode(m_shownNode);
     }
+    m_sections->sync();
 }
 
 void MaterialDetailsPanel::showNode(uint32_t nodeId)
 {
     m_shownNode = nodeId;
 
-    Rapture::AMaterialInstance *instance = m_material ? m_material->as<Rapture::AMaterialInstance>() : nullptr;
-    m_sections->refresh([this, nodeId, instance]() {
-        // a node's rows depend on its type and wires, so its section is built anew rather than reused
+    const uint32_t parameterId = m_graph.getSelectedParameter();
+    m_sections->refresh([this, nodeId, parameterId]() {
+        // a node's rows depend on its type and wires, and a parameter's on its type, so their sections are built anew
         m_sections->ensure<GraphNodeSection>(false, m_graph, nodeId);
-        m_sections->ensure<GraphNodeSection>(nodeId != 0, m_graph, nodeId);
-        if (instance != nullptr) {
-            m_sections->ensure<MaterialSection>(nodeId == 0, instance->material());
-        }
+        m_sections->ensure<GraphNodeSection>(parameterId == 0 && nodeId != 0, m_graph, nodeId);
+        m_sections->ensure<GraphParameterSection>(false, m_graph, parameterId);
+        m_sections->ensure<GraphParameterSection>(parameterId != 0, m_graph, parameterId);
+        m_sections->ensurePrepared<MaterialInstanceAssetEditor>(
+            nodeId == 0 && parameterId == 0 && m_previewMaterial != Rapture::INVALID_ASSET_HANDLE,
+            [this](MaterialInstanceAssetEditor &editor) { editor.setSubject(m_previewMaterial); });
     });
 }

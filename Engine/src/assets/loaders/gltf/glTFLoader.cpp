@@ -323,9 +323,7 @@ void glTF2Loader::loadAndSetTexture(MaterialInstance *material, const ParameterI
 
     AssetImportFileRequest request{.source = texturePathFS, .output = m_outputFolder, .config = texImportConfig};
     Ref<ATexture> asset = AssetManager::importAsset(request).as<ATexture>();
-    Texture *tex = asset ? &asset.get()->texture() : nullptr;
-
-    if (!tex) {
+    if (!asset) {
         RP_CORE_ERROR("Failed to import or get texture {}", texturePath);
         return;
     }
@@ -337,9 +335,7 @@ void glTF2Loader::loadAndSetTexture(MaterialInstance *material, const ParameterI
     //    }
     //});
 
-    // change this to use a callback?
-    // Use the non-template overload which correctly converts Texture to uint32_t bindless index
-    material->setParameter(id, asset);
+    material->setParameter(id, asset.get()->handle());
 }
 
 bool glTF2Loader::load(Scene *scene, int32_t sceneIndex)

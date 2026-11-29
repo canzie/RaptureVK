@@ -82,6 +82,74 @@ uint32_t Graph_pinTypeComponents(PinType type)
     return 4;
 }
 
+bool Graph_pinValuesEqual(const PinValue &a, const PinValue &b, PinType type)
+{
+    switch (type) {
+    case PinType::INT:
+        return a.i == b.i;
+    case PinType::TEXTURE:
+        return a.texture == b.texture;
+    case PinType::FLOAT:
+    case PinType::VEC2:
+    case PinType::VEC3:
+    case PinType::VEC4:
+        break;
+    }
+    for (uint32_t component = 0; component < Graph_pinTypeComponents(type); ++component) {
+        const auto index = static_cast<glm::length_t>(component);
+        if (a.v4[index] != b.v4[index]) {
+            return false;
+        }
+    }
+    return true;
+}
+
+PinValue Graph_clampPinValue(const PinValue &value, PinType type, const std::optional<PinValue> &min, const std::optional<PinValue> &max)
+{
+    PinValue clamped = value;
+    if (type == PinType::TEXTURE) {
+        return clamped;
+    }
+    if (type == PinType::INT) {
+        if (min.has_value()) {
+            clamped.i = std::max(clamped.i, min->i);
+        }
+        if (max.has_value()) {
+            clamped.i = std::min(clamped.i, max->i);
+        }
+        return clamped;
+    }
+    for (uint32_t component = 0; component < Graph_pinTypeComponents(type); ++component) {
+        const auto index = static_cast<glm::length_t>(component);
+        if (min.has_value()) {
+            clamped.v4[index] = std::max(clamped.v4[index], min->v4[index]);
+        }
+        if (max.has_value()) {
+            clamped.v4[index] = std::min(clamped.v4[index], max->v4[index]);
+        }
+    }
+    return clamped;
+}
+
+GraphNodeType Graph_parameterNodeType(PinType type)
+{
+    switch (type) {
+    case PinType::FLOAT:
+        return GraphNodeType::PARAMETER_FLOAT;
+    case PinType::INT:
+        return GraphNodeType::PARAMETER_INT;
+    case PinType::VEC2:
+        return GraphNodeType::PARAMETER_VEC2;
+    case PinType::VEC3:
+        return GraphNodeType::PARAMETER_VEC3;
+    case PinType::VEC4:
+        return GraphNodeType::PARAMETER_VEC4;
+    case PinType::TEXTURE:
+        return GraphNodeType::PARAMETER_TEXTURE;
+    }
+    return GraphNodeType::PARAMETER_FLOAT;
+}
+
 const char *Graph_nodeTypeName(GraphNodeType type)
 {
     switch (type) {
@@ -510,15 +578,20 @@ void NodeRegistry::registerBuiltins()
 
     // Sink
     registerNode({.type = GraphNodeType::SURFACE_OUTPUT,
-                  .inputs = {{"albedo", PinType::VEC3},
-                             {"normal", PinType::VEC3},
-                             {"roughness", PinType::FLOAT},
-                             {"metallic", PinType::FLOAT},
-                             {"ao", PinType::FLOAT},
-                             {"emission", PinType::VEC4},
-                             {"emissiveStrength", PinType::FLOAT},
+                  .inputs = {{.name = "albedo",
+                              .type = PinType::VEC3,
+                              .defaultValue = PinValue(glm::vec3(1.0f)),
+                              .min = PinValue(glm::vec3(0.0f)),
+                              .max = PinValue(glm::vec3(1.0f))},
+                             {.name = "normal", .type = PinType::VEC3},
+                             {.name = "roughness", .type = PinType::FLOAT, .defaultValue = PinValue(0.5f), .min = PinValue(0.0f), .max = PinValue(1.0f)},
+                             {.name = "metallic", .type = PinType::FLOAT, .defaultValue = PinValue(0.0f), .min = PinValue(0.0f), .max = PinValue(1.0f)},
+                             {.name = "ao", .type = PinType::FLOAT, .defaultValue = PinValue(1.0f), .min = PinValue(0.0f), .max = PinValue(1.0f)},
+                             {.name = "emission", .type = PinType::VEC4, .defaultValue = PinValue(glm::vec4(1.0f)), .min = PinValue(glm::vec4(0.0f))},
+                             {.name = "emissiveStrength", .type = PinType::FLOAT, .defaultValue = PinValue(0.0f), .min = PinValue(0.0f)},
                              // Graph connections address pins by index, so a new channel is appended, never inserted
-                             {"specular", PinType::FLOAT}}});
+                             // Dielectric F0, already folded from OpenPBR's specular_weight and specular_ior. 0.04 is ior 1.5
+                             {.name = "specular", .type = PinType::FLOAT, .defaultValue = PinValue(0.04f), .min = PinValue(0.0f), .max = PinValue(1.0f)}}});
 }
 
 } // namespace Rapture

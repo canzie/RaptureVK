@@ -64,13 +64,13 @@ void ScriptingWorkspace::build()
 void ScriptingWorkspace::buildHotbar()
 {
     Amethyst::TextButton *newScriptButton = addHotbarButton("New Script", [this]() { createAndOpenScript(); });
-    ControlTooltip_attach(*newScriptButton, SCRIPTING_TOOLTIPS[SCRIPTING_TOOLTIP_NEW_SCRIPT], m_editor);
+    ControlTooltip_attach(*newScriptButton, SCRIPTING_TOOLTIPS[SCRIPTING_TOOLTIP_NEW_SCRIPT]);
     Amethyst::TextButton *saveButton = addHotbarButton("Save", [this]() {
         if (TextEditorPanel *editor = shownEditor()) {
             editor->save();
         }
     });
-    ControlTooltip_attach(*saveButton, SCRIPTING_TOOLTIPS[SCRIPTING_TOOLTIP_SAVE], m_editor);
+    ControlTooltip_attachWithShortcut(*saveButton, SCRIPTING_TOOLTIPS[SCRIPTING_TOOLTIP_SAVE], *m_editor.shortcuts);
 }
 
 Rapture::AssetHandle ScriptingWorkspace::createScript(const std::filesystem::path &folder, std::string_view name)

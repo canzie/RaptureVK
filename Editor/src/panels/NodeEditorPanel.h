@@ -16,6 +16,7 @@
 
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <span>
 #include <string>
 #include <string_view>
@@ -24,6 +25,7 @@
 #include <vector>
 
 namespace Rapture {
+class AMaterial;
 class ProceduralTexture;
 struct ProceduralParameter;
 } // namespace Rapture
@@ -39,18 +41,114 @@ class SearchField;
 class NodeEditorPanel : public Panel {
   public:
     std::string_view typeName() const override { return "NodeEditorPanel"; }
-    NodeEditorPanel(const WorkspaceContext &context, Rapture::AssetHandle material);
+    NodeEditorPanel(const WorkspaceContext &context, Rapture::AssetHandle baseMaterial);
     ~NodeEditorPanel() override;
 
+    void onUpdate(float dt) override;
+
     /**
-     * @brief Builds the current graph and compiles it into the open material's base material
+     * @brief Builds the current graph and compiles it into the open base material
      */
     void compileGraph(void);
 
     /**
-     * @brief Writes the open material's base material, with its last compiled graph, to its asset file
+     * @brief Whether the open base material may be changed
+     * @return True if the graph is shown without letting it be edited
      */
-    void saveBaseMaterial();
+    bool isReadOnly(void) const { return m_readOnly; }
+
+    /**
+     * @brief The parameters the graph exposes to its instances
+     * @return Every parameter, in the order they were added
+     */
+    const std::vector<Rapture::GraphParameter> &getParameters(void) const { return m_parameters; }
+
+    /**
+     * @brief Look up a parameter of the graph
+     * @param parameterId The parameter
+     * @return The parameter, or nullptr if the graph has none with that id
+     */
+    const Rapture::GraphParameter *findParameter(uint32_t parameterId) const;
+
+    /**
+     * @brief Adds a parameter under a name no other parameter uses
+     * @param type The type of value it holds
+     * @return The new parameter's id
+     */
+    uint32_t addParameter(Rapture::PinType type);
+
+    /**
+     * @brief Renames a parameter, refusing a name that is empty or another parameter's
+     * @param parameterId The parameter
+     * @param name The new name
+     */
+    void renameParameter(uint32_t parameterId, std::string_view name);
+
+    /**
+     * @brief Changes the type a parameter holds, resetting its default and dropping the wires its nodes no longer fit
+     * @param parameterId The parameter
+     * @param type The new type
+     */
+    void setParameterType(uint32_t parameterId, Rapture::PinType type);
+
+    /**
+     * @brief Sets the value a parameter holds until an instance overrides it
+     * @param parameterId The parameter
+     * @param value The default
+     */
+    void setParameterDefault(uint32_t parameterId, const Rapture::PinValue &value);
+
+    /**
+     * @brief Sets the range a parameter's value is held in, clamping its default into it
+     * @param parameterId The parameter
+     * @param min The lowest value, empty for no lower bound
+     * @param max The highest value, empty for no upper bound
+     */
+    void setParameterRange(uint32_t parameterId, std::optional<Rapture::PinValue> min, std::optional<Rapture::PinValue> max);
+
+    /**
+     * @brief Sets whether instances may override a parameter
+     * @param parameterId The parameter
+     * @param locked True to keep instances from overriding it
+     */
+    void setParameterLocked(uint32_t parameterId, bool locked);
+
+    /**
+     * @brief Removes a parameter and every node reading it
+     * @param parameterId The parameter
+     */
+    void removeParameter(uint32_t parameterId);
+
+    /**
+     * @brief Places a node reading a parameter under a point, when the point is over the canvas
+     * @param parameterId The parameter the node reads
+     * @param screenPoint The point in window coordinates
+     */
+    void dropParameterNode(uint32_t parameterId, Amethyst::vec2 screenPoint);
+
+    /**
+     * @brief Makes a parameter the selection in place of the selected nodes
+     * @param parameterId The parameter, 0 for none
+     */
+    void selectParameter(uint32_t parameterId);
+
+    /**
+     * @brief The parameter shown as the selection
+     * @return Its id, or 0 when no parameter is selected
+     */
+    uint32_t getSelectedParameter(void) const { return m_selectedParameterId; }
+
+    /**
+     * @brief Fired when a parameter is added, removed or changed
+     * @return The signal
+     */
+    Rapture::EventSignal<void(void)> &onParametersChanged() { return m_onParametersChanged; }
+
+    /**
+     * @brief Fired when the parameter shown as the selection changes, carrying its id or 0 for none
+     * @return The signal
+     */
+    Rapture::EventSignal<void(uint32_t)> &onParameterSelected() { return m_onParameterSelected; }
 
     /**
      * @brief Which texture source an editor-only texture node samples
@@ -70,15 +168,10 @@ class NodeEditorPanel : public Panel {
     struct NodeValueRow {
         std::string label;
         std::span<float> values;
-        bool wholeNumbers = false;
+        int32_t *integerValue = nullptr; // set in place of values for an integer pin
         bool connected = false;
+        FieldBounds bounds = {};
     };
-
-    /**
-     * @brief Fired when a material is opened, carrying its asset handle
-     * @return The signal to connect a preview to
-     */
-    Rapture::EventSignal<void(Rapture::AssetHandle)> &onMaterialSelectionChanged() { return m_onMaterialSelectionChanged; }
 
     /**
      * @brief Fired when the node shown as the selection changes, carrying its id or 0 for none
@@ -242,7 +335,8 @@ class NodeEditorPanel : public Panel {
         Amethyst::Dropdown *variantDropdown = nullptr;
         uint32_t nextRowOrder = 0;
         std::unique_ptr<TextureNodeData> textureData;
-        Rapture::GraphParameter parameter;
+        Amethyst::TextLabel *titleLabel = nullptr;
+        uint32_t parameterId = 0;
     };
 
     /**
@@ -260,10 +354,42 @@ class NodeEditorPanel : public Panel {
     void setupNodeMenu(void);
 
     /**
-     * @brief Loads this panel's material into the canvas as a graph
-     * @param handle The material asset to load
+     * @brief Loads this panel's base material into the canvas as a graph
      */
-    void loadMaterial(Rapture::AssetHandle handle);
+    void loadBaseMaterial(void);
+
+    /**
+     * @brief Stops every value field on the canvas from taking input
+     */
+    void lockValueFields(void);
+
+    /**
+     * @brief Replaces the text in a node's header
+     * @param nodeId The node
+     * @param title The new title
+     */
+    void setNodeTitle(uint32_t nodeId, std::string_view title);
+
+    /**
+     * @brief Places a node reading a parameter on the canvas
+     * @param parameterId The parameter the node reads
+     * @param canvasPos Where the node sits, in canvas space
+     * @return The new node's id
+     */
+    uint32_t spawnParameterNode(uint32_t parameterId, Amethyst::vec2 canvasPos);
+
+    /**
+     * @brief Records which parameter is shown as the selection, leaving the node selection as it is
+     * @param parameterId The parameter, 0 for none
+     */
+    void setSelectedParameter(uint32_t parameterId);
+
+    /**
+     * @brief Look up a parameter to change
+     * @param parameterId The parameter
+     * @return The parameter, or nullptr if the graph has none with that id or is read-only
+     */
+    Rapture::GraphParameter *findEditableParameter(uint32_t parameterId);
 
     /**
      * @brief Rebuilds the canvas from an authored graph, laying its nodes out left to right
@@ -374,11 +500,12 @@ class NodeEditorPanel : public Panel {
      * @param type The type of value the pin carries
      * @param slotIndex The pin's index among the node's inputs or outputs
      * @param isOutput True for an output on the right edge, false for an input on the left
-     * @param defaultValue The value an input starts on, unused for an output
+     * @param inputDef The definition of an input pin, giving the value it starts on and its range, nullptr for an output or a
+     * pin the registry does not define
      * @return The new pin's id
      */
     uint32_t addPinRow(uint32_t nodeId, std::string_view name, Rapture::PinType type, uint32_t slotIndex, bool isOutput,
-                       const Rapture::PinValue &defaultValue);
+                       const Rapture::PinDef *inputDef);
 
     /**
      * @brief Adds a square preview of the texture a node samples
@@ -557,15 +684,22 @@ class NodeEditorPanel : public Panel {
     std::unordered_set<uint32_t> m_selectedNodes;
     uint32_t m_primaryNodeId = 0;
 
-    Rapture::AssetRef m_selectedMaterial;
+    Rapture::Ref<Rapture::AMaterial> m_baseMaterial;
+    bool m_readOnly = false;
+    bool m_framePending = false;
 
-    Rapture::EventSignal<void(Rapture::AssetHandle)> m_onMaterialSelectionChanged;
+    std::vector<Rapture::GraphParameter> m_parameters;
+    uint32_t m_nextParameterId = 1;
+    uint32_t m_selectedParameterId = 0;
+    Rapture::EventSignal<void(void)> m_onParametersChanged;
+    Rapture::EventSignal<void(uint32_t)> m_onParameterSelected;
+
     Rapture::EventSignal<void(uint32_t)> m_onPrimaryNodeChanged;
     Rapture::EventSignal<void(uint32_t)> m_onNodeEdited;
     Rapture::EventSignal<void(uint32_t)> m_onNodeValuesChanged;
     Rapture::EventSignal<void(bool, size_t)> m_onCompiled;
 
-    Rapture::AssetHandle m_material = Rapture::INVALID_ASSET_HANDLE;
+    Rapture::AssetHandle m_baseMaterialHandle = Rapture::INVALID_ASSET_HANDLE;
 };
 
 #endif // RAPTURE__NODE_EDITOR_PANEL_H

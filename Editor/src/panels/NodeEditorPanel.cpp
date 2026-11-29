@@ -9,7 +9,7 @@
 
 #include <rapture/assets/asset_manager/Asset.h>
 #include <rapture/assets/asset_manager/AssetManager.h>
-#include <rapture/assets/materials/AMaterialInstance.h>
+#include <rapture/assets/materials/AMaterial.h>
 #include <rapture/assets/materials/Material.h>
 #include <rapture/assets/materials/MaterialInstance.h>
 #include <rapture/assets/materials/graph/MaterialGraphCompiler.h>
@@ -29,6 +29,7 @@
 #include <components/image_label.h>
 #include <components/popup.h>
 #include <components/scrolling_frame.h>
+#include <components/slider.h>
 #include <components/spline.h>
 #include <components/text_button.h>
 #include <components/text_label.h>
@@ -101,6 +102,8 @@ static constexpr float ADD_SWATCH_SIZE = 8.0f;
 static constexpr std::string_view SURFACE_CRUMB = "Surface";
 static constexpr std::array<const char *, 4> AXIS_NAMES = {"X", "Y", "Z", "W"};
 static constexpr std::array<std::string_view, 3> AXIS_BAR_CLASSES = {"axis-bar-x", "axis-bar-y", "axis-bar-z"};
+
+static constexpr std::string_view NEW_PARAMETER_NAME = "parameter";
 
 static constexpr ControlTooltip FRAME_ALL_TOOLTIP = {.name = "Frame All", .description = "Moves the view so every node is in sight"};
 
@@ -284,6 +287,18 @@ static std::string s_nodeTitle(Rapture::GraphNodeType type)
         return "Ridged Noise";
     case GNT::NORMAL_MAP_RG:
         return "Normal Map (RG)";
+    case GNT::PARAMETER_FLOAT:
+        return "Float Parameter";
+    case GNT::PARAMETER_INT:
+        return "Integer Parameter";
+    case GNT::PARAMETER_VEC2:
+        return "Vector 2 Parameter";
+    case GNT::PARAMETER_VEC3:
+        return "Vector 3 Parameter";
+    case GNT::PARAMETER_VEC4:
+        return "Vector 4 Parameter";
+    case GNT::PARAMETER_TEXTURE:
+        return "Texture Parameter";
     default:
         return Rapture::Graph_nodeTypeName(type);
     }
@@ -363,8 +378,8 @@ static std::unordered_map<uint32_t, int> s_computeLevels(const Rapture::Material
     return level;
 }
 
-NodeEditorPanel::NodeEditorPanel(const WorkspaceContext &context, Rapture::AssetHandle material)
-    : Panel("Surface Graph", context), m_material(material)
+NodeEditorPanel::NodeEditorPanel(const WorkspaceContext &context, Rapture::AssetHandle baseMaterial)
+    : Panel("Surface Graph", context), m_baseMaterialHandle(baseMaterial)
 {
     m_icon = Icons::SVG_MATERIAL;
     Rapture::GraphDomainRegistry::registerBuiltins();
@@ -402,12 +417,12 @@ void NodeEditorPanel::build(Amethyst::UIScope &scope)
     setupNodeMenu();
 
     m_context.editor->shortcuts->registerShortcut(EDITOR_COMMAND_DELETE_SELECTION, {Rapture::KEY_DELETE}, m_root, [this]() {
-        if (!m_selectedNodes.empty()) {
+        if (!m_readOnly && !m_selectedNodes.empty()) {
             deleteSelection();
         }
     });
 
-    loadMaterial(m_material);
+    loadBaseMaterial();
 }
 
 void NodeEditorPanel::setupCanvas()
@@ -492,13 +507,13 @@ void NodeEditorPanel::setupCanvasOverlays()
     crumbs->verticalAlignment = Amethyst::VerticalAlignment::ALIGN_CENTER_V;
     crumbs->innerPadding = Amethyst::UDim::fromOffset(CRUMB_PADDING);
 
-    const std::string materialName = Rapture::AssetManager::getAssetMetadata(m_material).getName();
+    const std::string materialName = Rapture::AssetManager::getAssetMetadata(m_baseMaterialHandle).getName();
     Amethyst::UIScope crumbScope(*breadcrumb);
     crumbScope.imageLabel({
         .classes = {"graph-crumb-icon"},
         .base = {.layoutOrder = 0, .size = Amethyst::UDim2::fromOffset(CRUMB_ICON_SIZE, CRUMB_ICON_SIZE)},
         .image = {.imageColor = Amethyst::Color4(Asset_colorForType(Rapture::ASSET_MATERIAL), 1.0f)},
-        .svg = Icons::SVG_MATERIAL,
+        .svg = Icons::SVG_BASE_MATERIAL,
     });
     crumbScope.textLabel({
         .classes = {"graph-crumb"},
@@ -544,7 +559,7 @@ void NodeEditorPanel::setupCanvasOverlays()
     auto *frameAll = viewTools->add<IconButton>(Icons::SVG_PERSPECTIVE, OVERLAY_ICON_SIZE, std::vector<std::string>{"graph-toolbar-button"});
     frameAll->setBaseProperties({.size = Amethyst::UDim2::fromOffset(OVERLAY_BUTTON_SIZE, OVERLAY_BUTTON_SIZE)});
     frameAll->track(frameAll->onMouseButton1ClickCb.connect([this]() { frameAllNodes(); }));
-    ControlTooltip_attach(*frameAll, FRAME_ALL_TOOLTIP, *m_context.editor);
+    ControlTooltip_attach(*frameAll, FRAME_ALL_TOOLTIP);
 }
 
 void NodeEditorPanel::setupAddNodeMenu()
@@ -595,33 +610,56 @@ void NodeEditorPanel::setupNodeMenu()
     m_nodeMenu = m_root->add<Amethyst::ContextMenu>();
 }
 
-void NodeEditorPanel::loadMaterial(Rapture::AssetHandle handle)
+void NodeEditorPanel::loadBaseMaterial()
 {
-    Rapture::AssetRef ref = Rapture::AssetManager::getAsset(handle);
-    if (!ref) {
-        RP_ERROR("Could not open material {}", static_cast<uint64_t>(handle));
-        return;
-    }
-    Rapture::AMaterialInstance *instanceAsset = ref->as<Rapture::AMaterialInstance>();
-    if (instanceAsset == nullptr) {
-        RP_ERROR("Asset {} holds no material instance", static_cast<uint64_t>(handle));
-        return;
-    }
-    Rapture::BaseMaterial *base = instanceAsset->material().getBaseMaterial();
-    if (base == nullptr) {
-        RP_ERROR("Material '{}' has no base material", Rapture::AssetManager::getAssetMetadata(handle).getName());
+    m_baseMaterial = Rapture::AssetManager::getAsset<Rapture::AMaterial>(m_baseMaterialHandle);
+    if (!m_baseMaterial) {
+        RP_ERROR("Asset {} holds no base material", static_cast<uint64_t>(m_baseMaterialHandle));
         return;
     }
 
-    m_selectedMaterial = ref;
-    loadGraph(base->getGraph());
+    m_readOnly = Rapture::AssetManager::getAssetMetadata(m_baseMaterialHandle).readOnly;
+    loadGraph(m_baseMaterial->getGraph());
+    if (m_readOnly) {
+        lockValueFields();
+    }
+    m_framePending = true;
+}
 
-    m_onMaterialSelectionChanged.fire(handle);
+void NodeEditorPanel::onUpdate(float dt)
+{
+    (void)dt;
+    if (!m_framePending || m_canvas == nullptr || m_canvas->absoluteSize.x <= 0.0f) {
+        return;
+    }
+
+    // the nodes take their size in the layout pass after they are built, so framing waits until every one has it
+    for (const auto &[nodeId, view] : m_nodes) {
+        if (view.frame->absoluteSize.y <= 0.0f) {
+            return;
+        }
+    }
+    m_framePending = false;
+    frameAllNodes();
+}
+
+void NodeEditorPanel::lockValueFields()
+{
+    for (const auto &[nodeId, view] : m_nodes) {
+        for (Amethyst::UIObject *field : view.valueFields) {
+            field->ignore(Amethyst::INTERACTION_CATEGORY_ALL);
+        }
+    }
 }
 
 void NodeEditorPanel::loadGraph(const Rapture::MaterialGraph &graph)
 {
     clearGraph();
+    m_parameters = graph.parameters;
+    m_nextParameterId = 1;
+    for (const Rapture::GraphParameter &parameter : m_parameters) {
+        m_nextParameterId = std::max(m_nextParameterId, parameter.id + 1);
+    }
     if (graph.nodes.empty()) {
         return;
     }
@@ -646,10 +684,14 @@ void NodeEditorPanel::loadGraph(const Rapture::MaterialGraph &graph)
 
         uint32_t spawnedId = spawnNode(node.type, pos);
         idMap[node.id] = spawnedId;
-        m_nodes.at(spawnedId).parameter = node.parameter;
+        if (const Rapture::GraphParameter *parameter = graph.findParameter(node.parameterId)) {
+            m_nodes.at(spawnedId).parameterId = parameter->id;
+            setNodeTitle(spawnedId, parameter->name);
+        }
 
-        if (node.type == GNT::TEXTURE_SAMPLE && !node.inputTextures.empty() && node.inputTextures[0].get() != nullptr) {
-            setImageTexture(spawnedId, node.inputTextures[0]);
+        if (node.type == GNT::TEXTURE_SAMPLE && !node.inputValues.empty() && node.inputValues[0].has_value() &&
+            node.inputValues[0]->texture != Rapture::INVALID_ASSET_HANDLE) {
+            setImageTexture(spawnedId, Rapture::AssetManager::getAsset<Rapture::ATexture>(node.inputValues[0]->texture));
         }
 
         for (uint32_t i = 0; i < node.inputValues.size(); ++i) {
@@ -784,6 +826,9 @@ void NodeEditorPanel::frameAllNodes()
 
 void NodeEditorPanel::openAddNodeMenu(Amethyst::vec2 screenPos)
 {
+    if (m_readOnly) {
+        return;
+    }
     m_addNodeScreenPos = screenPos;
     m_addNodeSearch->clear();
     fillAddNodeResults({});
@@ -981,7 +1026,10 @@ uint32_t NodeEditorPanel::createNodeShell(Amethyst::vec2 canvasPos, std::string_
                         .base = {.automaticSize = Amethyst::AutomaticSize::X, .layoutOrder = 1, .size = Amethyst::UDim2::fromScale(0.0f, 1.0f)},
                         .label = std::string(title),
                     },
-                    [](Amethyst::TextLabelScope &label) { label.component.ignore(Amethyst::INTERACTION_CATEGORY_ALL); });
+                    [&view](Amethyst::TextLabelScope &label) {
+                        label.component.ignore(Amethyst::INTERACTION_CATEGORY_ALL);
+                        view.titleLabel = &label.component;
+                    });
             });
 
     Amethyst::UIScope(*view.frame)
@@ -1066,7 +1114,8 @@ void NodeEditorPanel::buildNodeRows(uint32_t nodeId)
 
     uint32_t slot = 0;
     for (const auto &pin : def->outputs) {
-        addPinRow(nodeId, pin.name, pin.type, slot++, true, {});
+        const std::string_view label = def->parameter ? PinType_name(pin.type) : std::string_view(pin.name);
+        addPinRow(nodeId, label, pin.type, slot++, true, nullptr);
     }
 
     slot = 0;
@@ -1084,7 +1133,7 @@ void NodeEditorPanel::buildNodeRows(uint32_t nodeId)
         addConstantRows(nodeId);
     } else {
         for (const auto &pin : def->inputs) {
-            addPinRow(nodeId, pin.name, pin.type, slot++, false, pin.defaultValue);
+            addPinRow(nodeId, pin.name, pin.type, slot++, false, &pin);
         }
     }
 
@@ -1107,10 +1156,10 @@ void NodeEditorPanel::buildTextureNodeRows(uint32_t nodeId)
 {
     NodeView &view = m_nodes[nodeId];
 
-    addPinRow(nodeId, "Color", Rapture::PinType::VEC3, 0, true, {});
-    addPinRow(nodeId, "Alpha", Rapture::PinType::FLOAT, 1, true, {});
+    addPinRow(nodeId, "Color", Rapture::PinType::VEC3, 0, true, nullptr);
+    addPinRow(nodeId, "Alpha", Rapture::PinType::FLOAT, 1, true, nullptr);
     // an unconnected UV falls back to the mesh's texture coordinates when the node is lowered for compiling
-    addPinRow(nodeId, "UV", Rapture::PinType::VEC2, 0, false, {});
+    addPinRow(nodeId, "UV", Rapture::PinType::VEC2, 0, false, nullptr);
 
     view.textureData->preview = addTexturePreview(nodeId);
 
@@ -1201,18 +1250,28 @@ void NodeEditorPanel::addConstantRows(uint32_t nodeId)
             },
             [](Amethyst::TextLabelScope &label) { label.component.ignore(Amethyst::INTERACTION_CATEGORY_ALL); });
 
+        const Amethyst::BasePropertiesArgs fieldPlacement = {
+            .anchorPoint = Amethyst::vec2(0.0f, 0.5f),
+            .position = Amethyst::UDim2(0.0f, fieldLeft, 0.5f, 0.0f),
+            .size = Amethyst::UDim2(1.0f, -(fieldLeft + NODE_FIELD_INSET), 0.0f, NODE_FIELD_HEIGHT),
+            .zIndex = 2,
+        };
+        if (wholeNumbers) {
+            rowScope.dragInt({.classes = {"property-input-field", "graph-node-field"}, .base = fieldPlacement},
+                             [this, &view, nodeId, value](Amethyst::DragIntScope &d) {
+                                 d.component.valueI = &value->i;
+                                 d.component.onValueChanged = [this, nodeId](int64_t) { m_onNodeValuesChanged.fire(nodeId); };
+                                 view.valueFields.push_back(&d.component);
+                             });
+            continue;
+        }
+
         rowScope.dragFloat(
             {
                 .classes = {"property-input-field", "graph-node-field"},
-                .base =
-                    {
-                        .anchorPoint = Amethyst::vec2(0.0f, 0.5f),
-                        .position = Amethyst::UDim2(0.0f, fieldLeft, 0.5f, 0.0f),
-                        .size = Amethyst::UDim2(1.0f, -(fieldLeft + NODE_FIELD_INSET), 0.0f, NODE_FIELD_HEIGHT),
-                        .zIndex = 2,
-                    },
-                .format = wholeNumbers ? "%.0f" : "%.3f",
-                .speed = wholeNumbers ? 1.0 : 0.01,
+                .base = fieldPlacement,
+                .format = "%.3f",
+                .speed = 0.01,
             },
             [this, &view, nodeId, value, c](Amethyst::DragFloatScope &d) {
                 d.component.valueF = &value->v4[c];
@@ -1231,7 +1290,7 @@ void NodeEditorPanel::addConstantRows(uint32_t nodeId)
 }
 
 uint32_t NodeEditorPanel::addPinRow(uint32_t nodeId, std::string_view name, Rapture::PinType type, uint32_t slotIndex, bool isOutput,
-                                    const Rapture::PinValue &defaultValue)
+                                    const Rapture::PinDef *inputDef)
 {
     Amethyst::Frame *row = addNodeRow(nodeId, NODE_ROW_HEIGHT);
     const float edge = isOutput ? 1.0f : 0.0f;
@@ -1267,23 +1326,57 @@ uint32_t NodeEditorPanel::addPinRow(uint32_t nodeId, std::string_view name, Rapt
     pin.type = type;
     pin.name = std::string(name);
     if (!isOutput) {
-        pin.value = std::make_unique<Rapture::PinValue>(defaultValue);
+        pin.value = std::make_unique<Rapture::PinValue>(inputDef != nullptr ? inputDef->defaultValue : Rapture::PinValue{});
     }
 
     if (!isOutput && type != Rapture::PinType::TEXTURE && Rapture::Graph_pinTypeComponents(type) == 1) {
         const bool wholeNumbers = type == Rapture::PinType::INT;
-        auto *field = row->add<Amethyst::DragFloat>();
-        field->setClasses({"property-input-field", "graph-node-field"});
-        field->valueF = &pin.value->v4[0];
-        field->speed = wholeNumbers ? 1.0 : 0.01;
-        field->setFormat(wholeNumbers ? "%.0f" : "%.3f");
+        const std::optional<Rapture::PinValue> min = inputDef != nullptr ? inputDef->min : std::nullopt;
+        const std::optional<Rapture::PinValue> max = inputDef != nullptr ? inputDef->max : std::nullopt;
+
+        Amethyst::UIObject *field = nullptr;
+        if (wholeNumbers) {
+            auto *drag = row->add<Amethyst::DragInt>();
+            drag->setClasses({"property-input-field", "graph-node-field"});
+            drag->valueI = &pin.value->i;
+            if (min.has_value()) {
+                drag->min = min->i;
+            }
+            if (max.has_value()) {
+                drag->max = max->i;
+            }
+            drag->onValueChanged = [this, nodeId](int64_t) { m_onNodeValuesChanged.fire(nodeId); };
+            field = drag;
+        } else if (min.has_value() && max.has_value()) {
+            auto *slider = row->add<Amethyst::SliderFloat>();
+            slider->setClasses({"property-input-field", "property-slider", "graph-node-field"});
+            slider->value = &pin.value->v4[0];
+            slider->min = min->f;
+            slider->max = max->f;
+            slider->setFormat("%.3f");
+            slider->onValueChanged = [this, nodeId](float) { m_onNodeValuesChanged.fire(nodeId); };
+            field = slider;
+        } else {
+            auto *drag = row->add<Amethyst::DragFloat>();
+            drag->setClasses({"property-input-field", "graph-node-field"});
+            drag->valueF = &pin.value->v4[0];
+            drag->speed = 0.01;
+            drag->setFormat("%.3f");
+            if (min.has_value()) {
+                drag->min = min->f;
+            }
+            if (max.has_value()) {
+                drag->max = max->f;
+            }
+            drag->onValueChanged = [this, nodeId](double) { m_onNodeValuesChanged.fire(nodeId); };
+            field = drag;
+        }
         field->setBaseProperties({
             .anchorPoint = Amethyst::vec2(1.0f, 0.5f),
             .position = Amethyst::UDim2(1.0f, -NODE_FIELD_INSET, 0.5f, 0.0f),
             .size = Amethyst::UDim2::fromOffset(NODE_FIELD_WIDTH, NODE_FIELD_HEIGHT),
             .zIndex = 2,
         });
-        field->onValueChanged = [this, nodeId](double) { m_onNodeValuesChanged.fire(nodeId); };
         pin.inlineField = field;
         m_nodes[nodeId].valueFields.push_back(field);
     }
@@ -1354,6 +1447,7 @@ void NodeEditorPanel::addTextureParamRow(uint32_t nodeId, const Rapture::Procedu
             m_onNodeValuesChanged.fire(nodeId);
         };
         field->setBaseProperties(fieldPlacement);
+        m_nodes[nodeId].valueFields.push_back(field);
         return;
     }
 
@@ -1371,6 +1465,7 @@ void NodeEditorPanel::addTextureParamRow(uint32_t nodeId, const Rapture::Procedu
         m_onNodeValuesChanged.fire(nodeId);
     };
     field->setBaseProperties(fieldPlacement);
+    m_nodes[nodeId].valueFields.push_back(field);
 }
 
 void NodeEditorPanel::regenerateProcedural(uint32_t nodeId)
@@ -1571,6 +1666,10 @@ bool NodeEditorPanel::canConnect(uint32_t a, uint32_t b) const
 
 void NodeEditorPanel::beginConnection(uint32_t pinId, Amethyst::vec2 screenPos)
 {
+    if (m_readOnly) {
+        return;
+    }
+
     // dragging off a connected input picks its wire up, to drop it or move it onto another input
     if (!m_pins[pinId].isOutput) {
         auto wire = std::find_if(m_connections.begin(), m_connections.end(), [pinId](const WireView &w) { return w.dstPinId == pinId; });
@@ -1746,10 +1845,18 @@ void NodeEditorPanel::setPrimaryNode(uint32_t nodeId)
     }
     m_primaryNodeId = nodeId;
     m_onPrimaryNodeChanged.fire(nodeId);
+
+    // a parameter node has nothing of its own to show, so selecting one selects the parameter it reads
+    auto it = m_nodes.find(nodeId);
+    setSelectedParameter(it != m_nodes.end() ? it->second.parameterId : 0);
 }
 
 void NodeEditorPanel::showNodeMenu(uint32_t nodeId, Amethyst::vec2 screenPos)
 {
+    if (m_readOnly) {
+        return;
+    }
+
     // right clicking a node outside the selection makes it what the menu acts on
     if (m_selectedNodes.count(nodeId) == 0) {
         selectNode(nodeId, false);
@@ -1854,6 +1961,9 @@ std::string_view NodeEditorPanel::getNodeVariantLabel(uint32_t nodeId) const
 
 void NodeEditorPanel::setNodeVariant(uint32_t nodeId, size_t variantIndex)
 {
+    if (m_readOnly) {
+        return;
+    }
     const NodeVariantGroup *group = s_variantGroupFor(m_nodes.at(nodeId).type);
     if (group == nullptr || variantIndex >= group->variants.size()) {
         return;
@@ -1879,6 +1989,9 @@ Rapture::AssetHandle NodeEditorPanel::getNodeTexture(uint32_t nodeId) const
 
 void NodeEditorPanel::setNodeTexture(uint32_t nodeId, Rapture::AssetHandle handle)
 {
+    if (m_readOnly) {
+        return;
+    }
     Rapture::Ref<Rapture::ATexture> texture = Rapture::AssetManager::getAsset<Rapture::ATexture>(handle);
     if (!texture) {
         return;
@@ -1897,16 +2010,20 @@ std::vector<NodeEditorPanel::NodeValueRow> NodeEditorPanel::getNodeValueRows(uin
     }
 
     const bool constant = s_isConstantType(view.type);
+    const Rapture::NodeDefinition *def = Rapture::NodeRegistry::get(view.type);
     for (uint32_t pinId : view.pinIds) {
         PinView &pin = m_pins[pinId];
         if (pin.isOutput || pin.value == nullptr || pin.type == Rapture::PinType::TEXTURE) {
             continue;
         }
+        const Rapture::PinDef *inputDef = def != nullptr && pin.slotIndex < def->inputs.size() ? &def->inputs[pin.slotIndex] : nullptr;
+        const bool integer = pin.type == Rapture::PinType::INT;
         rows.push_back({
             .label = constant ? std::string("Value") : pin.name,
-            .values = std::span<float>(&pin.value->v4[0], Rapture::Graph_pinTypeComponents(pin.type)),
-            .wholeNumbers = pin.type == Rapture::PinType::INT,
+            .values = integer ? std::span<float>() : std::span<float>(&pin.value->v4[0], Rapture::Graph_pinTypeComponents(pin.type)),
+            .integerValue = integer ? &pin.value->i : nullptr,
             .connected = isPinConnected(pinId),
+            .bounds = inputDef != nullptr ? PinType_fieldBounds(pin.type, inputDef->min, inputDef->max) : FieldBounds{},
         });
     }
     return rows;
@@ -1955,6 +2072,7 @@ Rapture::MaterialGraph NodeEditorPanel::buildGraph() const
 
     graph.name = "EditorGraph";
     graph.outputNodeId = outputNodeId;
+    graph.parameters = m_parameters;
 
     // A texture node is editor sugar: it lowers to a TEXTURE_SAMPLE, a synthesised TEXCOORD when its
     // uv is unconnected, and a SPLIT_VEC4 when its alpha is used. These maps redirect a lowered
@@ -1986,8 +2104,9 @@ Rapture::MaterialGraph NodeEditorPanel::buildGraph() const
             sample.id = sampleId;
             sample.type = GNT::TEXTURE_SAMPLE;
             sample.inputValues.resize(2);
-            sample.inputTextures.resize(1);
-            sample.inputTextures[0] = view.textureData->texture;
+            if (view.textureData->texture.get() != nullptr) {
+                sample.inputValues[0] = Rapture::PinValue(view.textureData->texture.get()->handle());
+            }
             graph.nodes.push_back(std::move(sample));
 
             // uv is the sample's second input, fed by a synthesised TEXCOORD when unconnected
@@ -2021,23 +2140,26 @@ Rapture::MaterialGraph NodeEditorPanel::buildGraph() const
         Rapture::GraphNode node;
         node.id = nodeId;
         node.type = view.type;
-        node.parameter = view.parameter;
+        node.parameterId = view.parameterId;
 
-        // every input's authored value is carried across, the compiler ignores it on wired pins
+        // a value still on its pin's default is left unset, so the pin takes the engine's default, and the compiler
+        // ignores a value on a wired pin
         const Rapture::NodeDefinition *def = Rapture::NodeRegistry::get(node.type);
         if (def != nullptr) {
             node.inputValues.resize(def->inputs.size());
             for (uint32_t i = 0; i < def->inputs.size(); ++i) {
                 uint32_t pinId = findPin(nodeId, false, i);
-                if (pinId != INVALID_PIN && m_pins[pinId].value != nullptr) {
+                if (pinId != INVALID_PIN && m_pins[pinId].value != nullptr && !Rapture::Graph_pinValuesEqual(*m_pins[pinId].value, def->inputs[i].defaultValue, def->inputs[i].type)) {
                     node.inputValues[i] = *m_pins[pinId].value;
                 }
             }
         }
 
         if (view.type == GNT::TEXTURE_SAMPLE && view.textureData != nullptr && view.textureData->texture.get() != nullptr) {
-            node.inputTextures.resize(1);
-            node.inputTextures[0] = view.textureData->texture;
+            if (node.inputValues.empty()) {
+                node.inputValues.resize(1);
+            }
+            node.inputValues[0] = Rapture::PinValue(view.textureData->texture.get()->handle());
         }
 
         graph.nodes.push_back(std::move(node));
@@ -2065,20 +2187,10 @@ Rapture::MaterialGraph NodeEditorPanel::buildGraph() const
     return graph;
 }
 
-static Rapture::BaseMaterial *s_baseMaterialOfInstanceAsset(const Rapture::AssetRef &instanceAsset)
-{
-    if (!instanceAsset) {
-        return nullptr;
-    }
-    Rapture::AMaterialInstance *instance = instanceAsset->as<Rapture::AMaterialInstance>();
-    return instance != nullptr ? instance->material().getBaseMaterial() : nullptr;
-}
-
 void NodeEditorPanel::compileGraph()
 {
-    Rapture::BaseMaterial *base = s_baseMaterialOfInstanceAsset(m_selectedMaterial);
-    if (base == nullptr) {
-        RP_WARN("No material is open to compile into");
+    if (m_readOnly || !m_baseMaterial) {
+        RP_WARN("No editable base material is open to compile into");
         m_onCompiled.fire(false, m_nodes.size());
         return;
     }
@@ -2089,7 +2201,7 @@ void NodeEditorPanel::compileGraph()
         return;
     }
 
-    if (!base->setGraph(std::move(graph))) {
+    if (!m_baseMaterial->setGraph(std::move(graph))) {
         RP_ERROR("Graph compile failed");
         m_onCompiled.fire(false, m_nodes.size());
         return;
@@ -2098,20 +2210,202 @@ void NodeEditorPanel::compileGraph()
     m_onCompiled.fire(true, m_nodes.size());
 }
 
-void NodeEditorPanel::saveBaseMaterial()
+void NodeEditorPanel::setNodeTitle(uint32_t nodeId, std::string_view title)
 {
-    if (!m_selectedMaterial) {
-        RP_WARN("No material is open to save");
+    NodeView &view = m_nodes.at(nodeId);
+    view.title = std::string(title);
+    if (view.titleLabel != nullptr) {
+        view.titleLabel->setText(view.title);
+    }
+}
+
+const Rapture::GraphParameter *NodeEditorPanel::findParameter(uint32_t parameterId) const
+{
+    auto it = std::find_if(m_parameters.begin(), m_parameters.end(),
+                           [parameterId](const Rapture::GraphParameter &parameter) { return parameter.id == parameterId; });
+    return it != m_parameters.end() ? &*it : nullptr;
+}
+
+Rapture::GraphParameter *NodeEditorPanel::findEditableParameter(uint32_t parameterId)
+{
+    if (m_readOnly) {
+        return nullptr;
+    }
+    auto it = std::find_if(m_parameters.begin(), m_parameters.end(),
+                           [parameterId](const Rapture::GraphParameter &parameter) { return parameter.id == parameterId; });
+    return it != m_parameters.end() ? &*it : nullptr;
+}
+
+static bool s_isParameterNameTaken(const std::vector<Rapture::GraphParameter> &parameters, std::string_view name)
+{
+    return std::any_of(parameters.begin(), parameters.end(), [name](const Rapture::GraphParameter &parameter) { return parameter.name == name; });
+}
+
+uint32_t NodeEditorPanel::addParameter(Rapture::PinType type)
+{
+    if (m_readOnly) {
+        return 0;
+    }
+
+    std::string name(NEW_PARAMETER_NAME);
+    for (uint32_t suffix = 1; s_isParameterNameTaken(m_parameters, name); ++suffix) {
+        name = std::string(NEW_PARAMETER_NAME) + "_" + std::to_string(suffix);
+    }
+
+    const uint32_t parameterId = m_nextParameterId++;
+    m_parameters.push_back({.id = parameterId, .name = std::move(name), .type = type});
+    m_onParametersChanged.fire();
+    selectParameter(parameterId);
+    return parameterId;
+}
+
+void NodeEditorPanel::renameParameter(uint32_t parameterId, std::string_view name)
+{
+    Rapture::GraphParameter *parameter = findEditableParameter(parameterId);
+    if (parameter == nullptr || parameter->name == name) {
         return;
     }
-    Rapture::AMaterialInstance *instance = m_selectedMaterial->as<Rapture::AMaterialInstance>();
-    Rapture::AssetHandle baseHandle = instance != nullptr ? instance->material().getBaseMaterialHandle() : Rapture::INVALID_ASSET_HANDLE;
-    const Rapture::AssetMetadata &metadata = Rapture::AssetManager::getAssetMetadata(baseHandle);
-    if (metadata.assetPath.empty()) {
-        RP_WARN("'{}' is a built-in material and has no file to save to", metadata.getName());
+    if (name.empty() || s_isParameterNameTaken(m_parameters, name)) {
+        RP_WARN("A parameter needs a name no other parameter of the graph uses, '{}' keeps its name", parameter->name);
+        m_onParametersChanged.fire();
         return;
     }
-    if (!Rapture::AssetManager::saveAsset(baseHandle, metadata.assetPath.parent_path())) {
-        RP_ERROR("could not save '{}'", metadata.getName());
+
+    parameter->name = std::string(name);
+    for (const auto &[nodeId, view] : m_nodes) {
+        if (view.parameterId == parameterId) {
+            setNodeTitle(nodeId, parameter->name);
+        }
     }
+    m_onParametersChanged.fire();
+}
+
+void NodeEditorPanel::setParameterType(uint32_t parameterId, Rapture::PinType type)
+{
+    Rapture::GraphParameter *parameter = findEditableParameter(parameterId);
+    if (parameter == nullptr || parameter->type == type) {
+        return;
+    }
+
+    parameter->type = type;
+    parameter->defaultValue = {};
+    parameter->min = std::nullopt;
+    parameter->max = std::nullopt;
+
+    std::vector<uint32_t> readers;
+    for (const auto &[nodeId, view] : m_nodes) {
+        if (view.parameterId == parameterId) {
+            readers.push_back(nodeId);
+        }
+    }
+    for (uint32_t nodeId : readers) {
+        changeNodeType(nodeId, Rapture::Graph_parameterNodeType(type));
+    }
+    m_onParametersChanged.fire();
+}
+
+void NodeEditorPanel::setParameterDefault(uint32_t parameterId, const Rapture::PinValue &value)
+{
+    Rapture::GraphParameter *parameter = findEditableParameter(parameterId);
+    if (parameter == nullptr) {
+        return;
+    }
+    parameter->defaultValue = Rapture::Graph_clampPinValue(value, parameter->type, parameter->min, parameter->max);
+    m_onParametersChanged.fire();
+}
+
+void NodeEditorPanel::setParameterRange(uint32_t parameterId, std::optional<Rapture::PinValue> min, std::optional<Rapture::PinValue> max)
+{
+    Rapture::GraphParameter *parameter = findEditableParameter(parameterId);
+    if (parameter == nullptr) {
+        return;
+    }
+    // a minimum the maximum would clamp lies above it in at least one component
+    if (min.has_value() && max.has_value() &&
+        !Rapture::Graph_pinValuesEqual(Rapture::Graph_clampPinValue(*min, parameter->type, std::nullopt, max), *min, parameter->type)) {
+        RP_WARN("'{}' needs a minimum no higher than its maximum, its range is left as it was", parameter->name);
+        m_onParametersChanged.fire();
+        return;
+    }
+
+    parameter->min = min;
+    parameter->max = max;
+    parameter->defaultValue = Rapture::Graph_clampPinValue(parameter->defaultValue, parameter->type, min, max);
+    m_onParametersChanged.fire();
+}
+
+void NodeEditorPanel::setParameterLocked(uint32_t parameterId, bool locked)
+{
+    Rapture::GraphParameter *parameter = findEditableParameter(parameterId);
+    if (parameter == nullptr || parameter->locked == locked) {
+        return;
+    }
+    parameter->locked = locked;
+    m_onParametersChanged.fire();
+}
+
+void NodeEditorPanel::removeParameter(uint32_t parameterId)
+{
+    if (findEditableParameter(parameterId) == nullptr) {
+        return;
+    }
+
+    std::vector<uint32_t> readers;
+    for (const auto &[nodeId, view] : m_nodes) {
+        if (view.parameterId == parameterId) {
+            readers.push_back(nodeId);
+        }
+    }
+    for (uint32_t nodeId : readers) {
+        deleteNode(nodeId);
+    }
+
+    std::erase_if(m_parameters, [parameterId](const Rapture::GraphParameter &parameter) { return parameter.id == parameterId; });
+    if (m_selectedParameterId == parameterId) {
+        setSelectedParameter(0);
+    }
+    m_onParametersChanged.fire();
+    m_onNodeEdited.fire(0);
+}
+
+void NodeEditorPanel::dropParameterNode(uint32_t parameterId, Amethyst::vec2 screenPoint)
+{
+    if (m_readOnly || m_canvas == nullptr || findParameter(parameterId) == nullptr) {
+        return;
+    }
+
+    const Amethyst::vec2 canvasPoint = m_canvas->toLayout(screenPoint);
+    const Amethyst::vec2 canvasMin = m_canvas->absolutePosition;
+    const Amethyst::vec2 canvasMax = canvasMin + m_canvas->absoluteSize;
+    if (canvasPoint.x < canvasMin.x || canvasPoint.y < canvasMin.y || canvasPoint.x >= canvasMax.x || canvasPoint.y >= canvasMax.y) {
+        return;
+    }
+
+    const uint32_t nodeId = spawnParameterNode(parameterId, m_content->toLayout(screenPoint) - m_content->absolutePosition);
+    selectNode(nodeId, false);
+    m_onNodeEdited.fire(nodeId);
+}
+
+uint32_t NodeEditorPanel::spawnParameterNode(uint32_t parameterId, Amethyst::vec2 canvasPos)
+{
+    const Rapture::GraphParameter &parameter = *findParameter(parameterId);
+    const uint32_t nodeId = spawnNode(Rapture::Graph_parameterNodeType(parameter.type), canvasPos);
+    m_nodes.at(nodeId).parameterId = parameterId;
+    setNodeTitle(nodeId, parameter.name);
+    return nodeId;
+}
+
+void NodeEditorPanel::selectParameter(uint32_t parameterId)
+{
+    clearSelection();
+    setSelectedParameter(parameterId);
+}
+
+void NodeEditorPanel::setSelectedParameter(uint32_t parameterId)
+{
+    if (m_selectedParameterId == parameterId) {
+        return;
+    }
+    m_selectedParameterId = parameterId;
+    m_onParameterSelected.fire(parameterId);
 }
