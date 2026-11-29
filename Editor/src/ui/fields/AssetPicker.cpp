@@ -317,11 +317,9 @@ void AssetPicker::applySelection()
     const Rapture::AssetType expected = expectedType();
     const std::string expectedLabel = expected == Rapture::ASSET_NONE ? std::string() : Asset_labelForType(expected);
 
-    m_nameLabel->removeClass(MISSING_NAME_CLASS);
-    m_typeLabel->removeClass(EXPECTED_TYPE_CLASS);
-
     if (m_selected == Rapture::INVALID_ASSET_HANDLE) {
         m_thumbnail->showEmpty(expected);
+        m_nameLabel->removeClass(MISSING_NAME_CLASS);
         m_nameLabel->setBaseProperties({.visible = false});
         m_typeLabel->addClass(EXPECTED_TYPE_CLASS);
         m_typeLabel->setText(expectedLabel);
@@ -331,6 +329,7 @@ void AssetPicker::applySelection()
 
     m_nameLabel->setBaseProperties({.visible = true});
     m_removeButton->setBaseProperties({.visible = m_config.allowsEmpty});
+    m_typeLabel->removeClass(EXPECTED_TYPE_CLASS);
 
     const Rapture::AssetMetadata &metadata = Rapture::AssetManager::getAssetMetadata(m_selected);
     if (metadata.assetType == Rapture::ASSET_NONE) {
@@ -343,6 +342,7 @@ void AssetPicker::applySelection()
     }
 
     m_thumbnail->showAsset(metadata.assetType, metadata.authoredClass);
+    m_nameLabel->removeClass(MISSING_NAME_CLASS);
     m_nameLabel->setText(metadata.name);
     m_typeLabel->setText(Asset_labelForType(metadata.assetType, metadata.authoredClass));
 }

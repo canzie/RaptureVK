@@ -8,6 +8,7 @@
 #include "ui/controls/IconLabelButton.h"
 #include "ui/controls/SearchField.h"
 #include "ui/menus/ContextMenuItems.h"
+#include <rapture/core/utils/TracyProfiler.h>
 #include <rapture/assets/asset_manager/AssetManager.h>
 #include <rapture/core/utils/rp_assert.h>
 #include <rapture/core/ecs/entity_accessor.h>
@@ -288,6 +289,8 @@ void OutlinerPanel::setScene(Rapture::Scene *scene)
 
 void OutlinerPanel::onUpdate(float dt)
 {
+    RAPTURE_PROFILE_FUNCTION();
+
     (void)dt;
 
     if (m_pendingDeleteInstance != nullptr) {

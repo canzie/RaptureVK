@@ -516,7 +516,7 @@ TEST_F(MaterialGraphCompilerTest, CompilesATerrainGraphAgainstTheTerrainInputs)
 {
     MaterialGraph graph = makeGraphWithSink("Terrain");
     graph.domain = Rapture::GD_TERRAIN;
-    graph.nodes.push_back({.id = 1, .type = GN::TERRAIN_LOD});
+    graph.nodes.push_back({.id = 1, .type = GN::TERRAIN_CURVATURE});
     graph.connections = {{1, 0, SINK_ID, SINK_PIN_ROUGHNESS}};
 
     CompileResult result = compileGraph(graph);
@@ -525,8 +525,8 @@ TEST_F(MaterialGraphCompilerTest, CompilesATerrainGraphAgainstTheTerrainInputs)
 
     const std::string &glsl = result.functions[Rapture::GP_GBUFFER].glslBody;
     EXPECT_EQ(glsl.rfind("TerrainSurfaceData surf;\n", 0), 0u) << glsl;
-    EXPECT_NE(glsl.find("int _n0=int(si.lod);"), std::string::npos) << glsl;
-    EXPECT_NE(glsl.find("surf.roughness=float(_n0);"), std::string::npos) << glsl;
+    EXPECT_NE(glsl.find("float _n0=si.curvature;"), std::string::npos) << glsl;
+    EXPECT_NE(glsl.find("surf.roughness=_n0;"), std::string::npos) << glsl;
 }
 
 TEST_F(MaterialGraphCompilerTest, RejectsANodeReadingAnInputItsDomainDoesNotProvide)

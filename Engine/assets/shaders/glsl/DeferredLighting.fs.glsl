@@ -33,6 +33,9 @@ layout(location = 0) in vec2 fragTexCoord;
 
 #define CASCADE_BLEND_WIDTH_PERCENT 0.15
 
+// How far a receiver is pushed along its normal before a cascade lookup, in shadow map texels
+#define SHADOW_NORMAL_OFFSET_TEXELS 1.5
+
 // Debug: tint each pixel by the DDGI base-probe grid cell it falls into (checkerboard
 // per axis), to check whether an irradiance artifact lines up with a probe cell boundary.
 #define DEBUG_DDGI_PROBE_GRID 0
@@ -193,9 +196,23 @@ vec2 receiverPlaneDepthGradient(mat4 lightMatrix, vec3 normal) {
                 duv1.x * alongBitangent.z - duv2.x * alongTangent.z) * invDet;
 }
 
+// World distance a receiver is pushed along its normal before a cascade lookup, so a surface sloped
+// away from the light does not shadow itself where it spans several depths within one texel
+float cascadeNormalOffset(mat4 lightMatrix, vec3 normal, vec3 lightDir, uint textureHandle) {
+    float resolution = float(textureSize(gShadowArrays[textureHandle], 0).x);
+    float worldUnitsPerNdc = 1.0 / length(vec3(lightMatrix[0][0], lightMatrix[1][0], lightMatrix[2][0]));
+    float texelWorldSize = 2.0 * worldUnitsPerNdc / resolution;
+    float slope = 1.0 - clamp(dot(normal, lightDir), 0.0, 1.0);
+    return texelWorldSize * SHADOW_NORMAL_OFFSET_TEXELS * slope;
+}
+
 // Helper function to calculate shadow for a specific cascade - this contains the PCF shadow mapping logic
 float calculateShadowForCascade(vec3 fragPosWorld, vec3 normal, vec3 lightDir, ShadowGPUData shadowInfo,
                               mat4 lightMatrix, int cascadeIndex) {
+    if (shadowInfo.cascadeCount > 1) {
+        fragPosWorld += normal * cascadeNormalOffset(lightMatrix, normal, lightDir, shadowInfo.textureHandle);
+    }
+
     // Transform fragment position from world space to light clip space
     vec4 fragPosLightSpace = lightMatrix * vec4(fragPosWorld, 1.0);
 

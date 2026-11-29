@@ -8,6 +8,7 @@
 
 #include <filesystem>
 #include <functional>
+#include <string>
 
 class ImportPanel {
   public:
@@ -25,7 +26,23 @@ class ImportPanel {
 
   private:
     void build(void);
+
+    /**
+     * @brief Adds the rows that import an image as a terrain heightmap, below the output rows
+     * @param root The scope the rows are added to
+     */
+    void buildTerrainRows(Amethyst::UIScope &root);
+
     void doImport(void);
+
+    /**
+     * @brief Writes the source image as a terrain asset, using the heightmap rows
+     * @param output The folder the asset is written into
+     * @param name The asset's name
+     * @return True if the terrain was written
+     */
+    bool importTerrain(const std::filesystem::path &output, const std::string &name);
+
     void close(void);
 
     std::filesystem::path m_path;
@@ -34,12 +51,17 @@ class ImportPanel {
     Amethyst::Popup *m_popup = nullptr;
     Amethyst::Frame *m_titleBar = nullptr;
     Amethyst::TextInput *m_outputInput = nullptr;
+    Amethyst::TextInput *m_sampleSpacingInput = nullptr;
+    Amethyst::TextInput *m_minHeightInput = nullptr;
+    Amethyst::TextInput *m_maxHeightInput = nullptr;
     Amethyst::EventConnection m_popupDestroyConn;
 
     Amethyst::TickHandle m_tick;
     bool m_importRequested = false;
     bool m_closeRequested = false;
     bool m_createSubfolder = true;
+    bool m_sourceIsImage = false;
+    bool m_importAsTerrain = false;
 };
 
 #endif // RAPTURE__IMPORT_PANEL_H

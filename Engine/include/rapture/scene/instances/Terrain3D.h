@@ -1,13 +1,15 @@
 #ifndef RAPTURE__TERRAIN3D_H
 #define RAPTURE__TERRAIN3D_H
 
-#include <rapture/renderer/generators/terrain/TerrainTypes.h>
+#include <rapture/assets/asset_manager/AssetCommon.h>
 #include <rapture/scene/instances/Node3D.h>
 
 namespace Rapture {
 
 /**
- * @brief A generated heightfield, streamed in chunks around the camera.
+ * @brief A terrain asset placed in the scene, its ground starting at this object's position
+ *
+ * Only the position applies, rotation and scale leave the terrain as it is.
  */
 class Terrain3D : public Node3D {
   public:
@@ -16,19 +18,19 @@ class Terrain3D : public Node3D {
     static const TypeInfo &staticType();
     const TypeInfo &type() const override;
 
-    const TerrainConfig &config() const;
+    AssetHandle terrain() const { return m_terrain; }
 
     /**
-     * @brief Rebuilds the terrain from a new configuration
-     * @param config The grid and heightmap settings to generate from
+     * @brief Places a terrain asset at this object
+     * @param terrain The terrain asset, or INVALID_ASSET_HANDLE for none
      */
-    void setConfig(const TerrainConfig &config);
-
-    bool isEnabled() const;
-    void setEnabled(bool enabled);
+    void setTerrain(AssetHandle terrain);
 
     void serialize(WriteNode node) const override;
     void deserialize(ReadNode node) override;
+
+  private:
+    AssetHandle m_terrain = INVALID_ASSET_HANDLE;
 };
 
 } // namespace Rapture

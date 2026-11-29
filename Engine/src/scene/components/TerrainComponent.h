@@ -1,33 +1,18 @@
-#ifndef RAPTURE__TERRAINCOMPONENT_H
-#define RAPTURE__TERRAINCOMPONENT_H
+#ifndef RAPTURE__TERRAIN_COMPONENT_H
+#define RAPTURE__TERRAIN_COMPONENT_H
 
-#include "renderer/generators/terrain/TerrainGenerator.h"
-
-#include <memory>
+#include <rapture/assets/terrains/ATerrain.h>
+#include <rapture/core/utils/Ref.h>
 
 namespace Rapture {
 
+/**
+ * @brief A terrain drawn at its entity's position
+ */
 struct TerrainComponent {
-    std::unique_ptr<TerrainGenerator> generator = nullptr;
-    bool isEnabled = false;
-    bool renderChunkBounds = false;
-    int32_t forcedLOD = -1;
-
-    TerrainComponent()
-    {
-        generator = std::make_unique<TerrainGenerator>();
-        generator->init({});
-        generator->generateDefaultNoiseTextures();
-    }
-
-    TerrainComponent(const TerrainConfig &config)
-    {
-        generator = std::make_unique<TerrainGenerator>();
-        generator->init(config);
-        generator->generateDefaultNoiseTextures();
-    }
+    Ref<ATerrain> terrain;
 };
 
 } // namespace Rapture
 
-#endif // RAPTURE__TERRAINCOMPONENT_H
+#endif // RAPTURE__TERRAIN_COMPONENT_H

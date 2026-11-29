@@ -78,8 +78,8 @@ void ShadowRenderer::recordSecondaries(const RenderPassContext &context, JobCont
     }
 
     for (CascadedShadowMap *cascadedShadowMap : context.cascadedShadows->getMaps()) {
-        CommandBufferLease shadowBuffer = cascadedShadowMap->recordSecondary(activeScene, context.frameInFlight, context.terrain,
-                                                                             context.cascadedShadows->getCameraPosition());
+        CommandBufferLease shadowBuffer =
+            cascadedShadowMap->recordSecondary(activeScene, context.frameInFlight, context.cascadedShadows->getCameraPosition());
         if (shadowBuffer.isValid()) {
             m_recordedCascades.push_back({cascadedShadowMap, std::move(shadowBuffer)});
         }

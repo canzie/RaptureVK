@@ -147,10 +147,6 @@ enum class GraphNodeType {
 
     TERRAIN_HEIGHT,
     TERRAIN_CURVATURE,
-    TERRAIN_LOD,
-    TERRAIN_EROSION,
-    TERRAIN_CONTINENTALNESS,
-    TERRAIN_PEAKS_VALLEYS,
 
     SURFACE_OUTPUT,
 };
@@ -172,8 +168,7 @@ enum class GraphNodeType {
                                         X(COMBINE_VEC4) X(SPLIT_VEC2) X(SPLIT_VEC3) X(SPLIT_VEC4) X(NORMAL_MAP) X(NORMAL_MAP_RG)  \
                                             X(LUMINANCE) X(REMAP_FLOAT) X(SLOPE) X(FACING_ANGLE) X(TRIPLANAR_SAMPLE)              \
                                                 X(TRIPLANAR_NORMAL) X(HEIGHT_BLEND_WEIGHT) X(TERRAIN_HEIGHT) X(TERRAIN_CURVATURE) \
-                                                    X(TERRAIN_LOD) X(TERRAIN_EROSION) X(TERRAIN_CONTINENTALNESS)                  \
-                                                        X(TERRAIN_PEAKS_VALLEYS) X(SURFACE_OUTPUT)
+                                                    X(SURFACE_OUTPUT)
 
 /**
  * @brief A pin value stored as the type the pin uses

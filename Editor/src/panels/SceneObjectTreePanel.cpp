@@ -7,6 +7,7 @@
 #include "ui/AssetVisuals.h"
 #include "ui/controls/SearchField.h"
 #include "ui/menus/ContextMenuItems.h"
+#include <rapture/core/utils/TracyProfiler.h>
 #include <rapture/core/utils/rp_assert.h>
 #include <rapture/scene/Scene.h>
 #include <rapture/scene/instances/SceneObject.h>
@@ -149,6 +150,8 @@ void SceneObjectTreePanel::setupTree(Amethyst::UIScope &scope)
 
 void SceneObjectTreePanel::onUpdate(float dt)
 {
+    RAPTURE_PROFILE_FUNCTION();
+
     (void)dt;
 
     if (m_pendingDeleteObject != nullptr) {

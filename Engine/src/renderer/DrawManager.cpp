@@ -7,7 +7,7 @@
 #include "core/jobs/JobCommon.h"
 #include "core/jobs/JobSystem.h"
 #include "renderer/Renderer.h"
-#include "scene/components/TerrainComponent.h"
+#include "renderer/terrain/TerrainDrawList.h"
 #include <rapture/app/Application.h>
 #include <rapture/core/utils/Log.h>
 #include <rapture/core/utils/TracyProfiler.h>
@@ -37,6 +37,7 @@ DrawManager::DrawManager(RenderContext renderContext, const DrawManagerConfig &c
     createSharedTextures();
 
     m_cameraDrawList = std::make_unique<FrustumDrawList>(m_renderContext, m_config.framesInFlight);
+    m_cameraTerrainDrawList = std::make_unique<TerrainDrawList>(m_renderContext, m_config.framesInFlight);
     m_cascadedShadows = std::make_unique<ViewCascadedShadows>(m_renderContext, m_config.framesInFlight);
 
     if (m_swapChain != nullptr) {
@@ -53,6 +54,7 @@ DrawManager::~DrawManager()
     }
 
     m_cameraDrawList.reset();
+    m_cameraTerrainDrawList.reset();
     m_cascadedShadows.reset();
     m_depthTextures.clear();
     m_sceneRenderTarget.reset();
@@ -134,6 +136,12 @@ void DrawManager::collectCameraDrawList(Scene &scene, ecs::EntityAccessor camera
     }
 
     m_cameraDrawList->collect(scene, frustum, m_currentFrame);
+
+    glm::vec3 cameraPosition(0.0f);
+    if (const TransformComponent *cameraTransform = camera.isValid() ? camera.tryRead<TransformComponent>() : nullptr) {
+        cameraPosition = transform::translation(cameraTransform->world);
+    }
+    m_cameraTerrainDrawList->collect(scene, frustum, cameraPosition, m_currentFrame);
 }
 
 void DrawManager::addRenderer(std::unique_ptr<Renderer> renderer, DrawPhase phase, uint32_t order)
@@ -207,18 +215,6 @@ void DrawManager::recordComposite(const RenderPassContext &context, CommandBuffe
     m_compositePass->beginRendering(context, commandBuffer);
     commandBuffer->executeSecondary(std::move(secondary));
     m_compositePass->endRendering(commandBuffer);
-}
-
-TerrainGenerator *DrawManager::findTerrain(Scene &scene)
-{
-    for (auto [entity, terrainComp] : scene.getRegistry().read<TerrainComponent>()) {
-        if (terrainComp.generator && terrainComp.isEnabled && terrainComp.generator->isInitialized()) {
-            return terrainComp.generator.get();
-        }
-        break;
-    }
-
-    return nullptr;
 }
 
 bool DrawManager::hasRenderers() const
@@ -362,7 +358,6 @@ void DrawManager::recordFrame(CommandBuffer *commandBuffer, Scene &scene, ecs::E
 
         m_sharedTargets.depthStencil = m_depthTextures[m_currentFrame].get();
         m_sharedTargets.sceneColorHdr = m_sceneColorHdrTextures[m_currentFrame].get();
-        scene.updateTerrainStreaming(camera, m_currentFrame);
         collectCameraDrawList(scene, camera);
         m_cascadedShadows->update(scene, camera, m_currentFrame);
 
@@ -372,8 +367,8 @@ void DrawManager::recordFrame(CommandBuffer *commandBuffer, Scene &scene, ecs::E
         context.renderTarget = m_sceneRenderTarget.get();
         context.targets = &m_sharedTargets;
         context.settings = &settings;
-        context.terrain = findTerrain(scene);
         context.cameraDrawList = m_cameraDrawList.get();
+        context.cameraTerrainDrawList = m_cameraTerrainDrawList.get();
         context.cascadedShadows = m_cascadedShadows.get();
         context.frameInFlight = m_currentFrame;
         context.imageIndex = imageIndex;

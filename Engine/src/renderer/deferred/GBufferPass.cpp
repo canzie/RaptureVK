@@ -3,14 +3,13 @@
 #include "assets/materials/MaterialPipelineManager.h"
 #include "gpu/descriptors/DescriptorManager.h"
 
-#include "renderer/generators/terrain/TerrainGenerator.h"
+#include "renderer/terrain/TerrainDrawList.h"
 #include <rapture/app/Application.h>
 #include <rapture/assets/materials/Material.h>
 #include <rapture/assets/materials/MaterialInstance.h>
 #include <rapture/core/ecs/entity_accessor.h>
 #include <rapture/core/utils/EnginePaths.h>
 #include <rapture/core/utils/TracyProfiler.h>
-#include <rapture/renderer/generators/terrain/TerrainTypes.h>
 #include <rapture/scene/components/Components.h>
 #include <rapture/scene/render_data/SceneRenderData.h>
 
@@ -32,16 +31,12 @@ struct GBufferPushConstants {
 struct TerrainGBufferPushConstants {
     uint32_t cameraSSBOIndex;
     uint32_t cameraSlotIndex;
-    uint32_t chunkDataBufferIndex;
-    uint32_t continentalnessIndex; // Also used for single heightmap when useMultiNoise = 0
-    uint32_t erosionIndex;
-    uint32_t peaksValleysIndex;
-    uint32_t splineCurveIndex;
-    uint32_t useMultiNoise;
-    uint32_t lodResolution;
-    float heightScale;
-    float terrainWorldSize;
+    uint32_t terrainInfoBufferIndex;
+    uint32_t patchBufferIndex;
     uint32_t materialIndex;
+    uint32_t padding[3];
+    glm::vec4 origin;
+    glm::vec4 lodOrigin;
 };
 
 static constexpr uint32_t GBUFFER_ATTACHMENT_COUNT = 4;
@@ -253,12 +248,7 @@ CommandBufferLease GBufferPass::record(const RenderPassContext &context, const S
 {
     RAPTURE_PROFILE_FUNCTION();
 
-    Scene &activeScene = *context.scene;
-    ecs::EntityAccessor camera = context.camera;
-    TerrainGenerator *terrain = context.terrain;
-    uint32_t currentFrame = context.frameInFlight;
-
-    m_currentFrame = currentFrame;
+    m_currentFrame = context.frameInFlight;
 
     auto &app = Application::getInstance();
     auto &vc = app.getVulkanContext();
@@ -268,9 +258,7 @@ CommandBufferLease GBufferPass::record(const RenderPassContext &context, const S
 
     commandBuffer->beginSecondary(inheritance);
 
-    if (terrain && terrain->isInitialized()) {
-        recordTerrainCommands(commandBuffer, activeScene, camera, *terrain, currentFrame);
-    }
+    recordTerrainCommands(commandBuffer, context);
 
     recordEntityCommands(commandBuffer, context);
 
@@ -474,116 +462,73 @@ void GBufferPass::bindGBufferTexturesToBindlessSet()
     }
 }
 
-void GBufferPass::recordTerrainCommands(CommandBuffer *commandBuffer, Scene &activeScene, ecs::EntityAccessor camera,
-                                        TerrainGenerator &terrain, uint32_t currentFrame)
+void GBufferPass::recordTerrainCommands(CommandBuffer *commandBuffer, const RenderPassContext &context)
 {
-    (void)activeScene;
     RAPTURE_PROFILE_FUNCTION();
 
-    if (!terrain.isInitialized()) {
+    const TerrainDrawList *terrainDrawList = context.cameraTerrainDrawList;
+    if (terrainDrawList == nullptr || !context.camera.isValid()) {
         return;
     }
 
-    if (!camera.isValid()) {
+    const uint32_t currentFrame = context.frameInFlight;
+    std::span<const TerrainDrawList::TerrainDraw> draws = terrainDrawList->getDraws(currentFrame);
+    if (draws.empty()) {
         return;
     }
 
-    auto *cameraComp = camera.tryRead<CameraComponent>();
-    if (cameraComp == nullptr) {
+    const TransformComponent *cameraTransform = context.camera.tryRead<TransformComponent>();
+    if (cameraTransform == nullptr) {
         return;
     }
 
-    // Without a material there is no graph to shade with, and the index would read past the buffer
-    uint32_t materialIndex = terrain.getMaterialIndex();
-    if (materialIndex == UINT32_MAX) {
-        return;
-    }
+    SceneRenderData &renderData = *context.scene->getRenderData();
+    uint32_t cameraSlot = renderData.getCameraSlot(context.camera.getEntity());
 
-    GraphicsPipeline *terrainPipeline = MaterialManager::getPipelineManager().getPipeline<GraphicsPipeline>(
-        terrain.getMaterial()->getData().graphId, s_terrainPipelineKind);
-    if (terrainPipeline == nullptr) {
-        return;
-    }
+    TerrainGBufferPushConstants pushConstants{};
+    pushConstants.cameraSSBOIndex = renderData.getCameras().getDescriptorIndex(currentFrame);
+    pushConstants.cameraSlotIndex = cameraSlot != UINT32_MAX ? cameraSlot : 0;
+    pushConstants.patchBufferIndex = terrainDrawList->getPatchBufferIndex(currentFrame);
+    pushConstants.lodOrigin = glm::vec4(transform::translation(cameraTransform->world), 1.0f);
 
-    terrainPipeline->bind(commandBuffer->getCommandBufferVk());
+    VkCommandBuffer cmd = commandBuffer->getCommandBufferVk();
 
-    auto &app = Application::getInstance();
-    auto &vc = app.getVulkanContext();
-    if (vc.isExtendedDynamicState3Enabled() && vc.vkCmdSetPolygonModeEXT) {
-        VkPolygonMode mode = terrain.isWireframe() ? VK_POLYGON_MODE_LINE : VK_POLYGON_MODE_FILL;
-        vc.vkCmdSetPolygonModeEXT(commandBuffer->getCommandBufferVk(), mode);
-    }
+    VkViewport viewport{0.0f, 0.0f, m_width, m_height, 0.0f, 1.0f};
+    vkCmdSetViewport(cmd, 0, 1, &viewport);
 
-    VkViewport viewport{};
-    viewport.x = 0.0f;
-    viewport.y = 0.0f;
-    viewport.width = static_cast<float>(m_width);
-    viewport.height = static_cast<float>(m_height);
-    viewport.minDepth = 0.0f;
-    viewport.maxDepth = 1.0f;
-    vkCmdSetViewport(commandBuffer->getCommandBufferVk(), 0, 1, &viewport);
+    VkRect2D scissor{{0, 0}, {static_cast<uint32_t>(m_width), static_cast<uint32_t>(m_height)}};
+    vkCmdSetScissor(cmd, 0, 1, &scissor);
 
-    VkRect2D scissor{};
-    scissor.offset = {0, 0};
-    scissor.extent = {static_cast<uint32_t>(m_width), static_cast<uint32_t>(m_height)};
-    vkCmdSetScissor(commandBuffer->getCommandBufferVk(), 0, 1, &scissor);
+    VulkanContext &vc = Application::getInstance().getVulkanContext();
+    const bool polygonModeIsDynamic = vc.isExtendedDynamicState3Enabled() && vc.vkCmdSetPolygonModeEXT != nullptr;
 
-    m_rc->descriptorManager->bindSet(0, commandBuffer, *terrainPipeline); // Camera + chunk data SSBOs
-    m_rc->descriptorManager->bindSet(1, commandBuffer, *terrainPipeline); // Materials
-    m_rc->descriptorManager->bindSet(3, commandBuffer, *terrainPipeline); // Bindless textures
-
-    const auto &terrainConfig = terrain.getConfig();
-
-    uint32_t chunkDataBufferIndex = terrain.getChunkDataBuffer()->getBindlessIndex();
-    uint32_t continentalnessIndex = terrain.getNoiseTexture(CONTINENTALNESS)->getBindlessIndex();
-    uint32_t erosionIndex = 0;
-    uint32_t peaksValleysIndex = 0;
-    uint32_t splineCurveIndex = 0;
-
-    if (terrainConfig.hmType == HM_CEPV) {
-        erosionIndex = terrain.getNoiseTexture(EROSION)->getBindlessIndex();
-        peaksValleysIndex = terrain.getNoiseTexture(PEAKS_VALLEYS)->getBindlessIndex();
-        splineCurveIndex = terrain.getSplineCurveTexture()->getBindlessIndex();
-    }
-    auto *cullBuffers = terrain.getCullBuffers(currentFrame);
-    if (!cullBuffers || !cullBuffers->drawCountBuffer) {
-        return;
-    }
-
-    VkBuffer countBuffer = cullBuffers->drawCountBuffer->getBufferVk();
-
-    for (uint32_t lod = 0; lod < TERRAIN_LOD_COUNT; ++lod) {
-        if (!cullBuffers->indirectBuffers[lod]) {
+    MaterialPipelineManager &materialPipelines = MaterialManager::getPipelineManager();
+    for (const TerrainDrawList::TerrainDraw &draw : draws) {
+        GraphicsPipeline *pipeline = nullptr;
+        {
+            RAPTURE_PROFILE_SCOPE("Terrain Pipeline Lookup");
+            pipeline = materialPipelines.getPipeline<GraphicsPipeline>(draw.materialGraphId, s_terrainPipelineKind);
+        }
+        if (pipeline == nullptr) {
             continue;
         }
 
-        vkCmdBindIndexBuffer(commandBuffer->getCommandBufferVk(), terrain.getIndexBuffer(lod), 0, VK_INDEX_TYPE_UINT32);
+        RAPTURE_PROFILE_SCOPE("Terrain Draw");
+        pipeline->bind(cmd);
+        if (polygonModeIsDynamic) {
+            vc.vkCmdSetPolygonModeEXT(cmd, VK_POLYGON_MODE_FILL);
+        }
+        m_rc->descriptorManager->bindSet(0, commandBuffer, *pipeline);
+        m_rc->descriptorManager->bindSet(1, commandBuffer, *pipeline);
+        m_rc->descriptorManager->bindSet(3, commandBuffer, *pipeline);
 
-        TerrainGBufferPushConstants pc{};
-        auto &terrainRenderData = *(activeScene.getRenderData());
-        pc.cameraSSBOIndex = terrainRenderData.getCameras().getDescriptorIndex(currentFrame);
-        uint32_t cameraSlot = terrainRenderData.getCameraSlot(camera.getEntity());
-        pc.cameraSlotIndex = (cameraSlot != UINT32_MAX) ? cameraSlot : 0;
-        pc.chunkDataBufferIndex = chunkDataBufferIndex;
-        pc.continentalnessIndex = continentalnessIndex;
-        pc.erosionIndex = erosionIndex;
-        pc.peaksValleysIndex = peaksValleysIndex;
-        pc.splineCurveIndex = splineCurveIndex;
-        pc.useMultiNoise = terrainConfig.hmType == HM_CEPV ? 1u : 0u;
-        pc.lodResolution = getTerrainLODResolution(lod);
-        pc.heightScale = terrainConfig.heightScale;
-        pc.terrainWorldSize = terrainConfig.terrainWorldSize;
-        pc.materialIndex = materialIndex;
+        pushConstants.terrainInfoBufferIndex = draw.terrainInfoBufferIndex;
+        pushConstants.materialIndex = draw.materialIndex;
+        pushConstants.origin = glm::vec4(draw.origin, 1.0f);
+        vkCmdPushConstants(cmd, pipeline->getPipelineLayoutVk(), pipeline->getPushConstantStages(), 0,
+                           sizeof(TerrainGBufferPushConstants), &pushConstants);
 
-        vkCmdPushConstants(commandBuffer->getCommandBufferVk(), terrainPipeline->getPipelineLayoutVk(),
-                           terrainPipeline->getPushConstantStages(), 0, sizeof(TerrainGBufferPushConstants), &pc);
-
-        VkBuffer indirectBuffer = cullBuffers->indirectBuffers[lod]->getBufferVk();
-        VkDeviceSize countOffset = lod * sizeof(uint32_t);
-        uint32_t maxDrawCount = cullBuffers->indirectCapacities[lod];
-
-        vkCmdDrawIndexedIndirectCount(commandBuffer->getCommandBufferVk(), indirectBuffer, 0, countBuffer, countOffset,
-                                      maxDrawCount, sizeof(VkDrawIndexedIndirectCommand));
+        vkCmdDraw(cmd, TerrainDrawList::getPatchVertexCount(), draw.patchCount, 0, draw.firstPatch);
     }
 }
 

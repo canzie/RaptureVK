@@ -111,13 +111,19 @@ void AssetThumbnail::showMissing(Rapture::AssetType expectedType)
     applyTypeBar(expectedType);
 }
 
+static void s_setClassPresent(Amethyst::UIObject &object, std::string_view styleClass, bool present)
+{
+    if (present) {
+        object.addClass(styleClass);
+    } else {
+        object.removeClass(styleClass);
+    }
+}
+
 void AssetThumbnail::applyBase(std::string_view baseClass, bool checkered)
 {
-    m_base->removeClass(EMPTY_BASE_CLASS);
-    m_base->removeClass(MISSING_BASE_CLASS);
-    if (!baseClass.empty()) {
-        m_base->addClass(baseClass);
-    }
+    s_setClassPresent(*m_base, EMPTY_BASE_CLASS, baseClass == EMPTY_BASE_CLASS);
+    s_setClassPresent(*m_base, MISSING_BASE_CLASS, baseClass == MISSING_BASE_CLASS);
 
     m_squares->setBaseProperties({.visible = checkered});
     m_offsetSquares->setBaseProperties({.visible = checkered});
@@ -128,11 +134,8 @@ void AssetThumbnail::applyPicture(const char *svg, float share, std::string_view
     m_picture->setSvg(svg);
     m_picture->setBaseProperties({.size = Amethyst::UDim2::fromOffset(m_size * share, m_size * share)});
 
-    m_picture->removeClass(PLUS_PICTURE_CLASS);
-    m_picture->removeClass(STRIPES_PICTURE_CLASS);
-    if (!pictureClass.empty()) {
-        m_picture->addClass(pictureClass);
-    }
+    s_setClassPresent(*m_picture, PLUS_PICTURE_CLASS, pictureClass == PLUS_PICTURE_CLASS);
+    s_setClassPresent(*m_picture, STRIPES_PICTURE_CLASS, pictureClass == STRIPES_PICTURE_CLASS);
 }
 
 void AssetThumbnail::applyTypeBar(Rapture::AssetType type)

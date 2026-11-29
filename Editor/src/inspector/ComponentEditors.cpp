@@ -378,6 +378,30 @@ void StaticMesh3DEditor::sync(const Rapture::ecs::EntityAccessor &entity)
     }
 }
 
+void Terrain3DEditor::buildBody(Amethyst::CollapsibleHeaderScope &ch)
+{
+    fieldTable(ch, [this](Amethyst::TableScope &t) {
+        rowAssetPicker(t, "Terrain", m_terrainPicker, {.types = {Rapture::ASSET_TERRAIN}}, [this](Rapture::AssetHandle handle) {
+            if (m_node != nullptr) {
+                m_node->setTerrain(handle);
+            }
+        });
+    });
+}
+
+void Terrain3DEditor::sync(const Rapture::ecs::EntityAccessor &entity)
+{
+    Rapture::Terrain3D *previous = m_node;
+    m_node = s_instanceAs<Rapture::Terrain3D>(m_scene, entity);
+    if (m_node == nullptr) {
+        return;
+    }
+
+    if (previous != m_node && m_terrainPicker.has_value()) {
+        m_terrainPicker->setAsset(m_node->terrain());
+    }
+}
+
 void SkeletalMesh3DEditor::buildBody(Amethyst::CollapsibleHeaderScope &ch)
 {
     fieldTable(ch, [this](Amethyst::TableScope &t) {
@@ -862,6 +886,12 @@ void CascadedShadowEditor::buildBody(Amethyst::CollapsibleHeaderScope &ch)
             auto csc = m_entity.write<Rapture::CascadedShadowComponent>();
             csc->lambda = std::clamp(v, 0.0f, 1.0f);
         });
+        rowDragFloat(t, "Shadow Distance", &m_shadowDistance, 1.0, 1.0, 100000.0, {}, [this](double v) {
+            if (!m_entity.isValid() || !m_entity.has<Rapture::CascadedShadowComponent>()) {
+                return;
+            }
+            m_entity.write<Rapture::CascadedShadowComponent>()->shadowDistance = static_cast<float>(v);
+        });
     });
 }
 
@@ -873,6 +903,7 @@ void CascadedShadowEditor::sync(const Rapture::ecs::EntityAccessor &entity)
     const auto &csc = entity.read<Rapture::CascadedShadowComponent>();
     m_isActive = csc.isActive;
     m_lambda = csc.lambda;
+    m_shadowDistance = csc.shadowDistance;
 }
 
 void EnvironmentEditor::buildBody(Amethyst::CollapsibleHeaderScope &ch)

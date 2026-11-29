@@ -3,73 +3,43 @@
 #extension GL_EXT_nonuniform_qualifier : require
 
 #include "common/CameraCommon.glsl"
-#include "terrain/terrain_common.glsl"
 
-// No vertex attributes - position generated from gl_VertexIndex
-
-// Outputs to fragment shader
-layout(location = 0) out vec4 outFragPosDepth;
-layout(location = 3) out flat uint outChunkIndex;
-layout(location = 4) out flat uint outLOD;
-layout(location = 5) out float outNormalizedHeight;
-
-layout(set = 3, binding = 1) readonly buffer TerrainChunkBuffer {
-    TerrainChunkData chunks[];
-} u_chunks[];
-
-// Textures (bindless)
 layout(set = 3, binding = 0) uniform sampler2D u_textures[];
 
+#include "terrain/terrain_common.glsl"
+
+layout(location = 0) out vec4 outFragPosDepth;
+layout(location = 1) out vec2 outTerrainLocal;
+
+// Must match TerrainGBufferPushConstants in GBufferPass.cpp
 layout(push_constant) uniform TerrainPushConstants {
     uint cameraSSBOIndex;
     uint cameraSlotIndex;
-    uint chunkDataBufferIndex;
-    uint continentalnessIndex; // Also used for single heightmap when useMultiNoise = 0
-    uint erosionIndex;
-    uint peaksValleysIndex;
-    uint splineCurveIndex;
-    uint useMultiNoise;
-    uint lodResolution;
-    float heightScale;
-    float terrainWorldSize;
+    uint terrainInfoBufferIndex;
+    uint patchBufferIndex;
     uint materialIndex;
+    uint padding0;
+    uint padding1;
+    uint padding2;
+    vec4 origin;
+    vec4 lodOrigin;
 } pc;
 
 void main() {
-    // Get chunk index from instance ID (set by indirect draw command)
-    uint chunkIndex = gl_InstanceIndex;
-    TerrainChunkData chunk = u_chunks[pc.chunkDataBufferIndex].chunks[chunkIndex];
+    TerrainPatch terrainPatch = u_terrainPatches[pc.patchBufferIndex].patches[gl_InstanceIndex];
+    TerrainVertex vertex = Terrain_patchVertex(pc.terrainInfoBufferIndex, terrainPatch, uint(gl_VertexIndex), pc.origin.xyz, pc.lodOrigin.xyz);
 
-    // Use resolution from push constants (matches bound index buffer)
-    uint resolution = pc.lodResolution;
+    if (!vertex.drawn) {
+        gl_Position = vec4(0.0);
+        return;
+    }
 
-    // Calculate grid position from vertex index
-    uint row = gl_VertexIndex / resolution;
-    uint col = gl_VertexIndex % resolution;
+    vec3 worldPos = pc.origin.xyz + vec3(vertex.local.x, vertex.height, vertex.local.y);
 
-    // Calculate local position within chunk (0 to chunkSize)
-    float spacing = chunk.chunkSize / float(resolution - 1);
-    vec2 localPos = vec2(float(col) * spacing, float(row) * spacing);
+    CameraGPUData cam = u_cameraSSBO[pc.cameraSSBOIndex].cameras[pc.cameraSlotIndex];
+    vec4 viewPos = cam.view * vec4(worldPos, 1.0);
+    gl_Position = cam.proj * viewPos;
 
-    // World position XZ
-    vec2 worldXZ = chunk.worldOffset + localPos;
-
-    float rawHeight = pc.useMultiNoise > 0u
-        ? sampleHeightRaw_CEPV(worldXZ, pc.terrainWorldSize, u_textures[pc.continentalnessIndex], u_textures[pc.erosionIndex], u_textures[pc.peaksValleysIndex], u_textures[pc.splineCurveIndex])
-        : sampleHeightRaw_Single(worldXZ, pc.terrainWorldSize, u_textures[pc.continentalnessIndex]);
-    float height = rawToWorldHeight(rawHeight, pc.heightScale);
-
-    vec3 worldPos = vec3(worldXZ.x, height, worldXZ.y);
-
-    // Transform to clip space
-    mat4 view = u_cameraSSBO[pc.cameraSSBOIndex].cameras[pc.cameraSlotIndex].view;
-    mat4 proj = u_cameraSSBO[pc.cameraSSBOIndex].cameras[pc.cameraSlotIndex].proj;
-    vec4 viewPos = view * vec4(worldPos, 1.0);
-    gl_Position = proj * viewPos;
-
-    // Outputs
     outFragPosDepth = vec4(worldPos, -viewPos.z);
-    outChunkIndex = chunkIndex;
-    outLOD = chunk.lod;
-    outNormalizedHeight = rawHeight;
+    outTerrainLocal = vertex.local;
 }

@@ -10,7 +10,7 @@ namespace Rapture {
 class Scene;
 class FrustumDrawList;
 class SceneRenderTarget;
-class TerrainGenerator;
+class TerrainDrawList;
 class Texture;
 class ViewCascadedShadows;
 struct RenderSettings;
@@ -44,8 +44,8 @@ struct RenderPassContext {
     SceneRenderTarget *renderTarget = nullptr;
     const RenderPassTargets *targets = nullptr;
     const RenderSettings *settings = nullptr;
-    TerrainGenerator *terrain = nullptr;
     FrustumDrawList *cameraDrawList = nullptr; ///< the draws the camera sees this frame
+    TerrainDrawList *cameraTerrainDrawList = nullptr; ///< the terrain patches the camera sees this frame
     const ViewCascadedShadows *cascadedShadows = nullptr; ///< this view's cascades, fitted to its camera for this frame
 
     uint32_t frameInFlight = 0; ///< indexes per-frame-in-flight resources

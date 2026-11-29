@@ -312,8 +312,11 @@ void AmethystLayer::onUpdate(float dt)
         return;
     }
 
-    updateShortcuts();
-    readEditorCameraInput();
+    {
+        RAPTURE_PROFILE_SCOPE("Editor Input");
+        updateShortcuts();
+        readEditorCameraInput();
+    }
 
     if (m_workspaceManager != nullptr) {
         m_workspaceManager->onUpdate(dt);
@@ -324,7 +327,10 @@ void AmethystLayer::onUpdate(float dt)
 
     applyEditorCameraCursor();
 
-    m_window.tick(dt);
+    {
+        RAPTURE_PROFILE_SCOPE("UI Tick");
+        m_window.tick(dt);
+    }
 
     VkCommandBuffer cmd = frame.commandBuffer->getCommandBufferVk();
 

@@ -50,7 +50,8 @@ enum class TextureFormat : uint16_t {
     BC7,        // VK_FORMAT_BC7_UNORM_BLOCK or _SRGB_BLOCK, 4x4 block, 16 bytes/block, high quality color+alpha
     BC6H,       // VK_FORMAT_BC6H_UFLOAT_BLOCK, 4x4 block, 16 bytes/block, HDR RGB (no alpha, no sRGB)
     D32F,       // VK_FORMAT_D32_SFLOAT
-    D24S8       // VK_FORMAT_D24_UNORM_S8_UINT
+    D24S8,      // VK_FORMAT_D24_UNORM_S8_UINT
+    R16         // VK_FORMAT_R16_UNORM
 };
 
 enum class TextureType : uint8_t {
@@ -146,6 +147,8 @@ inline VkFormat toVkFormat(TextureFormat format, bool srgb = true)
         return VK_FORMAT_R16G16_SFLOAT;
     case TextureFormat::R16F:
         return VK_FORMAT_R16_SFLOAT;
+    case TextureFormat::R16:
+        return VK_FORMAT_R16_UNORM;
     case TextureFormat::R32F:
         return VK_FORMAT_R32_SFLOAT;
     case TextureFormat::R32UI:
@@ -363,6 +366,7 @@ inline uint32_t getBytesPerPixel(TextureFormat format)
     case TextureFormat::RG16F:
         return 4; // 2 channels × 2 bytes
     case TextureFormat::R16F:
+    case TextureFormat::R16:
         return 2; // 1 channel × 2 bytes
     case TextureFormat::R32F:
         return 4; // 1 channel × 4 bytes

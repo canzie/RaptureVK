@@ -15,7 +15,7 @@
 static constexpr glm::vec3 EDITOR_CAMERA_START = glm::vec3(0.0f, 0.0f, 5.0f);
 static constexpr float EDITOR_CAMERA_FOV = 90.0f;
 static constexpr float EDITOR_CAMERA_NEAR_PLANE = 0.1f;
-static constexpr float EDITOR_CAMERA_FAR_PLANE = 200.0f;
+static constexpr float EDITOR_CAMERA_FAR_PLANE = 5000.0f;
 static constexpr float SMALLEST_FOCUS_RADIUS = 0.5f;
 static constexpr uint32_t BOX_CORNER_COUNT = 8;
 

@@ -5,6 +5,7 @@
 #include "panels/NodeEditorPanel.h"
 #include "ui/GraphVisuals.h"
 
+#include <rapture/core/utils/TracyProfiler.h>
 #include <rapture/assets/asset_manager/AssetManager.h>
 
 #include <components/text_input.h>
@@ -358,6 +359,8 @@ void MaterialDetailsPanel::build(Amethyst::UIScope &scope)
 
 void MaterialDetailsPanel::onUpdate(float dt)
 {
+    RAPTURE_PROFILE_FUNCTION();
+
     (void)dt;
     if (m_sections->consumeRefreshRequest() || m_rebuildPending) {
         m_rebuildPending = false;

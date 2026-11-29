@@ -230,6 +230,8 @@ inline constexpr const char *SVG_VIEWPORT = ICON_SVG("<rect x=\"2\" y=\"3\" widt
                                                      "<path d=\"M3 11l2.2-3.5 1.8 2 2.3-3 2.7 4.5\"/>");
 
 inline constexpr const char *SVG_GRID = ICON_SVG("<path d=\"M2 6h12M2 10h12M6 2v12M10 2v12\"/>");
+inline constexpr const char *SVG_TERRAIN = ICON_SVG("<path d=\"M1.5 13.5L6 6l3 4.5 2-3 3.5 6z\"/>"
+                                                    "<path d=\"M4.5 8.5L6 9.5l1.4-1\"/>");
 
 inline constexpr const char *SVG_LAYERS = ICON_SVG("<path d=\"M8 2l6 3-6 3-6-3 6-3z\"/>"
                                                    "<path d=\"M2 8l6 3 6-3M2 11l6 3 6-3\"/>");

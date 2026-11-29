@@ -114,6 +114,11 @@ uint32_t Frustum::getBindlessIndex(uint32_t frameIndex) const
     return m_bindlessIndices[frameIndex];
 }
 
+void Frustum::removeNearPlane()
+{
+    m_planes[4] = glm::vec4(0.0f, 0.0f, 0.0f, 1.0f);
+}
+
 FrustumResult Frustum::testBoundingBox(const BoundingBox &boundingBox) const
 {
     if (!boundingBox.isValid()) {

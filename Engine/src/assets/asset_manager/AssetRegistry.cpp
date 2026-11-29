@@ -8,6 +8,7 @@
 #include <rapture/assets/modules/AModule.h>
 #include <rapture/assets/shaders/AShader.h>
 #include <rapture/assets/skeletons/ASkeleton.h>
+#include <rapture/assets/terrains/ATerrain.h>
 #include <rapture/assets/textures/ATexture.h>
 #include <rapture/assets/worlds/AWorld.h>
 #include <rapture/core/utils/rp_assert.h>
@@ -123,6 +124,13 @@ static constexpr std::array<AssetClass, ASSET_TYPE_COUNT> ASSET_CLASSES = {{
      .fileExtension = ".rscript",
      .displayName = "Script",
      .import = Asset_importScript},
+
+    {.assetType = ASSET_TERRAIN,
+     .fileMagic = Asset_fourCC("TERR"),
+     .fileExtension = ".rterrain",
+     .displayName = "Terrain",
+     .deserialize = [](const AssetMetadata &,
+                       std::span<const uint8_t> payload) { return s_wrap<ATerrain>(Terrain::deserialize(payload)); }},
 }};
 
 // the table is read by indexing it with an AssetType, so an entry in the wrong slot would answer for another class

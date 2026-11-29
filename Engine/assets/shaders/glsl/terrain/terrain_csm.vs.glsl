@@ -3,59 +3,33 @@
 #extension GL_EXT_multiview : require
 #extension GL_EXT_nonuniform_qualifier : require
 
+layout(set = 3, binding = 0) uniform sampler2D u_textures[];
+
 #include "terrain/terrain_common.glsl"
 
-// Cascade matrices (same binding as regular CSM)
 layout(set = 0, binding = 3) uniform CascadeMatrices {
     mat4 lightViewProjection[4];
 } u_cascades[];
 
-layout(set = 3, binding = 1) readonly buffer TerrainChunkBuffer {
-    TerrainChunkData chunks[];
-} u_chunks[];
-
-layout(set = 3, binding = 0) uniform sampler2D u_textures[];
-
+// Must match TerrainCSMPushConstants in CascadedShadowMapping.cpp
 layout(push_constant) uniform TerrainCSMPushConstants {
     uint cascadeMatricesIndex;
-    uint chunkDataBufferIndex;
-    uint continentalnessIndex; // Also used for single heightmap when useMultiNoise = 0
-    uint erosionIndex;
-    uint peaksValleysIndex;
-    uint splineCurveIndex;
-    uint useMultiNoise;
-    uint lodResolution;
-    float heightScale;
-    float terrainWorldSize;
+    uint terrainInfoBufferIndex;
+    uint patchBufferIndex;
+    uint padding;
+    vec4 origin;
+    vec4 lodOrigin;
 } pc;
 
-
 void main() {
-    // Get chunk index from instance ID (set by indirect draw command)
-    uint chunkIndex = gl_InstanceIndex;
-    TerrainChunkData chunk = u_chunks[pc.chunkDataBufferIndex].chunks[chunkIndex];
+    TerrainPatch terrainPatch = u_terrainPatches[pc.patchBufferIndex].patches[gl_InstanceIndex];
+    TerrainVertex vertex = Terrain_patchVertex(pc.terrainInfoBufferIndex, terrainPatch, uint(gl_VertexIndex), pc.origin.xyz, pc.lodOrigin.xyz);
 
-    // Use resolution from push constants (matches bound index buffer)
-    uint resolution = pc.lodResolution;
+    if (!vertex.drawn) {
+        gl_Position = vec4(0.0);
+        return;
+    }
 
-    // Calculate grid position from vertex index
-    uint row = gl_VertexIndex / resolution;
-    uint col = gl_VertexIndex % resolution;
-
-    // Calculate local position within chunk (0 to chunkSize)
-    float spacing = chunk.chunkSize / float(resolution - 1);
-    vec2 localPos = vec2(float(col) * spacing, float(row) * spacing);
-
-    // World position XZ
-    vec2 worldXZ = chunk.worldOffset + localPos;
-
-    float raw = pc.useMultiNoise > 0u
-        ? sampleHeightRaw_CEPV(worldXZ, pc.terrainWorldSize, u_textures[pc.continentalnessIndex], u_textures[pc.erosionIndex], u_textures[pc.peaksValleysIndex], u_textures[pc.splineCurveIndex])
-        : sampleHeightRaw_Single(worldXZ, pc.terrainWorldSize, u_textures[pc.continentalnessIndex]);
-    float height = rawToWorldHeight(raw, pc.heightScale);
-
-    vec3 worldPos = vec3(worldXZ.x, height, worldXZ.y);
-
-    // Transform to clip space using cascade matrix for current view
+    vec3 worldPos = pc.origin.xyz + vec3(vertex.local.x, vertex.height, vertex.local.y);
     gl_Position = u_cascades[pc.cascadeMatricesIndex].lightViewProjection[gl_ViewIndex] * vec4(worldPos, 1.0);
 }

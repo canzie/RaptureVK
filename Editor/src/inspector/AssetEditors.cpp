@@ -488,6 +488,8 @@ static std::string_view s_textureFormatName(Rapture::TextureFormat format)
         return "RG16F";
     case Rapture::TextureFormat::R16F:
         return "R16F";
+    case Rapture::TextureFormat::R16:
+        return "R16";
     case Rapture::TextureFormat::R32F:
         return "R32F";
     case Rapture::TextureFormat::R32UI:

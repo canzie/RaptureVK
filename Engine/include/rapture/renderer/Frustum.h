@@ -32,6 +32,11 @@ class Frustum {
 
     FrustumResult testBoundingBox(const BoundingBox &boundingBox) const;
 
+    /**
+     * @brief Stops the near plane from rejecting anything, so the frustum reaches without limit behind it
+     */
+    void removeNearPlane();
+
     const std::array<glm::vec4, 6> &getPlanes() const { return m_planes; }
 
     void uploadFrustum(uint32_t frameIndex);

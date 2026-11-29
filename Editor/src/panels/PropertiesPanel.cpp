@@ -7,6 +7,7 @@
 #include "scene/EditedScene.h"
 #include "undo/UndoHistory.h"
 
+#include <rapture/core/utils/TracyProfiler.h>
 #include <rapture/scene/World.h>
 #include <rapture/scene/components/Components.h>
 #include <rapture/scene/instances/PrimitiveMesh3D.h>
@@ -172,6 +173,7 @@ void PropertiesPanel::refresh()
         ensure<Mesh3DEditor>(mesh != nullptr);
         ensure<StaticMesh3DEditor>(instance->isA<Rapture::StaticMesh3D>() && !instance->isA<Rapture::PrimitiveMesh3D>());
         ensure<SkeletalMesh3DEditor>(instance->isA<Rapture::SkeletalMesh3D>());
+        ensure<Terrain3DEditor>(instance->isA<Rapture::Terrain3D>());
         ensure<PhysicsEditor>(mesh != nullptr || instance->component<Rapture::PhysicsBody3D>() != nullptr);
         ensure<Light3DEditor>(instance->isA<Rapture::Light3D>());
         ensure<DirectionalLight3DEditor>(instance->isA<Rapture::DirectionalLight3D>());
@@ -215,6 +217,8 @@ void PropertiesPanel::setScene(Rapture::Scene *scene)
 
 void PropertiesPanel::onUpdate(float dt)
 {
+    RAPTURE_PROFILE_FUNCTION();
+
     (void)dt;
     if (!m_selectedEntity.isValid()) {
         if (!m_sections->empty()) {

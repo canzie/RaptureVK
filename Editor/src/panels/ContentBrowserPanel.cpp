@@ -12,9 +12,11 @@
 #include <rapture/app/Application.h>
 #include <rapture/assets/asset_manager/AssetManager.h>
 #include <rapture/assets/asset_manager/AssetRegistry.h>
+#include <rapture/assets/asset_manager/ReservedAssets.h>
 #include <rapture/assets/materials/AMaterial.h>
 #include <rapture/assets/materials/Material.h>
 #include <rapture/assets/materials/MaterialInstance.h>
+#include <rapture/assets/terrains/Terrain.h>
 #include <rapture/core/ecs/entity_accessor.h>
 #include <rapture/core/utils/Log.h>
 #include <rapture/core/utils/StringFormat.h>
@@ -823,6 +825,7 @@ MenuItems ContentBrowserPanel::buildAddMenuItems()
     items.push_back(
         AddAssetMenuItem::createAssetRow("Base Material", Rapture::ASSET_MATERIAL, [this]() { beginCreate(CONTENT_EDIT_BASE_MATERIAL); }));
     items.push_back(AddAssetMenuItem::createAssetRow("World", Rapture::ASSET_WORLD, []() { s_createAssetStub("world"); }));
+    items.push_back(AddAssetMenuItem::createAssetRow("Terrain", Rapture::ASSET_TERRAIN, [this]() { beginCreate(CONTENT_EDIT_TERRAIN); }));
     items.push_back(
         AddAssetMenuItem::createAssetRow("Script", Rapture::ASSET_SCRIPT, [this]() { beginCreate(CONTENT_EDIT_SCRIPT); }));
 
@@ -899,6 +902,9 @@ void ContentBrowserPanel::beginCreate(ContentEditKind kind, const Rapture::TypeI
     case CONTENT_EDIT_BASE_MATERIAL:
         m_edit.initialName = s_uniqueAssetName(m_currentDirectory, "Base Material", Rapture::ASSET_MATERIAL);
         break;
+    case CONTENT_EDIT_TERRAIN:
+        m_edit.initialName = s_uniqueAssetName(m_currentDirectory, "Terrain", Rapture::ASSET_TERRAIN);
+        break;
     default:
         break;
     }
@@ -927,6 +933,8 @@ Rapture::AssetType ContentBrowserPanel::assetTypeOfPendingCreate() const
         return Rapture::ASSET_MATERIAL;
     case CONTENT_EDIT_MATERIAL_INSTANCE:
         return Rapture::ASSET_MATERIAL_INSTANCE;
+    case CONTENT_EDIT_TERRAIN:
+        return Rapture::ASSET_TERRAIN;
     case CONTENT_EDIT_NONE:
     case CONTENT_EDIT_FOLDER:
     case CONTENT_EDIT_RENAME:
@@ -1002,6 +1010,9 @@ void ContentBrowserPanel::commitEdit()
         case CONTENT_EDIT_MATERIAL_INSTANCE:
             createMaterialInstance(edit.baseMaterial, name);
             break;
+        case CONTENT_EDIT_TERRAIN:
+            createTerrain(name);
+            break;
         case CONTENT_EDIT_RENAME:
             renameItem(edit.target, name);
             break;
@@ -1071,6 +1082,21 @@ void ContentBrowserPanel::createMaterialInstance(Rapture::AssetHandle baseMateri
 
     if (!Rapture::AssetManager::importAsset(std::move(request))) {
         RP_ERROR("Could not create a material instance named '{}' in '{}'", name, m_currentDirectory.string());
+    }
+}
+
+void ContentBrowserPanel::createTerrain(std::string_view name)
+{
+    static constexpr Rapture::TerrainLayout FLAT_TERRAIN_LAYOUT{.tileCountX = 4, .tileCountZ = 4, .tileQuads = 256, .sampleSpacing = 1.0f};
+
+    Rapture::AssetImportDataRequest request;
+    request.data =
+        Rapture::TerrainImportData{Rapture::Terrain::createFlat(FLAT_TERRAIN_LAYOUT, 0.0f, Rapture::RE_TERRAIN_MATERIAL_INSTANCE)};
+    request.output = m_currentDirectory;
+    request.name = std::string(name);
+
+    if (!Rapture::AssetManager::importAsset(std::move(request))) {
+        RP_ERROR("Could not create a terrain named '{}' in '{}'", name, m_currentDirectory.string());
     }
 }
 

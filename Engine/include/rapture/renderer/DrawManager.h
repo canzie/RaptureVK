@@ -20,7 +20,7 @@ namespace Rapture {
 
 class Renderer;
 class Scene;
-class TerrainGenerator;
+class TerrainDrawList;
 class ViewCascadedShadows;
 struct RenderSettings;
 
@@ -139,7 +139,7 @@ class DrawManager {
     void createSharedTextures();
 
     /**
-     * @brief Collect the draws the camera sees this frame
+     * @brief Collect the draws and terrain patches the camera sees this frame
      * @param scene Scene being drawn
      * @param camera Camera the frame is drawn from
      */
@@ -159,13 +159,6 @@ class DrawManager {
      * @param commandBuffer Primary buffer the frame is recorded into
      */
     void recordComposite(const RenderPassContext &context, CommandBuffer *commandBuffer);
-
-    /**
-     * @brief The terrain of a scene
-     * @param scene Scene being drawn
-     * @return The generator, or nullptr where the scene has none ready
-     */
-    static TerrainGenerator *findTerrain(Scene &scene);
 
     /**
      * @brief Whether any phase holds a renderer
@@ -212,6 +205,7 @@ class DrawManager {
     std::vector<std::unique_ptr<Texture>> m_sceneColorHdrTextures;
     std::unique_ptr<CompositePass> m_compositePass;
     std::unique_ptr<FrustumDrawList> m_cameraDrawList;
+    std::unique_ptr<TerrainDrawList> m_cameraTerrainDrawList;
     std::unique_ptr<ViewCascadedShadows> m_cascadedShadows;
     RenderPassTargets m_sharedTargets;
 

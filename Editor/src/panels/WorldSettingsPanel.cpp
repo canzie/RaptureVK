@@ -1,5 +1,6 @@
 #include "WorldSettingsPanel.h"
 
+#include <rapture/core/utils/TracyProfiler.h>
 #include <rapture/assets/asset_manager/Asset.h>
 #include <rapture/scene/World.h>
 #include <rapture/scene/instances/Node3D.h>
@@ -133,6 +134,8 @@ void WorldSettingsPanel::refresh()
 
 void WorldSettingsPanel::onUpdate(float dt)
 {
+    RAPTURE_PROFILE_FUNCTION();
+
     (void)dt;
     if (m_world == nullptr) {
         return;

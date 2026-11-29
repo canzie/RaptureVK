@@ -1,3 +1,4 @@
+#include <rapture/core/utils/TracyProfiler.h>
 #include <rapture/platform/RenderWindow.h>
 
 #include <rapture/core/utils/Log.h>
@@ -226,6 +227,8 @@ void RenderWindow::captureNextFrame(CaptureCallback onCaptured)
 
 void RenderWindow::endFrame()
 {
+    RAPTURE_PROFILE_FUNCTION();
+
     FrameReadback readback;
     if (!m_pendingCaptures.empty()) {
         readback = s_recordFrameReadback(m_currentCommandBuffer->getCommandBufferVk(), *m_swapChain, m_currentImageIndex,

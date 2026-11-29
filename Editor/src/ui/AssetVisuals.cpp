@@ -17,6 +17,7 @@
 
 static constexpr const char *ICON_CLASS_DEFAULT = "treeview-icon";
 static constexpr const char *ICON_CLASS_FOLDER = "treeview-icon-folder";
+static constexpr const char *ICON_CLASS_TERRAIN = "treeview-icon-terrain";
 
 struct AuthoredIcon {
     const Rapture::TypeInfo *authoredClass;
@@ -32,7 +33,7 @@ static const AuthoredIcon AUTHORED_ICONS[] = {
     {&Rapture::Environment::staticType(), Icons::SVG_WORLD},
     {&Rapture::Camera3D::staticType(), Icons::SVG_CAMERA},
     {&Rapture::SpringArm3D::staticType(), Icons::SVG_LINK},
-    {&Rapture::Terrain3D::staticType(), Icons::SVG_GRID},
+    {&Rapture::Terrain3D::staticType(), Icons::SVG_TERRAIN, ICON_CLASS_TERRAIN},
     {&Rapture::PrimitiveMesh3D::staticType(), Icons::SVG_CUBE},
     {&Rapture::Mesh3D::staticType(), Icons::SVG_MESH},
     {&Rapture::Light3D::staticType(), Icons::SVG_LIGHT},
@@ -87,6 +88,8 @@ Amethyst::Color3 Asset_colorForType(Rapture::AssetType type)
         return Amethyst::Color3(0.72f, 0.85f, 0.30f); // lime
     case Rapture::ASSET_SCRIPT:
         return Amethyst::Color3(0.35f, 0.75f, 0.85f); // cyan
+    case Rapture::ASSET_TERRAIN:
+        return Amethyst::Color3(0.72f, 0.56f, 0.36f); // earth
     default:
         return Amethyst::Color3(0.55f, 0.55f, 0.55f); // gray
     }
@@ -147,6 +150,8 @@ const char *Asset_iconForType(Rapture::AssetType type, const Rapture::TypeInfo *
         return Icons::SVG_SCENE;
     case Rapture::ASSET_SCRIPT:
         return Icons::SVG_SCRIPT;
+    case Rapture::ASSET_TERRAIN:
+        return Icons::SVG_TERRAIN;
     default:
         return Icons::SVG_COPY;
     }

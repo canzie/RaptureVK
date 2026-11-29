@@ -2,32 +2,26 @@
 
 **Source: `Engine/src/scene/instances/Terrain3D.cpp`**
 
-The [[Instance]] class for a generated heightfield, streamed in chunks around the camera. Attaches a `TerrainComponent`, serialises the grid settings, and is what the editor's add menu creates.
+The [[Scene Object]] class that places a [[Terrain Asset]] in a scene. It holds the asset handle and attaches a `TerrainComponent` (a `Ref<ATerrain>`). Only the node's position applies: the terrain's ground starts at the node and runs along +X and +Z. Rotation and scale are ignored.
 
-> [!warning] Stopgap, not a pattern to copy
-> This exists to get terrain back into a scene after the old `TestLayer` bootstrap was removed. It wraps the terrain system as it stands rather than fixing it, so do not use it as the reference for how a scene object should own a subsystem. The cleanup below is expected.
+Several `Terrain3D`s can be in one scene, each drawn with its own asset and origin.
 
-### What is wrong with it
+### How it is drawn
 
-**The component owns the generator.** `TerrainComponent` holds a `unique_ptr<TerrainGenerator>` and builds it in its constructor, so it is not plain data. Two consequences show up directly in `Terrain3D`:
-- `config()` reads through `component->generator->getConfig()`, because the component never keeps the config it was built from.
-- `setConfig()` replaces the whole component to change one value, destroying and re-initialising the generator. Editing `heightScale` from a properties panel would rebuild the terrain.
+`TerrainDrawList` (`Engine/src/renderer/terrain/`) walks each terrain's [[Terrain LOD Tree]] on the CPU per view and per frame in flight, and uploads the chosen patches. Every patch is the same 32x32 quad grid with no vertex buffer, so one terrain is one instanced `vkCmdDraw`. The camera's draw list lives in `DrawManager` and reaches `GBufferPass` through `RenderPassContext::cameraTerrainDrawList`. Each `CascadedShadowMap` owns its own, culled by the combined shadow frustum but picking detail from the camera position, so the shadow surface matches the drawn surface.
 
-The generator belongs on the scene object; the component should hold the data needed to recreate it and nothing else.
+Shaders reach the terrain through `terrain/terrain_common.glsl`: `Terrain_heightAt` (height at a terrain-local XZ) and `Terrain_patchVertex` (one geomorphed patch vertex).
 
-**Heightmaps are not part of the config.** `TerrainComponent`'s constructor calls `generateDefaultNoiseTextures()`, so what a scene file stores is the chunk grid settings, not the terrain. Two projects with the same config only agree because the noise happens to be deterministic. The heightmap needs to be either a cooked asset or a serialised recipe, the same rule the procedural skybox follows in [[Environment]].
+### Shading
 
-**The transform does nothing.** `Terrain3D` derives from `Node3D` so it has a position, but nothing reads it. The heightfield is anchored at the world origin inside `terrain_compute_bounds.cs.glsl`, which maps world XZ onto the noise textures, and the chunk window follows the camera:
+The terrain is shaded with the material instance its asset names, a base in the terrain graph domain (`GD_TERRAIN`). Its inputs are `uv` (0..1 across the terrain), `worldPos`, `worldNormal`, `normalizedHeight` (0 at the terrain's lowest point, 1 at its highest) and `curvature`. The default is `RE_TERRAIN_MATERIAL_INSTANCE`.
 
-```glsl
-ivec2 cameraChunk = ivec2(floor(pc.cameraPos / pc.chunkSize));
-ivec2 coord = cameraChunk + ivec2(localX, localZ);
-```
+### Editor
 
-The camera following is correct, that is what decides which chunks exist. The origin belongs on the heightfield sampling instead, so moving the node moves the landscape. That is an origin push constant threaded through the bounds compute shader and both the gbuffer and CSM vertex shaders, so the drawn surface, the shadow surface and the chunk bounds agree.
-
-**Only one terrain draws.** `DeferredRenderer` renders `*terrainView.begin()`, the first `TerrainComponent` in the registry, while `Scene::onUpdate` ticks every one of them. A second `Terrain3D` updates and culls but never appears.
+- Content browser, Add → Terrain: a flat 1 km terrain.
+- Import an image (png, tga, bmp, jpg) and tick "Import as a terrain heightmap": sample spacing and the height range the image's black and white map to.
+- Properties panel, Terrain section: pick the terrain asset.
 
 ### Related
 
-[[Scene]], [[Node3D]], [[CascadedShadowMapping]] — terrain uses a separate shadow pipeline with `VK_CULL_MODE_NONE` while everything else is front face culled, sharing one depth bias constant.
+[[Terrain Asset]], [[Terrain LOD Tree]], [[CascadedShadowMapping]], [[Terrain System Research]]

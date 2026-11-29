@@ -7,6 +7,7 @@
 #include "ui/controls/IconButton.h"
 #include "ui/controls/SearchField.h"
 
+#include <rapture/core/utils/TracyProfiler.h>
 #include <rapture/assets/asset_manager/Asset.h>
 #include <rapture/assets/asset_manager/AssetManager.h>
 #include <rapture/assets/materials/AMaterial.h>
@@ -628,6 +629,8 @@ void NodeEditorPanel::loadBaseMaterial()
 
 void NodeEditorPanel::onUpdate(float dt)
 {
+    RAPTURE_PROFILE_FUNCTION();
+
     (void)dt;
     if (!m_framePending || m_canvas == nullptr || m_canvas->absoluteSize.x <= 0.0f) {
         return;

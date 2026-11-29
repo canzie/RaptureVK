@@ -11,6 +11,7 @@
 #include "workspaces/TextureWorkspace.h"
 #include "workspaces/WorldEditorWorkspace.h"
 
+#include <rapture/core/utils/TracyProfiler.h>
 #include <rapture/assets/asset_manager/AssetManager.h>
 #include <rapture/assets/asset_manager/AssetRegistry.h>
 #include <rapture/assets/worlds/AWorld.h>
@@ -129,6 +130,8 @@ void WorkspaceManager::saveDockLayouts() const
 
 void WorkspaceManager::onUpdate(float dt)
 {
+    RAPTURE_PROFILE_FUNCTION();
+
     for (auto &workspace : m_workspaces) {
         workspace->onUpdate(dt);
     }

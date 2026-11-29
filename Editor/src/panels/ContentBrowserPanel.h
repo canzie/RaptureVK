@@ -82,6 +82,7 @@ class ContentBrowserPanel : public Panel {
         CONTENT_EDIT_SCRIPT,
         CONTENT_EDIT_BASE_MATERIAL,
         CONTENT_EDIT_MATERIAL_INSTANCE,
+        CONTENT_EDIT_TERRAIN,
         CONTENT_EDIT_RENAME,
         CONTENT_EDIT_COUNT
     };
@@ -211,6 +212,12 @@ class ContentBrowserPanel : public Panel {
      * @param name The asset's name
      */
     void createBaseMaterial(std::string_view name);
+
+    /**
+     * @brief Creates a flat terrain
+     * @param name The asset's name
+     */
+    void createTerrain(std::string_view name);
 
     /**
      * @brief Creates an instance of a base material overriding nothing

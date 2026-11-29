@@ -2,6 +2,7 @@
 
 #include <rapture/assets/asset_manager/AssetManager.h>
 #include <rapture/assets/asset_manager/ReservedAssets.h>
+#include <rapture/assets/terrains/ATerrain.h>
 #include <rapture/core/serialization/SerialDocument.h>
 #include <rapture/physics/Common.h>
 #include <rapture/scene/Scene.h>
@@ -342,33 +343,28 @@ TEST_F(SceneObjectRoundTrip, SkeletalMesh3D)
 
 TEST_F(SceneObjectRoundTrip, Terrain3D)
 {
-    static constexpr uint32_t GRID_SIDE = 3;
-    static constexpr float CHUNK_SIZE = 32.0f;
+    static constexpr Rapture::TerrainLayout LAYOUT{.tileCountX = 2, .tileCountZ = 1, .tileQuads = 32, .sampleSpacing = 2.0f};
 
-    Rapture::TerrainConfig authored;
-    authored.chunkWorldSize = CHUNK_SIZE;
-    authored.terrainWorldSize = CHUNK_SIZE * GRID_SIDE;
-    authored.chunkGridSize = GRID_SIDE * GRID_SIDE;
-    authored.heightScale = 40.0f;
-    authored.hmType = Rapture::HM_SINGLE;
+    Rapture::AssetRef asset = Rapture::AssetManager::registerVirtualAsset(
+        std::make_unique<Rapture::ATerrain>(Rapture::Terrain::createFlat(LAYOUT, 5.0f, Rapture::RE_TERRAIN_MATERIAL_INSTANCE)),
+        "SceneObjectRoundTrip.Terrain3D", Rapture::ASSET_TERRAIN);
+    ASSERT_TRUE(asset);
+    const Rapture::AssetHandle terrainAsset = asset->handle();
 
     Rapture::Scene scene("SceneObjectRoundTrip");
     auto *terrain = scene.root()->add<Rapture::Terrain3D>("Terrain");
-    terrain->setConfig(authored);
-    terrain->setEnabled(false);
+    terrain->setTerrain(terrainAsset);
+    terrain->setPosition(glm::vec3(-64.0f, 0.0f, 32.0f));
 
     expectRestoredAndLoaded<Rapture::Terrain3D>(
         scene, *terrain,
-        [&authored](Rapture::Terrain3D &t) {
-            Rapture::TerrainConfig other = authored;
-            other.heightScale = 10.0f;
-            other.hmType = Rapture::HM_CEPV;
-            t.setConfig(other);
-            t.setEnabled(true);
+        [](Rapture::Terrain3D &t) {
+            t.setTerrain(Rapture::INVALID_ASSET_HANDLE);
+            t.setPosition(glm::vec3(0.0f));
         },
-        [&authored](const Rapture::Terrain3D &t) {
-            EXPECT_TRUE(t.config() == authored);
-            EXPECT_FALSE(t.isEnabled());
+        [terrainAsset](const Rapture::Terrain3D &t) {
+            EXPECT_EQ(t.terrain(), terrainAsset);
+            s_expectVec3Near(t.position(), glm::vec3(-64.0f, 0.0f, 32.0f));
         });
 }
 

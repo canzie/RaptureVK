@@ -64,18 +64,13 @@ struct SurfaceInputs {
     uint flags;
 };
 
-// Terrain has no vertex attributes, so it carries no tangent frame and no mesh uv. The noise field
-// indices are sampled lazily by the terrain graph nodes that read them.
+// Terrain has no vertex attributes, so it carries no tangent frame and no mesh uv
 struct TerrainInputs {
     vec2 uv;                  // global terrain uv, 0..1 across the whole terrain
     vec3 worldPos;
     vec3 worldNormal;         // derived from the heightmap, not normalized
-    float normalizedHeight;   // raw spline height, 0..1
+    float normalizedHeight;   // 0 at the terrain's lowest point, 1 at its highest
     float curvature;          // heightmap laplacian, positive concave, negative convex
-    uint lod;
-    uint continentalnessTex;
-    uint erosionTex;
-    uint peaksValleysTex;
 };
 
 // ============================================================================

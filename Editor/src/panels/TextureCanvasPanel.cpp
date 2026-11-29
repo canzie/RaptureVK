@@ -4,6 +4,7 @@
 #include "ui/controls/IconLabelButton.h"
 #include "ui/menus/ContextMenuItems.h"
 
+#include <rapture/core/utils/TracyProfiler.h>
 #include <rapture/assets/asset_manager/AssetManager.h>
 #include <rapture/gpu/textures/Texture.h>
 
@@ -485,6 +486,8 @@ void TextureCanvasPanel::onRootDestroyed()
 
 void TextureCanvasPanel::onUpdate(float dt)
 {
+    RAPTURE_PROFILE_FUNCTION();
+
     (void)dt;
 
     if (m_canvas == nullptr || !m_texture) {

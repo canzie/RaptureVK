@@ -5,7 +5,6 @@
 #include "renderer/RtInstanceData.h"
 #include "renderer/gi/ddgi/DynamicDiffuseGI.h"
 #include "renderer/shadows/ShadowMapping.h"
-#include "scene/components/TerrainComponent.h"
 #include "scene/instances/scene_components/ScriptComponent.h"
 #include "scripting/lua/LuaRuntime.h"
 #include <rapture/scene/SceneLoadContext.h>
@@ -221,30 +220,6 @@ void Scene::onUpdate(float dt)
     m_renderData->onUpdate(frameCounter);
 
     updateTLAS();
-}
-
-void Scene::updateTerrainStreaming(ecs::EntityAccessor camera, uint32_t frameIndex)
-{
-    if (!camera.isValid() || !camera.hasAll<TransformComponent, CameraComponent>()) {
-        return;
-    }
-
-    // TODO: stream around the union of every view drawing the scene, with the terrain sweep
-    const uint64_t frame = Application::getInstance().getMonotonicFrameCount();
-    if (m_terrainStreamedFrame.exchange(frame) == frame) {
-        return;
-    }
-
-    glm::vec3 cameraPosition = transform::translation(camera.read<TransformComponent>().world);
-    // the frustum holds GPU upload state, so touching it is bookkeeping rather than a camera change
-    Frustum &frustum = m_registry.write<CameraComponent>(camera.getEntity(), 0)->frustum;
-
-    // the chunk grid is scene wide, so it follows one camera rather than each view that draws it
-    for (auto [entity, terrain] : m_registry.mutableView<TerrainComponent>()) {
-        if (terrain.generator != nullptr && terrain.isEnabled && terrain.generator->isInitialized()) {
-            terrain.generator->update(cameraPosition, frustum, frameIndex);
-        }
-    }
 }
 
 void Scene::updateShadowViews()

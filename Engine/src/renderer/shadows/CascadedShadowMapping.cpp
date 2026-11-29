@@ -7,7 +7,6 @@
 #include <rapture/app/Application.h>
 #include <rapture/core/utils/Log.h>
 #include <rapture/core/utils/TracyProfiler.h>
-#include <rapture/renderer/generators/terrain/TerrainTypes.h>
 #include <rapture/scene/components/Components.h>
 #include <rapture/scene/render_data/SceneRenderData.h>
 #include <rapture/scene/systems/Transforms.h>
@@ -27,15 +26,11 @@ struct PushConstantsCSM {
 
 struct TerrainCSMPushConstants {
     uint32_t cascadeMatricesIndex;
-    uint32_t chunkDataBufferIndex;
-    uint32_t continentalnessIndex; // Also used for single heightmap when useMultiNoise = 0
-    uint32_t erosionIndex;
-    uint32_t peaksValleysIndex;
-    uint32_t splineCurveIndex;
-    uint32_t useMultiNoise;
-    uint32_t lodResolution;
-    float heightScale;
-    float terrainWorldSize;
+    uint32_t terrainInfoBufferIndex;
+    uint32_t patchBufferIndex;
+    uint32_t padding;
+    glm::vec4 origin;
+    glm::vec4 lodOrigin;
 };
 
 static constexpr float SHADOW_DEPTH_BIAS_CONSTANT = 1.0f;
@@ -66,6 +61,7 @@ CascadedShadowMap::CascadedShadowMap(float width, float height, uint32_t numCasc
     createUniformBuffers();
 
     m_shadowCasterDrawList = std::make_unique<FrustumDrawList>(*m_rc, m_framesInFlight);
+    m_shadowTerrainDrawList = std::make_unique<TerrainDrawList>(*m_rc, m_framesInFlight);
     m_drawList = std::make_unique<RenderPassDrawList>(*m_rc, m_framesInFlight);
 }
 
@@ -266,12 +262,14 @@ std::vector<CascadeData> CascadedShadowMap::calculateCascades(const glm::vec3 &l
     glm::mat4 combinedLightProj = glm::ortho(combinedMinX - xPad, combinedMaxX + xPad, combinedMinY - yPad, combinedMaxY + yPad,
                                              -combinedMaxZ - zPad, -combinedMinZ + zPad);
     m_shadowFrustum.update(combinedLightProj, combinedLightView);
+    if (m_rc->vulkanContext->isDepthClampEnabled()) {
+        m_shadowFrustum.removeNearPlane();
+    }
 
     return cascadeData;
 }
 
-CommandBufferLease CascadedShadowMap::recordSecondary(Scene &activeScene, uint32_t currentFrame, TerrainGenerator *terrain,
-                                                      const glm::vec3 &cameraPosition)
+CommandBufferLease CascadedShadowMap::recordSecondary(Scene &activeScene, uint32_t currentFrame, const glm::vec3 &cameraPosition)
 {
     RAPTURE_PROFILE_FUNCTION();
 
@@ -345,7 +343,7 @@ CommandBufferLease CascadedShadowMap::recordSecondary(Scene &activeScene, uint32
         m_drawList->recordIndirectDrawCall(commandBuffer, call);
     }
 
-    recordTerrainCommands(commandBuffer, terrain, cameraPosition);
+    recordTerrainCommands(commandBuffer, activeScene, cameraPosition);
 
     commandBuffer->end();
 
@@ -573,7 +571,8 @@ void CascadedShadowMap::createPipeline()
 
     VkPipelineRasterizationStateCreateInfo rasterizer{};
     rasterizer.sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO;
-    rasterizer.depthClampEnable = VK_FALSE;
+    // casters between the light and a cascade's near plane are flattened onto it instead of clipped
+    rasterizer.depthClampEnable = m_rc->vulkanContext->isDepthClampEnabled() ? VK_TRUE : VK_FALSE;
     rasterizer.rasterizerDiscardEnable = VK_FALSE;
     rasterizer.polygonMode = VK_POLYGON_MODE_FILL;
     rasterizer.lineWidth = 1.0f;
@@ -682,7 +681,8 @@ void CascadedShadowMap::createTerrainPipeline()
 
     VkPipelineRasterizationStateCreateInfo rasterizer{};
     rasterizer.sType = VK_STRUCTURE_TYPE_PIPELINE_RASTERIZATION_STATE_CREATE_INFO;
-    rasterizer.depthClampEnable = VK_FALSE;
+    // casters between the light and a cascade's near plane are flattened onto it instead of clipped
+    rasterizer.depthClampEnable = m_rc->vulkanContext->isDepthClampEnabled() ? VK_TRUE : VK_FALSE;
     rasterizer.rasterizerDiscardEnable = VK_FALSE;
     rasterizer.polygonMode = VK_POLYGON_MODE_FILL;
     rasterizer.lineWidth = 1.0f;
@@ -745,97 +745,44 @@ void CascadedShadowMap::createTerrainPipeline()
     RP_CORE_INFO("Terrain CSM pipeline created");
 }
 
-void CascadedShadowMap::recordTerrainCommands(CommandBuffer *commandBuffer, TerrainGenerator *terrain, const glm::vec3 &cameraPos)
+void CascadedShadowMap::recordTerrainCommands(CommandBuffer *commandBuffer, Scene &activeScene, const glm::vec3 &cameraPosition)
 {
-    if (!m_terrainPipeline || !terrain || !terrain->isInitialized()) {
+    RAPTURE_PROFILE_FUNCTION();
+
+    if (!m_terrainPipeline) {
         return;
     }
 
-    if (m_terrainShadowBuffers.empty()) {
-        m_terrainShadowBuffers.resize(m_framesInFlight);
-    }
-    TerrainCullBuffers &shadowBuffers = m_terrainShadowBuffers[m_currentFrame];
-
-    if (auto *culler = terrain->getTerrainCuller(); culler) {
-        if (shadowBuffers.indirectBuffers.empty()) {
-            std::vector<uint32_t> allLODs = {0, 1, 2, 3};
-            shadowBuffers = culler->createBuffers(allLODs);
-        }
-
-        m_shadowFrustum.uploadFrustum(m_currentFrame);
-        culler->runCull(shadowBuffers, m_shadowFrustum.getBindlessIndex(m_currentFrame), cameraPos);
+    m_shadowTerrainDrawList->collect(activeScene, &m_shadowFrustum, cameraPosition, m_currentFrame);
+    std::span<const TerrainDrawList::TerrainDraw> draws = m_shadowTerrainDrawList->getDraws(m_currentFrame);
+    if (draws.empty()) {
+        return;
     }
 
-    m_terrainPipeline->bind(commandBuffer->getCommandBufferVk());
+    VkCommandBuffer cmd = commandBuffer->getCommandBufferVk();
+    m_terrainPipeline->bind(cmd);
 
-    VkViewport viewport{};
-    viewport.x = 0.0f;
-    viewport.y = 0.0f;
-    viewport.width = m_width;
-    viewport.height = m_height;
-    viewport.minDepth = 0.0f;
-    viewport.maxDepth = 1.0f;
-    vkCmdSetViewport(commandBuffer->getCommandBufferVk(), 0, 1, &viewport);
+    VkViewport viewport{0.0f, 0.0f, m_width, m_height, 0.0f, 1.0f};
+    vkCmdSetViewport(cmd, 0, 1, &viewport);
 
-    VkRect2D scissor{};
-    scissor.offset = {0, 0};
-    scissor.extent = {static_cast<uint32_t>(m_width), static_cast<uint32_t>(m_height)};
-    vkCmdSetScissor(commandBuffer->getCommandBufferVk(), 0, 1, &scissor);
+    VkRect2D scissor{{0, 0}, {static_cast<uint32_t>(m_width), static_cast<uint32_t>(m_height)}};
+    vkCmdSetScissor(cmd, 0, 1, &scissor);
 
     m_rc->descriptorManager->bindSet(0, commandBuffer, *m_terrainPipeline);
     m_rc->descriptorManager->bindSet(3, commandBuffer, *m_terrainPipeline);
 
-    if (shadowBuffers.indirectBuffers.empty() || !shadowBuffers.drawCountBuffer) {
-        return;
-    }
+    TerrainCSMPushConstants pushConstants{};
+    pushConstants.cascadeMatricesIndex = m_cascadeMatricesIndices[m_currentFrame];
+    pushConstants.patchBufferIndex = m_shadowTerrainDrawList->getPatchBufferIndex(m_currentFrame);
+    pushConstants.lodOrigin = glm::vec4(cameraPosition, 1.0f);
 
-    const auto &terrainConfig = terrain->getConfig();
-    uint32_t chunkDataBufferIndex = terrain->getChunkDataBuffer()->getBindlessIndex();
-    uint32_t continentalnessIndex = terrain->getNoiseTexture(CONTINENTALNESS)->getBindlessIndex();
-    uint32_t erosionIndex = 0;
-    uint32_t peaksValleysIndex = 0;
-    uint32_t splineCurveIndex = 0;
+    for (const TerrainDrawList::TerrainDraw &draw : draws) {
+        pushConstants.terrainInfoBufferIndex = draw.terrainInfoBufferIndex;
+        pushConstants.origin = glm::vec4(draw.origin, 1.0f);
+        vkCmdPushConstants(cmd, m_terrainPipeline->getPipelineLayoutVk(), m_terrainPipeline->getPushConstantStages(), 0,
+                           sizeof(TerrainCSMPushConstants), &pushConstants);
 
-    if (terrainConfig.hmType == HM_CEPV) {
-        erosionIndex = terrain->getNoiseTexture(EROSION)->getBindlessIndex();
-        peaksValleysIndex = terrain->getNoiseTexture(PEAKS_VALLEYS)->getBindlessIndex();
-        splineCurveIndex = terrain->getSplineCurveTexture()->getBindlessIndex();
-    }
-    VkBuffer countBuffer = shadowBuffers.drawCountBuffer->getBufferVk();
-
-    for (uint32_t lod = 0; lod < TERRAIN_LOD_COUNT; ++lod) {
-        if (!shadowBuffers.indirectBuffers[lod]) {
-            continue;
-        }
-
-        vkCmdBindIndexBuffer(commandBuffer->getCommandBufferVk(), terrain->getIndexBuffer(lod), 0, VK_INDEX_TYPE_UINT32);
-
-        TerrainCSMPushConstants pc{};
-        pc.cascadeMatricesIndex = m_cascadeMatricesIndices[m_currentFrame];
-        pc.chunkDataBufferIndex = chunkDataBufferIndex;
-        pc.continentalnessIndex = continentalnessIndex;
-        pc.erosionIndex = erosionIndex;
-        pc.peaksValleysIndex = peaksValleysIndex;
-        pc.splineCurveIndex = splineCurveIndex;
-        pc.useMultiNoise = terrainConfig.hmType == HM_CEPV ? 1u : 0u;
-        pc.lodResolution = getTerrainLODResolution(lod);
-        pc.heightScale = terrainConfig.heightScale;
-        pc.terrainWorldSize = terrainConfig.terrainWorldSize;
-
-        VkShaderStageFlags stageFlags = VK_SHADER_STAGE_VERTEX_BIT;
-        if (m_terrainShader && m_terrainShader->getPushConstantLayouts().size() > 0) {
-            stageFlags = m_terrainShader->getPushConstantLayouts()[0].stageFlags;
-        }
-
-        vkCmdPushConstants(commandBuffer->getCommandBufferVk(), m_terrainPipeline->getPipelineLayoutVk(), stageFlags, 0,
-                           sizeof(TerrainCSMPushConstants), &pc);
-
-        VkBuffer indirectBuffer = shadowBuffers.indirectBuffers[lod]->getBufferVk();
-        VkDeviceSize countOffset = lod * sizeof(uint32_t);
-        uint32_t maxDrawCount = shadowBuffers.indirectCapacities[lod];
-
-        vkCmdDrawIndexedIndirectCount(commandBuffer->getCommandBufferVk(), indirectBuffer, 0, countBuffer, countOffset,
-                                      maxDrawCount, sizeof(VkDrawIndexedIndirectCommand));
+        vkCmdDraw(cmd, TerrainDrawList::getPatchVertexCount(), draw.patchCount, 0, draw.firstPatch);
     }
 }
 

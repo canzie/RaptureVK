@@ -18,6 +18,7 @@
 #include <rapture/scene/instances/SpotLight3D.h>
 #include <rapture/scene/instances/SpringArm3D.h>
 #include <rapture/scene/instances/StaticMesh3D.h>
+#include <rapture/scene/instances/Terrain3D.h>
 #include <rapture/scene/instances/controllers/CameraController.h>
 #include <rapture/scene/instances/controllers/PlayerController.h>
 
@@ -142,6 +143,18 @@ class StaticMesh3DEditor : public ComponentEditorBase {
   private:
     std::optional<AssetPicker> m_meshPicker;
     Rapture::StaticMesh3D *m_node = nullptr;
+};
+
+class Terrain3DEditor : public ComponentEditorBase {
+  public:
+    const char *title() const override { return "Terrain"; }
+    const char *icon() const override { return Icons::SVG_TERRAIN; }
+    void buildBody(Amethyst::CollapsibleHeaderScope &ch) override;
+    void sync(const Rapture::ecs::EntityAccessor &entity) override;
+
+  private:
+    std::optional<AssetPicker> m_terrainPicker;
+    Rapture::Terrain3D *m_node = nullptr;
 };
 
 class SkeletalMesh3DEditor : public ComponentEditorBase {
@@ -289,6 +302,7 @@ class CascadedShadowEditor : public ComponentEditorBase {
   private:
     bool m_isActive = true;
     float m_lambda = 0.5f;
+    double m_shadowDistance = 80.0;
 };
 
 class EnvironmentEditor : public ComponentEditorBase {

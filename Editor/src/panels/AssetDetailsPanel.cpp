@@ -4,6 +4,7 @@
 
 #include "EntitySelection.h"
 
+#include <rapture/core/utils/TracyProfiler.h>
 #include <rapture/assets/asset_manager/AssetManager.h>
 #include <rapture/scene/Scene.h>
 #include <rapture/scene/instances/Bone3D.h>
@@ -85,6 +86,8 @@ void AssetDetailsPanel::refresh()
 
 void AssetDetailsPanel::onUpdate(float dt)
 {
+    RAPTURE_PROFILE_FUNCTION();
+
     (void)dt;
 
     const bool selectionChanged = std::exchange(m_selectionChanged, false);

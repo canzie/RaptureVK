@@ -14,8 +14,8 @@ servers
 
 ### Terrain
 
-    - Add a path to use custom heightmaps first, for the time being it will take priority over fully procedural worksflows
-    - fix the random black triangles
+    - [x] Add a path to use custom heightmaps first, for the time being it will take priority over fully procedural worksflows
+    - [x] fix the random black triangles
     - get a basic editor panel going for adjusting certain parameters about how it is rendered
     - go over the material, check if terrain materials are a strict superset of regular materials (if yes then we can use reg mats on terrain)
     - create a nicer terrain material, maybe using noise or some actual textures->texture import flow

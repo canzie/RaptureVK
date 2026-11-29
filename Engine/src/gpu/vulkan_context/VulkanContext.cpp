@@ -802,6 +802,12 @@ static void s_enableCoreFeatures(VkPhysicalDevice physicalDevice, VkPhysicalDevi
         RP_CORE_WARN("depthBiasClamp NOT supported.");
     }
 
+    if (supported.features.depthClamp) {
+        featuresToEnable.features.depthClamp = VK_TRUE;
+    } else {
+        RP_CORE_WARN("depthClamp NOT supported, shadow casters in front of a cascade get clipped.");
+    }
+
     if (supported.features.fragmentStoresAndAtomics) {
         featuresToEnable.features.fragmentStoresAndAtomics = VK_TRUE;
     } else {
@@ -1345,6 +1351,7 @@ void VulkanContext::createLogicalDevice(VkSurfaceKHR surface)
     physicalDeviceFeaturesToEnable.sType = VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2;
 
     s_enableCoreFeatures(m_physicalDevice, physicalDeviceFeaturesToEnable);
+    m_isDepthClampEnabled = physicalDeviceFeaturesToEnable.features.depthClamp == VK_TRUE;
 
     VkPhysicalDeviceVulkan12Features vulkan12Features{};
     s_enableVulkan12Features(m_physicalDevice, physicalDeviceFeaturesToEnable, vulkan12Features);

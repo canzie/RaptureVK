@@ -36,6 +36,7 @@ enum AssetType {
     ASSET_VIDEO,
     ASSET_WORLD,
     ASSET_SCRIPT,
+    ASSET_TERRAIN,
     ASSET_TYPE_COUNT
 };
 

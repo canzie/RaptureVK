@@ -15,8 +15,7 @@
 #include <rapture/gpu/descriptors/DescriptorBinding.h>
 #include <rapture/gpu/descriptors/DescriptorSet.h>
 
-#include "renderer/generators/terrain/TerrainCuller.h"
-#include "renderer/generators/terrain/TerrainGenerator.h"
+#include "renderer/terrain/TerrainDrawList.h"
 #include <rapture/renderer/Frustum.h>
 
 #include <rapture/renderer/FrustumDrawList.h>
@@ -58,12 +57,10 @@ class CascadedShadowMap {
      * @brief Records the cascades' depth for a frame
      * @param activeScene The scene being drawn
      * @param currentFrame The frame in flight
-     * @param terrain The scene's terrain, may be nullptr
      * @param cameraPosition Where the view's camera sits, which picks the terrain's level of detail
      * @return The recorded secondary command buffer
      */
-    CommandBufferLease recordSecondary(Scene &activeScene, uint32_t currentFrame, TerrainGenerator *terrain,
-                                       const glm::vec3 &cameraPosition);
+    CommandBufferLease recordSecondary(Scene &activeScene, uint32_t currentFrame, const glm::vec3 &cameraPosition);
 
     void beginDynamicRendering(CommandBuffer *commandBuffer);
     void endDynamicRendering(CommandBuffer *commandBuffer);
@@ -112,7 +109,13 @@ class CascadedShadowMap {
     void createShadowTexture();
     void createUniformBuffers();
 
-    void recordTerrainCommands(CommandBuffer *commandBuffer, TerrainGenerator *terrain, const glm::vec3 &cameraPos);
+    /**
+     * @brief Records the depth of every terrain the cascades see
+     * @param commandBuffer Buffer the draws are recorded into
+     * @param activeScene The scene being drawn
+     * @param cameraPosition Where the view's camera sits, which picks the terrain's level of detail
+     */
+    void recordTerrainCommands(CommandBuffer *commandBuffer, Scene &activeScene, const glm::vec3 &cameraPosition);
 
     void setupDynamicRenderingMemoryBarriers(CommandBuffer *commandBuffer);
     void transitionToShaderReadableLayout(CommandBuffer *commandBuffer);
@@ -160,7 +163,7 @@ class CascadedShadowMap {
     Ref<AShader> m_terrainShader;
 
     Frustum m_shadowFrustum;
-    std::vector<TerrainCullBuffers> m_terrainShadowBuffers;
+    std::unique_ptr<TerrainDrawList> m_shadowTerrainDrawList;
 
     VmaAllocator m_allocator;
 

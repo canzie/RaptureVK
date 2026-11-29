@@ -9,7 +9,6 @@
 
 #include "assets/materials/MaterialPipelineManager.h"
 #include "gpu/descriptors/DescriptorManager.h"
-#include "renderer/generators/terrain/TerrainGenerator.h"
 #include "scene/cameras/CameraCommon.h"
 #include <rapture/assets/asset_manager/AssetManager.h>
 #include <rapture/assets/shaders/AShader.h>
@@ -72,9 +71,12 @@ class GBufferPass : public RenderPass {
 
     void bindGBufferTexturesToBindlessSet();
 
-    // Record terrain rendering only
-    void recordTerrainCommands(CommandBuffer *secondaryCb, Scene &activeScene, ecs::EntityAccessor camera,
-                               TerrainGenerator &terrain, uint32_t currentFrame);
+    /**
+     * @brief Records the draw of every terrain the camera sees
+     * @param secondaryCb Buffer the draws are recorded into
+     * @param context The frame being drawn
+     */
+    void recordTerrainCommands(CommandBuffer *secondaryCb, const RenderPassContext &context);
 
     // Record entity rendering only
     void recordEntityCommands(CommandBuffer *secondaryCb, const RenderPassContext &context);

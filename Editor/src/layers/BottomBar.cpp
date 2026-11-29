@@ -5,6 +5,7 @@
 #include "layers/CommandLine.h"
 #include "panels/ContentBrowserPanel.h"
 
+#include <rapture/core/utils/TracyProfiler.h>
 #include <rapture/app/Application.h>
 #include <rapture/core/utils/Telemetry.h>
 
@@ -185,6 +186,8 @@ void BottomBar::setupStatsIsland()
 
 void BottomBar::onUpdate()
 {
+    RAPTURE_PROFILE_FUNCTION();
+
     const Rapture::Telemetry &telemetry = Rapture::Application::getInstance().getTelemetry();
     if (telemetry.frameTimeMs == m_shownFrameTimeMs && telemetry.vramUsedBytes == m_shownVramUsedBytes) {
         return;

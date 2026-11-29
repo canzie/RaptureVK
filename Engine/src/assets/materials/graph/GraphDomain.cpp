@@ -239,8 +239,8 @@ static void s_registerSurfaceDomain()
 /**
  * @brief The Terrain domain: heightmap chunks with no vertex attributes
  *
- * A sampled noise field costs nothing unless a node reads it, since an input is an expression
- * substituted into the node that names it, not a field computed ahead of the call.
+ * An input costs nothing unless a node reads it, since an input is an expression substituted into
+ * the node that names it, not a field computed ahead of the call.
  */
 static void s_registerTerrainDomain()
 {
@@ -264,14 +264,6 @@ static void s_registerTerrainDomain()
         {.name = "worldNormal", .type = PinType::VEC3, .glslExpr = "si.worldNormal"},
         {.name = "normalizedHeight", .type = PinType::FLOAT, .glslExpr = "si.normalizedHeight"},
         {.name = "curvature", .type = PinType::FLOAT, .glslExpr = "si.curvature"},
-        {.name = "chunkLod", .type = PinType::INT, .glslExpr = "int(si.lod)"},
-        {.name = "continentalness",
-         .type = PinType::FLOAT,
-         .glslExpr = "texture(u_textures[nonuniformEXT(si.continentalnessTex)], si.uv).r"},
-        {.name = "erosion", .type = PinType::FLOAT, .glslExpr = "texture(u_textures[nonuniformEXT(si.erosionTex)], si.uv).r"},
-        {.name = "peaksValleys",
-         .type = PinType::FLOAT,
-         .glslExpr = "texture(u_textures[nonuniformEXT(si.peaksValleysTex)], si.uv).r"},
     };
     terrain.passes[GP_GBUFFER] = std::move(gbuffer);
     terrain.passes[GP_DIFFUSE] = std::move(diffuse);

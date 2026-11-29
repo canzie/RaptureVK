@@ -8,6 +8,7 @@
 #include <rapture/assets/materials/MaterialInstance.h>
 #include <rapture/assets/meshes/Mesh.h>
 #include <rapture/assets/skeletons/Skeleton.h>
+#include <rapture/assets/terrains/Terrain.h>
 #include <rapture/core/serialization/SerialDocument.h>
 #include <rapture/scene/World.h>
 
@@ -52,9 +53,13 @@ struct SkeletonImportData {
     std::unique_ptr<Skeleton> skeleton;
 };
 
+struct TerrainImportData {
+    std::unique_ptr<Terrain> terrain;
+};
+
 using AssetImportDataVariant =
     std::variant<std::monostate, StaticMeshImportData, SkeletalMeshImportData, ModuleImportData, BaseMaterialImportData,
-                 MaterialInstanceImportData, WorldImportData, SkeletonImportData>;
+                 MaterialInstanceImportData, WorldImportData, SkeletonImportData, TerrainImportData>;
 
 struct AssetImportDataRequest {
     AssetImportDataVariant data;

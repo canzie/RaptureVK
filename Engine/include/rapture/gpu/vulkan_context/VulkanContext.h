@@ -79,6 +79,7 @@ class VulkanContext {
     bool isDynamicRenderingEnabled() const { return m_isDynamicRenderingEnabled; }
     bool isSynchronization2Enabled() const { return m_isSynchronization2Enabled; }
     bool isExtendedDynamicState3Enabled() const { return m_isExtendedDynamicState3Enabled; }
+    bool isDepthClampEnabled() const { return m_isDepthClampEnabled; }
     bool isNullDescriptorEnabled() const { return m_isNullDescriptorEnabled; }
     bool isRayTracingEnabled() const { return m_isRayTracingEnabled; }
     bool isMeshShaderEnabled() const { return m_isMeshShaderEnabled; }
@@ -190,6 +191,7 @@ class VulkanContext {
     bool m_isDynamicRenderingEnabled;
     bool m_isSynchronization2Enabled;
     bool m_isExtendedDynamicState3Enabled;
+    bool m_isDepthClampEnabled = false;
     bool m_isNullDescriptorEnabled;
     bool m_isRayTracingEnabled;
     bool m_isMeshShaderEnabled;

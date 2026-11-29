@@ -1,6 +1,7 @@
 #include "TextEditorPanel.h"
 #include "context/WindowManager.h"
 
+#include <rapture/core/utils/TracyProfiler.h>
 #include <rapture/core/utils/Log.h>
 
 #include <components/ui_scope.h>
@@ -169,6 +170,8 @@ void TextEditorPanel::refreshStatus()
 
 void TextEditorPanel::onUpdate(float dt)
 {
+    RAPTURE_PROFILE_FUNCTION();
+
     (void)dt;
     if (m_editor == nullptr) {
         return;

@@ -7,6 +7,7 @@
 #include "ui/controls/IconLabelButton.h"
 #include "ui/menus/ContextMenuItems.h"
 #include "scene/EditedScene.h"
+#include <rapture/core/utils/TracyProfiler.h>
 #include <rapture/gpu/render_targets/SceneRenderTarget.h>
 #include <rapture/renderer/viewport/Viewport.h>
 #include <rapture/scene/Scene.h>
@@ -608,6 +609,8 @@ void ViewportPanel::updateViewportImage()
 
 void ViewportPanel::onUpdate(float dt)
 {
+    RAPTURE_PROFILE_FUNCTION();
+
     if (m_root == nullptr) {
         return;
     }
