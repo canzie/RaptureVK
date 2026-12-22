@@ -318,7 +318,7 @@ static MaterialGraph s_makeOutputOnlyGraph(std::string name, GraphDomain domain)
     MaterialGraph graph;
     graph.name = std::move(name);
     graph.domain = domain;
-    graph.nodes.push_back({.id = 1, .type = GraphNodeType::SURFACE_OUTPUT});
+    graph.nodes.push_back({.id = 1, .type = MNT_SURFACE_OUTPUT});
     graph.outputNodeId = 1;
     return graph;
 }
@@ -327,7 +327,7 @@ static void s_addParameterNode(MaterialGraph &graph, uint32_t nodeId, const Para
 {
     const uint32_t parameterId = static_cast<uint32_t>(graph.parameters.size()) + 1;
     graph.parameters.push_back({.id = parameterId, .name = name, .type = type, .defaultValue = defaultValue});
-    graph.nodes.push_back({.id = nodeId, .type = Graph_parameterNodeType(type), .parameterId = parameterId});
+    graph.nodes.push_back({.id = nodeId, .type = MaterialNode_parameterType(type), .parameterId = parameterId});
 }
 
 static void s_createGltfBaseMaterial()
@@ -336,36 +336,35 @@ static void s_createGltfBaseMaterial()
     AssetManager::registerReservedAsset(RE_FLAT_NORMAL_TEXTURE, std::make_unique<ATexture>(Texture::createDefaultFlatNormalTexture()),
                                         "<default_flat_normal>", ASSET_TEXTURE);
 
-    using GN = GraphNodeType;
     MaterialGraph graph;
     graph.name = "glTF";
 
-    graph.nodes.push_back({.id = 1, .type = GN::TEXCOORD});
+    graph.nodes.push_back({.id = 1, .type = MNT_TEXCOORD});
 
-    graph.nodes.push_back({.id = 2, .type = GN::TEXTURE_SAMPLE});
+    graph.nodes.push_back({.id = 2, .type = MNT_TEXTURE_SAMPLE});
     s_addParameterNode(graph, 3, MP_ALBEDO, PinType::VEC4, PinValue(glm::vec4(1.0f)));
-    graph.nodes.push_back({.id = 4, .type = GN::MULTIPLY_VEC3});
+    graph.nodes.push_back({.id = 4, .type = MNT_MULTIPLY_VEC3});
 
-    graph.nodes.push_back({.id = 5, .type = GN::TEXTURE_SAMPLE});
-    graph.nodes.push_back({.id = 6, .type = GN::NORMAL_MAP_RG});
+    graph.nodes.push_back({.id = 5, .type = MNT_TEXTURE_SAMPLE});
+    graph.nodes.push_back({.id = 6, .type = MNT_NORMAL_MAP_RG});
 
-    graph.nodes.push_back({.id = 7, .type = GN::TEXTURE_SAMPLE});
-    graph.nodes.push_back({.id = 8, .type = GN::SPLIT_VEC4});
+    graph.nodes.push_back({.id = 7, .type = MNT_TEXTURE_SAMPLE});
+    graph.nodes.push_back({.id = 8, .type = MNT_SPLIT_VEC4});
     s_addParameterNode(graph, 9, MP_ROUGHNESS, PinType::FLOAT, PinValue(1.0f));
-    graph.nodes.push_back({.id = 10, .type = GN::MULTIPLY_FLOAT});
+    graph.nodes.push_back({.id = 10, .type = MNT_MULTIPLY_FLOAT});
     s_addParameterNode(graph, 11, MP_METALLIC, PinType::FLOAT, PinValue(1.0f));
-    graph.nodes.push_back({.id = 12, .type = GN::MULTIPLY_FLOAT});
+    graph.nodes.push_back({.id = 12, .type = MNT_MULTIPLY_FLOAT});
 
-    graph.nodes.push_back({.id = 13, .type = GN::TEXTURE_SAMPLE});
+    graph.nodes.push_back({.id = 13, .type = MNT_TEXTURE_SAMPLE});
     s_addParameterNode(graph, 14, MP_AO, PinType::FLOAT, PinValue(1.0f));
-    graph.nodes.push_back({.id = 15, .type = GN::MULTIPLY_FLOAT});
+    graph.nodes.push_back({.id = 15, .type = MNT_MULTIPLY_FLOAT});
 
-    graph.nodes.push_back({.id = 16, .type = GN::TEXTURE_SAMPLE});
+    graph.nodes.push_back({.id = 16, .type = MNT_TEXTURE_SAMPLE});
     s_addParameterNode(graph, 17, MP_EMISSIVE, PinType::VEC3, PinValue(glm::vec3(1.0f)));
-    graph.nodes.push_back({.id = 18, .type = GN::MULTIPLY_VEC3});
+    graph.nodes.push_back({.id = 18, .type = MNT_MULTIPLY_VEC3});
     s_addParameterNode(graph, 19, MP_EMISSIVE_STRENGTH, PinType::FLOAT, PinValue(0.0f));
 
-    graph.nodes.push_back({.id = 20, .type = GN::SURFACE_OUTPUT});
+    graph.nodes.push_back({.id = 20, .type = MNT_SURFACE_OUTPUT});
     graph.outputNodeId = 20;
 
     s_addParameterNode(graph, 21, MP_ALBEDO_MAP, PinType::TEXTURE, PinValue(AssetHandle{RE_WHITE_TEXTURE}));
@@ -396,50 +395,49 @@ static void s_createGltfBaseMaterial()
 // every fourth subdivision line under a spacing line rather than beside it.
 static void s_createGridMaterial()
 {
-    using GN = GraphNodeType;
     MaterialGraph graph;
     graph.name = "Grid";
     graph.domain = GD_SURFACE;
 
-    graph.nodes.push_back({.id = 1, .type = GN::POSITION});
+    graph.nodes.push_back({.id = 1, .type = MNT_POSITION});
     s_addParameterNode(graph, 2, MP_GRID_SPACING, PinType::VEC3, PinValue(glm::vec3(GRID_DEFAULT_SPACING)));
     s_addParameterNode(graph, 3, MP_GRID_SUBDIVISIONS, PinType::VEC3, PinValue(glm::vec3(GRID_DEFAULT_SUBDIVISIONS)));
-    graph.nodes.push_back({.id = 4, .type = GN::DIVIDE_VEC3});
-    graph.nodes.push_back({.id = 5, .type = GN::CONSTANT_VEC3, .inputValues = {PinValue(glm::vec3(0.5f))}});
-    graph.nodes.push_back({.id = 6, .type = GN::MULTIPLY_VEC3});
-    graph.nodes.push_back({.id = 7, .type = GN::ADD_VEC3});
-    graph.nodes.push_back({.id = 8, .type = GN::CONSTANT_FLOAT, .inputValues = {PinValue(0.5f)}});
+    graph.nodes.push_back({.id = 4, .type = MNT_DIVIDE_VEC3});
+    graph.nodes.push_back({.id = 5, .type = MNT_CONSTANT_VEC3, .inputValues = {PinValue(glm::vec3(0.5f))}});
+    graph.nodes.push_back({.id = 6, .type = MNT_MULTIPLY_VEC3});
+    graph.nodes.push_back({.id = 7, .type = MNT_ADD_VEC3});
+    graph.nodes.push_back({.id = 8, .type = MNT_CONSTANT_FLOAT, .inputValues = {PinValue(0.5f)}});
 
-    graph.nodes.push_back({.id = 9, .type = GN::DIVIDE_VEC3});
-    graph.nodes.push_back({.id = 10, .type = GN::FRACT_VEC3});
-    graph.nodes.push_back({.id = 11, .type = GN::SUBTRACT_VEC3});
-    graph.nodes.push_back({.id = 12, .type = GN::ABS_VEC3});
-    graph.nodes.push_back({.id = 13, .type = GN::SPLIT_VEC3});
-    graph.nodes.push_back({.id = 14, .type = GN::MAX_FLOAT});
-    graph.nodes.push_back({.id = 15, .type = GN::MAX_FLOAT});
+    graph.nodes.push_back({.id = 9, .type = MNT_DIVIDE_VEC3});
+    graph.nodes.push_back({.id = 10, .type = MNT_FRACT_VEC3});
+    graph.nodes.push_back({.id = 11, .type = MNT_SUBTRACT_VEC3});
+    graph.nodes.push_back({.id = 12, .type = MNT_ABS_VEC3});
+    graph.nodes.push_back({.id = 13, .type = MNT_SPLIT_VEC3});
+    graph.nodes.push_back({.id = 14, .type = MNT_MAX_FLOAT});
+    graph.nodes.push_back({.id = 15, .type = MNT_MAX_FLOAT});
 
-    graph.nodes.push_back({.id = 16, .type = GN::DIVIDE_VEC3});
-    graph.nodes.push_back({.id = 17, .type = GN::FRACT_VEC3});
-    graph.nodes.push_back({.id = 18, .type = GN::SUBTRACT_VEC3});
-    graph.nodes.push_back({.id = 19, .type = GN::ABS_VEC3});
-    graph.nodes.push_back({.id = 20, .type = GN::SPLIT_VEC3});
-    graph.nodes.push_back({.id = 21, .type = GN::MAX_FLOAT});
-    graph.nodes.push_back({.id = 22, .type = GN::MAX_FLOAT});
+    graph.nodes.push_back({.id = 16, .type = MNT_DIVIDE_VEC3});
+    graph.nodes.push_back({.id = 17, .type = MNT_FRACT_VEC3});
+    graph.nodes.push_back({.id = 18, .type = MNT_SUBTRACT_VEC3});
+    graph.nodes.push_back({.id = 19, .type = MNT_ABS_VEC3});
+    graph.nodes.push_back({.id = 20, .type = MNT_SPLIT_VEC3});
+    graph.nodes.push_back({.id = 21, .type = MNT_MAX_FLOAT});
+    graph.nodes.push_back({.id = 22, .type = MNT_MAX_FLOAT});
 
     s_addParameterNode(graph, 23, MP_GRID_LINE_WIDTH, PinType::FLOAT, PinValue(GRID_DEFAULT_LINE_WIDTH));
-    graph.nodes.push_back({.id = 24, .type = GN::SUBTRACT_FLOAT});
-    graph.nodes.push_back({.id = 25, .type = GN::SMOOTHSTEP_FLOAT});
+    graph.nodes.push_back({.id = 24, .type = MNT_SUBTRACT_FLOAT});
+    graph.nodes.push_back({.id = 25, .type = MNT_SMOOTHSTEP_FLOAT});
     s_addParameterNode(graph, 26, MP_GRID_MINOR_LINE_WIDTH, PinType::FLOAT, PinValue(GRID_DEFAULT_MINOR_LINE_WIDTH));
-    graph.nodes.push_back({.id = 27, .type = GN::SUBTRACT_FLOAT});
-    graph.nodes.push_back({.id = 28, .type = GN::SMOOTHSTEP_FLOAT});
+    graph.nodes.push_back({.id = 27, .type = MNT_SUBTRACT_FLOAT});
+    graph.nodes.push_back({.id = 28, .type = MNT_SMOOTHSTEP_FLOAT});
 
     s_addParameterNode(graph, 29, MP_GRID_COLOR, PinType::VEC3, PinValue(GRID_DEFAULT_COLOR));
     s_addParameterNode(graph, 30, MP_GRID_LINE_COLOR, PinType::VEC3, PinValue(GRID_DEFAULT_LINE_COLOR));
     s_addParameterNode(graph, 31, MP_GRID_MINOR_LINE_COLOR, PinType::VEC3, PinValue(GRID_DEFAULT_MINOR_LINE_COLOR));
-    graph.nodes.push_back({.id = 32, .type = GN::MIX_VEC3});
-    graph.nodes.push_back({.id = 33, .type = GN::MIX_VEC3});
+    graph.nodes.push_back({.id = 32, .type = MNT_MIX_VEC3});
+    graph.nodes.push_back({.id = 33, .type = MNT_MIX_VEC3});
 
-    graph.nodes.push_back({.id = 34, .type = GN::SURFACE_OUTPUT});
+    graph.nodes.push_back({.id = 34, .type = MNT_SURFACE_OUTPUT});
     graph.outputNodeId = 34;
 
     graph.connections = {

@@ -4,7 +4,7 @@
 #include <unordered_set>
 #include <vector>
 
-#include <rapture/assets/materials/graph/NodeRegistry.h>
+#include <rapture/assets/materials/graph/MaterialNodeRegistry.h>
 #include <rapture/core/utils/rp_assert.h>
 
 namespace Rapture {
@@ -46,9 +46,9 @@ const GraphInputDef *GraphDomainDefinition::findInput(std::string_view name) con
     return nullptr;
 }
 
-bool Graph_nodeFitsDomain(const NodeDefinition &def, const GraphDomainDefinition &domain, std::string_view *missing)
+bool Graph_nodeFitsDomain(const MaterialNodeGlsl &glsl, const GraphDomainDefinition &domain, std::string_view *missing)
 {
-    for (const auto &required : def.requiredInputs) {
+    for (const auto &required : glsl.requiredInputs) {
         if (domain.findInput(required) == nullptr) {
             if (missing != nullptr) {
                 *missing = required;
@@ -97,9 +97,9 @@ static void s_validateDomain(const GraphDomainDefinition &domain)
         RP_ASSERT(unique, "graph domain '{}' declares the input '{}' more than once", domainName, input.name);
     }
 
-    const NodeDefinition *sink = NodeRegistry::get(domain.sinkType);
+    const NodeDefinition *sink = MaterialNodeRegistry::getNodeSet().findDefinition(domain.sinkType);
     RP_ASSERT(sink != nullptr, "graph domain '{}' has no registered definition for its sink node type '{}'", domainName,
-              Graph_nodeTypeName(domain.sinkType));
+              MaterialNode_typeName(domain.sinkType));
     if (sink == nullptr) {
         return;
     }
@@ -222,7 +222,7 @@ static void s_registerSurfaceDomain()
 
     GraphDomainDefinition surface;
     surface.id = GD_SURFACE;
-    surface.sinkType = GraphNodeType::SURFACE_OUTPUT;
+    surface.sinkType = MNT_SURFACE_OUTPUT;
     surface.inputStructName = "SurfaceInputs";
     surface.inputs = {
         {.name = "uv", .type = PinType::VEC2, .glslExpr = "si.uv"},
@@ -239,7 +239,7 @@ static void s_registerSurfaceDomain()
 
 void GraphDomainRegistry::registerBuiltins()
 {
-    NodeRegistry::registerBuiltins();
+    MaterialNodeRegistry::registerBuiltins();
     if (s_builtinsRegistered) {
         return;
     }

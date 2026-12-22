@@ -1,6 +1,6 @@
 #include <rapture/assets/materials/graph/MaterialGraph.h>
 
-#include <rapture/assets/materials/graph/NodeRegistry.h>
+#include <rapture/assets/materials/graph/MaterialNodeRegistry.h>
 #include <rapture/core/utils/Log.h>
 
 #include <cstring>
@@ -25,25 +25,6 @@ struct GraphBlobHeader {
     uint32_t parameterCount = 0;
     uint32_t parametersOffset = 0; // byte offset of the parameter section
 };
-
-
-const GraphNode *MaterialGraph::findNode(uint32_t id) const
-{
-    for (const auto &node : nodes) {
-        if (node.id == id) return &node;
-    }
-    return nullptr;
-}
-
-const GraphParameter *MaterialGraph::findParameter(uint32_t id) const
-{
-    for (const GraphParameter &parameter : parameters) {
-        if (parameter.id == id) {
-            return &parameter;
-        }
-    }
-    return nullptr;
-}
 
 std::vector<uint8_t> MaterialGraph::serialize() const
 {
@@ -70,7 +51,7 @@ std::vector<uint8_t> MaterialGraph::serialize() const
     std::vector<uint8_t> nodeSection;
     for (const GraphNode &node : nodes) {
         appendU32(nodeSection, node.id);
-        appendString(nodeSection, Graph_nodeTypeName(node.type));
+        appendString(nodeSection, MaterialNode_typeName(node.type));
 
         appendU32(nodeSection, static_cast<uint32_t>(node.inputValues.size()));
         for (const std::optional<PinValue> &value : node.inputValues) {
@@ -97,7 +78,7 @@ std::vector<uint8_t> MaterialGraph::serialize() const
     for (const GraphParameter &parameter : parameters) {
         appendU32(parameterSection, parameter.id);
         appendString(parameterSection, parameter.name);
-        appendString(parameterSection, Graph_nodeTypeName(Graph_parameterNodeType(parameter.type)));
+        appendString(parameterSection, MaterialNode_typeName(MaterialNode_parameterType(parameter.type)));
         appendBytes(parameterSection, &parameter.defaultValue, sizeof(PinValue));
         uint8_t locked = parameter.locked ? 1u : 0u;
         appendBytes(parameterSection, &locked, sizeof(locked));
@@ -190,7 +171,7 @@ std::optional<MaterialGraph> MaterialGraph::deserialize(std::span<const uint8_t>
             RP_CORE_ERROR("Graph blob node {} is truncated", i);
             return std::nullopt;
         }
-        node.type = Graph_nodeTypeFromName(typeName);
+        node.type = MaterialNode_typeFromName(typeName);
 
         uint32_t valueCount = 0;
         if (!readU32(valueCount)) {
@@ -245,7 +226,7 @@ std::optional<MaterialGraph> MaterialGraph::deserialize(std::span<const uint8_t>
             RP_CORE_ERROR("Graph blob parameter {} is truncated", i);
             return std::nullopt;
         }
-        const NodeDefinition *readingNode = NodeRegistry::get(Graph_nodeTypeFromName(nodeTypeName));
+        const NodeDefinition *readingNode = MaterialNodeRegistry::getNodeSet().findDefinition(MaterialNode_typeFromName(nodeTypeName));
         if (readingNode == nullptr || !readingNode->parameter) {
             RP_CORE_ERROR("Graph blob parameter '{}' has an unknown type '{}'", parameter.name, nodeTypeName);
             return std::nullopt;

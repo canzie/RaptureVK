@@ -14,7 +14,7 @@
 #include <rapture/assets/materials/Material.h>
 #include <rapture/assets/materials/MaterialInstance.h>
 #include <rapture/assets/materials/graph/MaterialGraphCompiler.h>
-#include <rapture/assets/materials/graph/NodeRegistry.h>
+#include <rapture/assets/materials/graph/MaterialNodeRegistry.h>
 #include <rapture/assets/materials/graph/SurfaceGraphManager.h>
 #include <rapture/core/utils/Log.h>
 #include <rapture/gpu/textures/Texture.h>
@@ -108,7 +108,6 @@ static constexpr std::string_view NEW_PARAMETER_NAME = "parameter";
 
 static constexpr ControlTooltip FRAME_ALL_TOOLTIP = {.name = "Frame All", .description = "Moves the view so every node is in sight"};
 
-using GNT = Rapture::GraphNodeType;
 using TextureNodeKind = NodeEditorPanel::TextureNodeKind;
 
 static bool s_containsIgnoringCase(std::string_view text, std::string_view search)
@@ -186,7 +185,7 @@ static std::unordered_map<uint32_t, int> s_computeLevels(const Rapture::Material
 }
 
 NodeEditorPanel::NodeEditorPanel(const WorkspaceContext &context, Rapture::AssetHandle baseMaterial)
-    : Panel("Surface Graph", context), m_baseMaterialHandle(baseMaterial)
+    : Panel("Surface Graph", context), m_nodeSet(Rapture::MaterialNodeRegistry::getNodeSet()), m_baseMaterialHandle(baseMaterial)
 {
     m_icon = Icons::SVG_MATERIAL;
     Rapture::GraphDomainRegistry::registerBuiltins();
@@ -371,7 +370,7 @@ void NodeEditorPanel::setupCanvasOverlays()
 
 void NodeEditorPanel::collectAddNodeEntries()
 {
-    for (const Rapture::NodeDefinition &def : Rapture::NodeRegistry::all()) {
+    for (const Rapture::NodeDefinition &def : m_nodeSet.getDefinitions()) {
         if (def.parameter) {
             continue;
         }
@@ -382,7 +381,7 @@ void NodeEditorPanel::collectAddNodeEntries()
     }
 
     const auto addTextureEntry = [this](std::string_view name, std::string_view description, TextureNodeKind kind) {
-        m_addNodeEntries.push_back({name, Rapture::GRAPH_CATEGORY_TEXTURE, description, GNT::NONE, kind});
+        m_addNodeEntries.push_back({name, Rapture::MNC_TEXTURE, description, Rapture::MNT_NONE, kind});
     };
     addTextureEntry("Image", "A texture asset, read at a coordinate", TextureNodeKind::ASSET);
     addTextureEntry("White Noise", "A random value per texel", TextureNodeKind::WHITE_NOISE);
@@ -522,7 +521,7 @@ void NodeEditorPanel::loadGraph(const Rapture::MaterialGraph &graph)
             setNodeTitle(spawnedId, parameter->name);
         }
 
-        if (node.type == GNT::TEXTURE_SAMPLE && !node.inputValues.empty() && node.inputValues[0].has_value() &&
+        if (node.type == Rapture::MNT_TEXTURE_SAMPLE && !node.inputValues.empty() && node.inputValues[0].has_value() &&
             node.inputValues[0]->texture != Rapture::INVALID_ASSET_HANDLE) {
             setImageTexture(spawnedId, Rapture::AssetManager::getAsset<Rapture::ATexture>(node.inputValues[0]->texture));
         }
@@ -678,13 +677,13 @@ void NodeEditorPanel::fillAddNodeResults(std::string_view search)
     m_addNodeMatches.clear();
 
     uint32_t order = 0;
-    for (int category = 0; category < Rapture::GRAPH_CATEGORY_COUNT; ++category) {
-        const Rapture::GraphCategory graphCategory = static_cast<Rapture::GraphCategory>(category);
+    const std::vector<std::string> &categoryNames = m_nodeSet.getCategoryNames();
+    for (uint32_t category = 0; category < categoryNames.size(); ++category) {
         bool sectionAdded = false;
 
         for (size_t index = 0; index < m_addNodeEntries.size(); ++index) {
             const AddNodeEntry &entry = m_addNodeEntries[index];
-            if (entry.category != graphCategory || !s_containsIgnoringCase(entry.name, search)) {
+            if (entry.category != category || !s_containsIgnoringCase(entry.name, search)) {
                 continue;
             }
 
@@ -702,7 +701,7 @@ void NodeEditorPanel::fillAddNodeResults(std::string_view search)
                                 .size = Amethyst::UDim2(1.0f, 0.0f, 0.0f, ADD_SECTION_HEIGHT),
                             },
                     },
-                    [graphCategory](Amethyst::FrameScope &section) {
+                    [&categoryNames, category](Amethyst::FrameScope &section) {
                         section.component.ignore(Amethyst::INTERACTION_CATEGORY_ALL);
                         auto *row = section.component.addExtension<Amethyst::UIListLayout>();
                         row->fillDirection = Amethyst::FillDirection::FILL_HORIZONTAL;
@@ -715,7 +714,7 @@ void NodeEditorPanel::fillAddNodeResults(std::string_view search)
                                 .base = {.automaticSize = Amethyst::AutomaticSize::X,
                                          .layoutOrder = 0,
                                          .size = Amethyst::UDim2::fromScale(0.0f, 1.0f)},
-                                .label = s_upperCase(GraphCategory_name(graphCategory)),
+                                .label = s_upperCase(categoryNames[category]),
                             },
                             [](Amethyst::TextLabelScope &title) { title.component.ignore(Amethyst::INTERACTION_CATEGORY_ALL); });
                         section.frame({.classes = {"graph-add-section-line"}, .base = {.layoutOrder = 1, .size = Amethyst::UDim2::fromOffset(0.0f, 1.0f)}},
@@ -750,7 +749,7 @@ void NodeEditorPanel::fillAddNodeResults(std::string_view search)
                     button.frame({
                         .classes = {"graph-add-swatch"},
                         .base = {.layoutOrder = 0, .size = Amethyst::UDim2::fromOffset(ADD_SWATCH_SIZE, ADD_SWATCH_SIZE)},
-                        .style = {.backgroundColor = GraphCategory_color(entry.category)},
+                        .style = {.backgroundColor = MaterialNodeCategory_color(entry.category)},
                     });
                     button.textLabel({
                         .classes = {"graph-add-name"},
@@ -789,7 +788,7 @@ void NodeEditorPanel::addNodeFromEntry(size_t entryIndex)
     m_onNodeEdited.fire(nodeId);
 }
 
-uint32_t NodeEditorPanel::createNodeShell(Amethyst::vec2 canvasPos, std::string_view title, Rapture::GraphCategory category)
+uint32_t NodeEditorPanel::createNodeShell(Amethyst::vec2 canvasPos, std::string_view title, uint32_t category)
 {
     const uint32_t nodeId = m_nextNodeId++;
     NodeView &view = m_nodes[nodeId];
@@ -837,7 +836,7 @@ uint32_t NodeEditorPanel::createNodeShell(Amethyst::vec2 canvasPos, std::string_
                                                    .left = Amethyst::UDim::fromOffset(NODE_HEADER_PADDING)},
                         .size = Amethyst::UDim2(1.0f, 0.0f, 0.0f, NODE_HEADER_HEIGHT),
                     },
-                .style = {.backgroundColor = GraphCategory_headerFill(category)},
+                .style = {.backgroundColor = MaterialNodeCategory_headerFill(category)},
             },
             [&](Amethyst::FrameScope &header) {
                 header.component.ignore(Amethyst::INTERACTION_CATEGORY_ALL);
@@ -850,7 +849,7 @@ uint32_t NodeEditorPanel::createNodeShell(Amethyst::vec2 canvasPos, std::string_
                     {
                         .classes = {"graph-node-icon"},
                         .base = {.layoutOrder = 0, .size = Amethyst::UDim2::fromOffset(NODE_ICON_SIZE, NODE_ICON_SIZE)},
-                        .svg = GraphCategory_icon(category),
+                        .svg = MaterialNodeCategory_icon(category),
                     },
                     [](Amethyst::ImageLabelScope &icon) { icon.component.ignore(Amethyst::INTERACTION_CATEGORY_ALL); });
                 header.textLabel(
@@ -888,11 +887,11 @@ uint32_t NodeEditorPanel::createNodeShell(Amethyst::vec2 canvasPos, std::string_
     return nodeId;
 }
 
-uint32_t NodeEditorPanel::spawnNode(Rapture::GraphNodeType type, Amethyst::vec2 canvasPos)
+uint32_t NodeEditorPanel::spawnNode(Rapture::NodeTypeId type, Amethyst::vec2 canvasPos)
 {
-    const Rapture::NodeDefinition *def = Rapture::NodeRegistry::get(type);
+    const Rapture::NodeDefinition *def = m_nodeSet.findDefinition(type);
     const uint32_t nodeId = def != nullptr ? createNodeShell(canvasPos, def->name, def->category)
-                                           : createNodeShell(canvasPos, Rapture::Graph_nodeTypeName(type), Rapture::GRAPH_CATEGORY_INPUT);
+                                           : createNodeShell(canvasPos, Rapture::MaterialNode_typeName(type), Rapture::MNC_INPUT);
     m_nodes[nodeId].type = type;
     if (def != nullptr && !def->variants.empty()) {
         addVariantRow(nodeId);
@@ -903,7 +902,7 @@ uint32_t NodeEditorPanel::spawnNode(Rapture::GraphNodeType type, Amethyst::vec2 
 
 uint32_t NodeEditorPanel::spawnTextureNode(TextureNodeKind kind, std::string_view title, Amethyst::vec2 canvasPos)
 {
-    const uint32_t nodeId = createNodeShell(canvasPos, title, Rapture::GRAPH_CATEGORY_TEXTURE);
+    const uint32_t nodeId = createNodeShell(canvasPos, title, Rapture::MNC_TEXTURE);
 
     NodeView &view = m_nodes[nodeId];
     view.textureData = std::make_unique<TextureNodeData>();
@@ -942,7 +941,7 @@ Amethyst::Frame *NodeEditorPanel::addNodeRow(uint32_t nodeId, float height)
 void NodeEditorPanel::buildNodeRows(uint32_t nodeId)
 {
     NodeView &view = m_nodes[nodeId];
-    const Rapture::NodeDefinition *def = Rapture::NodeRegistry::get(view.type);
+    const Rapture::NodeDefinition *def = m_nodeSet.findDefinition(view.type);
     if (def == nullptr) {
         return;
     }
@@ -972,7 +971,7 @@ void NodeEditorPanel::buildNodeRows(uint32_t nodeId)
         }
     }
 
-    if (view.type == GNT::TEXTURE_SAMPLE) {
+    if (view.type == Rapture::MNT_TEXTURE_SAMPLE) {
         if (view.textureData == nullptr) {
             view.textureData = std::make_unique<TextureNodeData>();
         }
@@ -1058,7 +1057,7 @@ void NodeEditorPanel::addVariantRow(uint32_t nodeId)
 void NodeEditorPanel::addConstantRows(uint32_t nodeId)
 {
     NodeView &view = m_nodes[nodeId];
-    const Rapture::NodeDefinition *def = Rapture::NodeRegistry::get(view.type);
+    const Rapture::NodeDefinition *def = m_nodeSet.findDefinition(view.type);
     const uint32_t valuePinId = findPin(nodeId, false, 0);
     if (def == nullptr || def->outputs.empty() || valuePinId == INVALID_PIN) {
         return;
@@ -1367,7 +1366,7 @@ void NodeEditorPanel::destroyNodeRows(uint32_t nodeId)
     view.rows.clear();
 }
 
-void NodeEditorPanel::changeNodeType(uint32_t nodeId, Rapture::GraphNodeType newType)
+void NodeEditorPanel::changeNodeType(uint32_t nodeId, Rapture::NodeTypeId newType)
 {
     NodeView &view = m_nodes[nodeId];
     if (view.type == newType) {
@@ -1765,27 +1764,32 @@ std::string_view NodeEditorPanel::getNodeTitle(uint32_t nodeId) const
     return m_nodes.at(nodeId).title;
 }
 
-Rapture::GraphCategory NodeEditorPanel::getNodeCategory(uint32_t nodeId) const
+uint32_t NodeEditorPanel::getNodeCategory(uint32_t nodeId) const
 {
     return m_nodes.at(nodeId).category;
+}
+
+std::string_view NodeEditorPanel::getNodeCategoryName(uint32_t nodeId) const
+{
+    return m_nodeSet.getCategoryNames()[getNodeCategory(nodeId)];
 }
 
 std::vector<std::string> NodeEditorPanel::getNodeVariantLabels(uint32_t nodeId) const
 {
     std::vector<std::string> labels;
-    const Rapture::NodeDefinition *def = Rapture::NodeRegistry::get(m_nodes.at(nodeId).type);
+    const Rapture::NodeDefinition *def = m_nodeSet.findDefinition(m_nodes.at(nodeId).type);
     if (def == nullptr) {
         return labels;
     }
-    for (Rapture::GraphNodeType variant : def->variants) {
-        labels.push_back(Rapture::NodeRegistry::get(variant)->variantLabel);
+    for (Rapture::NodeTypeId variant : def->variants) {
+        labels.push_back(m_nodeSet.findDefinition(variant)->variantLabel);
     }
     return labels;
 }
 
 std::string_view NodeEditorPanel::getNodeVariantLabel(uint32_t nodeId) const
 {
-    const Rapture::NodeDefinition *def = Rapture::NodeRegistry::get(m_nodes.at(nodeId).type);
+    const Rapture::NodeDefinition *def = m_nodeSet.findDefinition(m_nodes.at(nodeId).type);
     return def != nullptr ? std::string_view(def->variantLabel) : std::string_view();
 }
 
@@ -1794,13 +1798,13 @@ void NodeEditorPanel::setNodeVariant(uint32_t nodeId, size_t variantIndex)
     if (m_readOnly) {
         return;
     }
-    const Rapture::NodeDefinition *def = Rapture::NodeRegistry::get(m_nodes.at(nodeId).type);
+    const Rapture::NodeDefinition *def = m_nodeSet.findDefinition(m_nodes.at(nodeId).type);
     if (def == nullptr || variantIndex >= def->variants.size()) {
         return;
     }
-    const Rapture::GraphNodeType variant = def->variants[variantIndex];
+    const Rapture::NodeTypeId variant = def->variants[variantIndex];
     changeNodeType(nodeId, variant);
-    m_nodes[nodeId].variantDropdown->setText(Rapture::NodeRegistry::get(variant)->variantLabel);
+    m_nodes[nodeId].variantDropdown->setText(m_nodeSet.findDefinition(variant)->variantLabel);
 }
 
 bool NodeEditorPanel::samplesTextureAsset(uint32_t nodeId) const
@@ -1836,11 +1840,11 @@ std::vector<NodeEditorPanel::NodeValueRow> NodeEditorPanel::getNodeValueRows(uin
     std::vector<NodeValueRow> rows;
     const NodeView &view = m_nodes.at(nodeId);
     // an editor-only texture node is lowered at compile time, its pins carry no authored values
-    if (view.textureData != nullptr && view.type == GNT::NONE) {
+    if (view.textureData != nullptr && view.type == Rapture::MNT_NONE) {
         return rows;
     }
 
-    const Rapture::NodeDefinition *def = Rapture::NodeRegistry::get(view.type);
+    const Rapture::NodeDefinition *def = m_nodeSet.findDefinition(view.type);
     const bool constant = def != nullptr && def->constant;
     for (uint32_t pinId : view.pinIds) {
         PinView &pin = m_pins[pinId];
@@ -1873,7 +1877,7 @@ Rapture::MaterialGraph NodeEditorPanel::buildGraph() const
 
     uint32_t outputNodeId = 0;
     for (const auto &[nodeId, view] : m_nodes) {
-        if (view.type == GNT::SURFACE_OUTPUT) {
+        if (view.type == Rapture::MNT_SURFACE_OUTPUT) {
             outputNodeId = nodeId;
             break;
         }
@@ -1929,11 +1933,11 @@ Rapture::MaterialGraph NodeEditorPanel::buildGraph() const
     for (uint32_t nodeId : reachable) {
         const NodeView &view = m_nodes.at(nodeId);
 
-        if (view.textureData != nullptr && view.type == GNT::NONE) {
+        if (view.textureData != nullptr && view.type == Rapture::MNT_NONE) {
             uint32_t sampleId = nextSynthId++;
             Rapture::GraphNode sample;
             sample.id = sampleId;
-            sample.type = GNT::TEXTURE_SAMPLE;
+            sample.type = Rapture::MNT_TEXTURE_SAMPLE;
             sample.inputValues.resize(2);
             if (view.textureData->texture.get() != nullptr) {
                 sample.inputValues[0] = Rapture::PinValue(view.textureData->texture.get()->handle());
@@ -1946,7 +1950,7 @@ Rapture::MaterialGraph NodeEditorPanel::buildGraph() const
                 uint32_t texcoordId = nextSynthId++;
                 Rapture::GraphNode texcoord;
                 texcoord.id = texcoordId;
-                texcoord.type = GNT::TEXCOORD;
+                texcoord.type = Rapture::MNT_TEXCOORD;
                 graph.nodes.push_back(std::move(texcoord));
                 graph.connections.push_back({.srcNode = texcoordId, .srcPin = 0, .dstNode = sampleId, .dstPin = 1});
             }
@@ -1959,7 +1963,7 @@ Rapture::MaterialGraph NodeEditorPanel::buildGraph() const
                 uint32_t splitId = nextSynthId++;
                 Rapture::GraphNode split;
                 split.id = splitId;
-                split.type = GNT::SPLIT_VEC4;
+                split.type = Rapture::MNT_SPLIT_VEC4;
                 split.inputValues.resize(1);
                 graph.nodes.push_back(std::move(split));
                 graph.connections.push_back({.srcNode = sampleId, .srcPin = 0, .dstNode = splitId, .dstPin = 0});
@@ -1975,7 +1979,7 @@ Rapture::MaterialGraph NodeEditorPanel::buildGraph() const
 
         // a value still on its pin's default is left unset, so the pin takes the engine's default, and the compiler
         // ignores a value on a wired pin
-        const Rapture::NodeDefinition *def = Rapture::NodeRegistry::get(node.type);
+        const Rapture::NodeDefinition *def = m_nodeSet.findDefinition(node.type);
         if (def != nullptr) {
             node.inputValues.resize(def->inputs.size());
             for (uint32_t i = 0; i < def->inputs.size(); ++i) {
@@ -1986,7 +1990,7 @@ Rapture::MaterialGraph NodeEditorPanel::buildGraph() const
             }
         }
 
-        if (view.type == GNT::TEXTURE_SAMPLE && view.textureData != nullptr && view.textureData->texture.get() != nullptr) {
+        if (view.type == Rapture::MNT_TEXTURE_SAMPLE && view.textureData != nullptr && view.textureData->texture.get() != nullptr) {
             if (node.inputValues.empty()) {
                 node.inputValues.resize(1);
             }
@@ -2130,7 +2134,7 @@ void NodeEditorPanel::setParameterType(uint32_t parameterId, Rapture::PinType ty
         }
     }
     for (uint32_t nodeId : readers) {
-        changeNodeType(nodeId, Rapture::Graph_parameterNodeType(type));
+        changeNodeType(nodeId, Rapture::MaterialNode_parameterType(type));
     }
     m_onParametersChanged.fire();
 }
@@ -2220,7 +2224,7 @@ void NodeEditorPanel::dropParameterNode(uint32_t parameterId, Amethyst::vec2 scr
 uint32_t NodeEditorPanel::spawnParameterNode(uint32_t parameterId, Amethyst::vec2 canvasPos)
 {
     const Rapture::GraphParameter &parameter = *findParameter(parameterId);
-    const uint32_t nodeId = spawnNode(Rapture::Graph_parameterNodeType(parameter.type), canvasPos);
+    const uint32_t nodeId = spawnNode(Rapture::MaterialNode_parameterType(parameter.type), canvasPos);
     m_nodes.at(nodeId).parameterId = parameterId;
     setNodeTitle(nodeId, parameter.name);
     return nodeId;

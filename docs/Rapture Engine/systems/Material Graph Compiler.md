@@ -1,6 +1,6 @@
 # Material Graph Compiler
 
-**Related: [[Unified Material Graph]], [[Material System Overhaul]], [[MaterialData]], [[SurfaceGraphManager]]**
+**Related: [[Node Graph]], [[Unified Material Graph]], [[Material System Overhaul]], [[MaterialData]], [[SurfaceGraphManager]]**
 
 Compiles an authored [[MaterialGraph]] into straight-line GLSL. This note describes the
 post-overhaul structure (2026-07-10): the compiler is organised around **graph domains**, not a
@@ -38,7 +38,7 @@ node feeding only dropped channels for free, because its topo roots are the smal
 
 ## Output fields vs sink pins
 
-The sink's **input pins** (in [[Material Graph Nodes|NodeRegistry]]) are the channels the author
+The sink's **input pins** (in [[Material Graph Nodes|MaterialNodeRegistry]]) are the channels the author
 wires. A pass's **output fields** are the struct the renderer consumes. They match by name; the
 binding (field -> sink pin index) is resolved once per compile. A field with no matching sink pin is
 a **constant** (e.g. `shadingModelId = SM_OPENPBR_STANDARD`). Domain registration asserts every

@@ -17,7 +17,6 @@ using Rapture::MaterialCompilerDiagnosticLevel;
 using Rapture::MaterialGraph;
 using Rapture::PinType;
 using Rapture::PinValue;
-using GN = Rapture::GraphNodeType;
 
 static constexpr uint32_t SINK_ID = 100;
 
@@ -34,7 +33,7 @@ class MaterialGraphCompilerTest : public ::testing::Test {
     {
         MaterialGraph graph;
         graph.name = std::move(name);
-        graph.nodes.push_back({.id = SINK_ID, .type = GN::SURFACE_OUTPUT});
+        graph.nodes.push_back({.id = SINK_ID, .type = Rapture::MNT_SURFACE_OUTPUT});
         graph.outputNodeId = SINK_ID;
         return graph;
     }
@@ -76,10 +75,10 @@ class MaterialGraphCompilerTest : public ::testing::Test {
 TEST_F(MaterialGraphCompilerTest, EmitsTheExpectedFunctionForEveryPass)
 {
     MaterialGraph graph = makeGraphWithSink("Small");
-    graph.nodes.push_back({.id = 1, .type = GN::TEXCOORD});
-    graph.nodes.push_back({.id = 2, .type = GN::SPLIT_VEC2});
-    graph.nodes.push_back({.id = 3, .type = GN::CONSTANT_FLOAT, .inputValues = {PinValue(0.25f)}});
-    graph.nodes.push_back({.id = 4, .type = GN::MULTIPLY_FLOAT});
+    graph.nodes.push_back({.id = 1, .type = Rapture::MNT_TEXCOORD});
+    graph.nodes.push_back({.id = 2, .type = Rapture::MNT_SPLIT_VEC2});
+    graph.nodes.push_back({.id = 3, .type = Rapture::MNT_CONSTANT_FLOAT, .inputValues = {PinValue(0.25f)}});
+    graph.nodes.push_back({.id = 4, .type = Rapture::MNT_MULTIPLY_FLOAT});
     graph.nodes[0].inputValues = {std::nullopt, std::nullopt, std::nullopt, PinValue(0.75f)};
     graph.connections = {{1, 0, 2, 0}, {2, 0, 4, 0}, {3, 0, 4, 1}, {4, 0, SINK_ID, SINK_PIN_ROUGHNESS}};
 
@@ -119,10 +118,10 @@ TEST_F(MaterialGraphCompilerTest, EmitsTheExpectedFunctionForEveryPass)
 TEST_F(MaterialGraphCompilerTest, EmitsEveryNodeAfterTheNodesItReads)
 {
     MaterialGraph graph = makeGraphWithSink("Chain");
-    graph.nodes.push_back({.id = 1, .type = GN::NORMALIZE_VEC3});
-    graph.nodes.push_back({.id = 2, .type = GN::ADD_VEC3});
-    graph.nodes.push_back({.id = 3, .type = GN::POSITION});
-    graph.nodes.push_back({.id = 4, .type = GN::NORMAL});
+    graph.nodes.push_back({.id = 1, .type = Rapture::MNT_NORMALIZE_VEC3});
+    graph.nodes.push_back({.id = 2, .type = Rapture::MNT_ADD_VEC3});
+    graph.nodes.push_back({.id = 3, .type = Rapture::MNT_POSITION});
+    graph.nodes.push_back({.id = 4, .type = Rapture::MNT_NORMAL});
     graph.connections = {{3, 0, 2, 0}, {4, 0, 2, 1}, {2, 0, 1, 0}, {1, 0, SINK_ID, SINK_PIN_ALBEDO}};
 
     CompileResult result = compileGraph(graph);
@@ -145,8 +144,8 @@ TEST_F(MaterialGraphCompilerTest, EmitsEveryNodeAfterTheNodesItReads)
 TEST_F(MaterialGraphCompilerTest, EmitsANodeReadByTwoConsumersOnce)
 {
     MaterialGraph graph = makeGraphWithSink("Shared");
-    graph.nodes.push_back({.id = 1, .type = GN::TEXCOORD});
-    graph.nodes.push_back({.id = 2, .type = GN::SPLIT_VEC2});
+    graph.nodes.push_back({.id = 1, .type = Rapture::MNT_TEXCOORD});
+    graph.nodes.push_back({.id = 2, .type = Rapture::MNT_SPLIT_VEC2});
     graph.connections = {{1, 0, 2, 0}, {2, 0, SINK_ID, SINK_PIN_ROUGHNESS}, {2, 1, SINK_ID, SINK_PIN_METALLIC}};
 
     CompileResult result = compileGraph(graph);
@@ -164,8 +163,8 @@ TEST_F(MaterialGraphCompilerTest, EmitsANodeReadByTwoConsumersOnce)
 TEST_F(MaterialGraphCompilerTest, EmitsOnlyTheOutputsOfAMultiOutputNodeThatAreWired)
 {
     MaterialGraph graph = makeGraphWithSink("Split");
-    graph.nodes.push_back({.id = 1, .type = GN::CONSTANT_VEC4});
-    graph.nodes.push_back({.id = 2, .type = GN::SPLIT_VEC4});
+    graph.nodes.push_back({.id = 1, .type = Rapture::MNT_CONSTANT_VEC4});
+    graph.nodes.push_back({.id = 2, .type = Rapture::MNT_SPLIT_VEC4});
     graph.connections = {{1, 0, 2, 0}, {2, 2, SINK_ID, SINK_PIN_ROUGHNESS}};
 
     CompileResult result = compileGraph(graph);
@@ -181,9 +180,9 @@ TEST_F(MaterialGraphCompilerTest, EmitsOnlyTheOutputsOfAMultiOutputNodeThatAreWi
 TEST_F(MaterialGraphCompilerTest, ReportsAndSkipsNodesThatDoNotReachTheOutput)
 {
     MaterialGraph graph = makeGraphWithSink("Dead");
-    graph.nodes.push_back({.id = 1, .type = GN::CONSTANT_FLOAT, .inputValues = {PinValue(0.5f)}});
-    graph.nodes.push_back({.id = 2, .type = GN::CONSTANT_FLOAT, .inputValues = {PinValue(2.0f)}});
-    graph.nodes.push_back({.id = 3, .type = GN::SIN_FLOAT});
+    graph.nodes.push_back({.id = 1, .type = Rapture::MNT_CONSTANT_FLOAT, .inputValues = {PinValue(0.5f)}});
+    graph.nodes.push_back({.id = 2, .type = Rapture::MNT_CONSTANT_FLOAT, .inputValues = {PinValue(2.0f)}});
+    graph.nodes.push_back({.id = 3, .type = Rapture::MNT_SIN_FLOAT});
     graph.connections = {{1, 0, SINK_ID, SINK_PIN_ROUGHNESS}, {2, 0, 3, 0}};
 
     CompileResult result = compileGraph(graph);
@@ -203,19 +202,19 @@ TEST_F(MaterialGraphCompilerTest, ReportsAndSkipsNodesThatDoNotReachTheOutput)
 TEST_F(MaterialGraphCompilerTest, CoercesAValueToThePinTypeItIsWiredInto)
 {
     struct CoercionCase {
-        GN sourceType;
+        Rapture::NodeTypeId sourceType;
         uint32_t sinkPin;
         std::string_view expectedField;
     };
     const std::vector<CoercionCase> cases = {
-        {GN::CONSTANT_FLOAT, SINK_PIN_ALBEDO, "surf.albedo=vec3(_n0);"},
-        {GN::CONSTANT_INT, SINK_PIN_ROUGHNESS, "surf.roughness=float(_n0);"},
-        {GN::CONSTANT_VEC2, SINK_PIN_ALBEDO, "surf.albedo=vec3(_n0, 0.0);"},
-        {GN::CONSTANT_VEC2, SINK_PIN_EMISSION, "surf.emission=vec4(_n0, 0.0, 0.0);"},
-        {GN::CONSTANT_VEC3, SINK_PIN_EMISSION, "surf.emission=vec4(_n0, 1.0);"},
-        {GN::CONSTANT_VEC4, SINK_PIN_ALBEDO, "surf.albedo=(_n0).xyz;"},
-        {GN::CONSTANT_VEC4, SINK_PIN_ROUGHNESS, "surf.roughness=(_n0).x;"},
-        {GN::CONSTANT_VEC3, SINK_PIN_ALBEDO, "surf.albedo=_n0;"},
+        {Rapture::MNT_CONSTANT_FLOAT, SINK_PIN_ALBEDO, "surf.albedo=vec3(_n0);"},
+        {Rapture::MNT_CONSTANT_INT, SINK_PIN_ROUGHNESS, "surf.roughness=float(_n0);"},
+        {Rapture::MNT_CONSTANT_VEC2, SINK_PIN_ALBEDO, "surf.albedo=vec3(_n0, 0.0);"},
+        {Rapture::MNT_CONSTANT_VEC2, SINK_PIN_EMISSION, "surf.emission=vec4(_n0, 0.0, 0.0);"},
+        {Rapture::MNT_CONSTANT_VEC3, SINK_PIN_EMISSION, "surf.emission=vec4(_n0, 1.0);"},
+        {Rapture::MNT_CONSTANT_VEC4, SINK_PIN_ALBEDO, "surf.albedo=(_n0).xyz;"},
+        {Rapture::MNT_CONSTANT_VEC4, SINK_PIN_ROUGHNESS, "surf.roughness=(_n0).x;"},
+        {Rapture::MNT_CONSTANT_VEC3, SINK_PIN_ALBEDO, "surf.albedo=_n0;"},
     };
 
     for (const auto &coercion : cases) {
@@ -234,8 +233,8 @@ TEST_F(MaterialGraphCompilerTest, CoercesAValueToThePinTypeItIsWiredInto)
 TEST_F(MaterialGraphCompilerTest, CoercesAVectorIntoAnIntPinThroughItsFirstChannel)
 {
     MaterialGraph graph = makeGraphWithSink("VectorToInt");
-    graph.nodes.push_back({.id = 1, .type = GN::CONSTANT_VEC3});
-    graph.nodes.push_back({.id = 2, .type = GN::ADD_INT});
+    graph.nodes.push_back({.id = 1, .type = Rapture::MNT_CONSTANT_VEC3});
+    graph.nodes.push_back({.id = 2, .type = Rapture::MNT_ADD_INT});
     graph.connections = {{1, 0, 2, 0}, {2, 0, SINK_ID, SINK_PIN_ROUGHNESS}};
 
     CompileResult result = compileGraph(graph);
@@ -247,7 +246,7 @@ TEST_F(MaterialGraphCompilerTest, CoercesAVectorIntoAnIntPinThroughItsFirstChann
 TEST_F(MaterialGraphCompilerTest, BakesTheDefaultOfAnUnwiredUnauthoredPinAsALiteral)
 {
     MaterialGraph graph = makeGraphWithSink("Literals");
-    graph.nodes.push_back({.id = 1, .type = GN::MIX_FLOAT});
+    graph.nodes.push_back({.id = 1, .type = Rapture::MNT_MIX_FLOAT});
     graph.connections = {{1, 0, SINK_ID, SINK_PIN_ROUGHNESS}};
 
     CompileResult result = compileGraph(graph);
@@ -261,9 +260,9 @@ TEST_F(MaterialGraphCompilerTest, BakesTheDefaultOfAnUnwiredUnauthoredPinAsALite
 TEST_F(MaterialGraphCompilerTest, PacksAuthoredValuesInDependencyOrder)
 {
     MaterialGraph graph = makeGraphWithSink("Layout");
-    graph.nodes.push_back({.id = 1, .type = GN::CONSTANT_VEC3, .inputValues = {PinValue(glm::vec3(1.0f, 2.0f, 3.0f))}});
-    graph.nodes.push_back({.id = 2, .type = GN::CONSTANT_FLOAT, .inputValues = {PinValue(0.5f)}});
-    graph.nodes.push_back({.id = 3, .type = GN::CONSTANT_VEC4, .inputValues = {PinValue(glm::vec4(4.0f, 5.0f, 6.0f, 7.0f))}});
+    graph.nodes.push_back({.id = 1, .type = Rapture::MNT_CONSTANT_VEC3, .inputValues = {PinValue(glm::vec3(1.0f, 2.0f, 3.0f))}});
+    graph.nodes.push_back({.id = 2, .type = Rapture::MNT_CONSTANT_FLOAT, .inputValues = {PinValue(0.5f)}});
+    graph.nodes.push_back({.id = 3, .type = Rapture::MNT_CONSTANT_VEC4, .inputValues = {PinValue(glm::vec4(4.0f, 5.0f, 6.0f, 7.0f))}});
     graph.connections = {{1, 0, SINK_ID, SINK_PIN_ALBEDO}, {2, 0, SINK_ID, SINK_PIN_ROUGHNESS}, {3, 0, SINK_ID, SINK_PIN_EMISSION}};
 
     CompileResult result = compileGraph(graph);
@@ -287,7 +286,7 @@ TEST_F(MaterialGraphCompilerTest, PacksAuthoredValuesInDependencyOrder)
 TEST_F(MaterialGraphCompilerTest, PacksAnAuthoredIntAsItsIntegerValue)
 {
     MaterialGraph graph = makeGraphWithSink("Int");
-    graph.nodes.push_back({.id = 1, .type = GN::CONSTANT_INT, .inputValues = {PinValue(-3)}});
+    graph.nodes.push_back({.id = 1, .type = Rapture::MNT_CONSTANT_INT, .inputValues = {PinValue(-3)}});
     graph.connections = {{1, 0, SINK_ID, SINK_PIN_ROUGHNESS}};
 
     CompileResult result = compileGraph(graph);
@@ -299,9 +298,9 @@ TEST_F(MaterialGraphCompilerTest, PacksAnAuthoredIntAsItsIntegerValue)
 TEST_F(MaterialGraphCompilerTest, GivesNoSlotToAWiredPinEvenWhenItHasAnAuthoredValue)
 {
     MaterialGraph graph = makeGraphWithSink("WiredAuthored");
-    graph.nodes.push_back({.id = 1, .type = GN::TEXCOORD});
-    graph.nodes.push_back({.id = 2, .type = GN::SPLIT_VEC2});
-    graph.nodes.push_back({.id = 3, .type = GN::MULTIPLY_FLOAT, .inputValues = {PinValue(9.0f), PinValue(2.0f)}});
+    graph.nodes.push_back({.id = 1, .type = Rapture::MNT_TEXCOORD});
+    graph.nodes.push_back({.id = 2, .type = Rapture::MNT_SPLIT_VEC2});
+    graph.nodes.push_back({.id = 3, .type = Rapture::MNT_MULTIPLY_FLOAT, .inputValues = {PinValue(9.0f), PinValue(2.0f)}});
     graph.connections = {{1, 0, 2, 0}, {2, 0, 3, 0}, {3, 0, SINK_ID, SINK_PIN_ROUGHNESS}};
 
     CompileResult result = compileGraph(graph);
@@ -331,7 +330,7 @@ TEST_F(MaterialGraphCompilerTest, GivesAParameterANamedSlotHoldingItsDefault)
 {
     MaterialGraph graph = makeGraphWithSink("Parameter");
     graph.parameters.push_back({.id = 1, .name = "rough", .type = PinType::FLOAT, .defaultValue = PinValue(0.3f)});
-    graph.nodes.push_back({.id = 1, .type = GN::PARAMETER_FLOAT, .parameterId = 1});
+    graph.nodes.push_back({.id = 1, .type = Rapture::MNT_PARAMETER_FLOAT, .parameterId = 1});
     graph.connections = {{1, 0, SINK_ID, SINK_PIN_ROUGHNESS}};
 
     CompileResult result = compileGraph(graph);
@@ -351,8 +350,8 @@ TEST_F(MaterialGraphCompilerTest, PacksParametersAndInlineValuesInDependencyOrde
 {
     MaterialGraph graph = makeGraphWithSink("Mixed");
     graph.parameters.push_back({.id = 1, .name = "tint", .type = PinType::VEC3, .defaultValue = PinValue(glm::vec3(1.0f, 2.0f, 3.0f))});
-    graph.nodes.push_back({.id = 1, .type = GN::PARAMETER_VEC3, .parameterId = 1});
-    graph.nodes.push_back({.id = 2, .type = GN::CONSTANT_FLOAT, .inputValues = {PinValue(0.5f)}});
+    graph.nodes.push_back({.id = 1, .type = Rapture::MNT_PARAMETER_VEC3, .parameterId = 1});
+    graph.nodes.push_back({.id = 2, .type = Rapture::MNT_CONSTANT_FLOAT, .inputValues = {PinValue(0.5f)}});
     graph.connections = {{1, 0, SINK_ID, SINK_PIN_ALBEDO}, {2, 0, SINK_ID, SINK_PIN_ROUGHNESS}};
 
     CompileResult result = compileGraph(graph);
@@ -367,8 +366,8 @@ TEST_F(MaterialGraphCompilerTest, FeedsATextureParameterIntoATextureSample)
 {
     MaterialGraph graph = makeGraphWithSink("TextureParameter");
     graph.parameters.push_back({.id = 1, .name = "map", .type = PinType::TEXTURE});
-    graph.nodes.push_back({.id = 1, .type = GN::PARAMETER_TEXTURE, .parameterId = 1});
-    graph.nodes.push_back({.id = 2, .type = GN::TEXTURE_SAMPLE});
+    graph.nodes.push_back({.id = 1, .type = Rapture::MNT_PARAMETER_TEXTURE, .parameterId = 1});
+    graph.nodes.push_back({.id = 2, .type = Rapture::MNT_TEXTURE_SAMPLE});
     graph.connections = {{1, 0, 2, 0}, {2, 0, SINK_ID, SINK_PIN_ALBEDO}};
 
     CompileResult result = compileGraph(graph);
@@ -389,7 +388,7 @@ TEST_F(MaterialGraphCompilerTest, RejectsATextureWiredIntoANonTexturePin)
 {
     MaterialGraph graph = makeGraphWithSink("TextureAsFloat");
     graph.parameters.push_back({.id = 1, .name = "map", .type = PinType::TEXTURE});
-    graph.nodes.push_back({.id = 1, .type = GN::PARAMETER_TEXTURE, .parameterId = 1});
+    graph.nodes.push_back({.id = 1, .type = Rapture::MNT_PARAMETER_TEXTURE, .parameterId = 1});
     graph.connections = {{1, 0, SINK_ID, SINK_PIN_ROUGHNESS}};
 
     CompileResult result = compileGraph(graph);
@@ -401,7 +400,7 @@ TEST_F(MaterialGraphCompilerTest, RejectsAParameterWithoutAName)
 {
     MaterialGraph graph = makeGraphWithSink("Unnamed");
     graph.parameters.push_back({.id = 1, .type = PinType::FLOAT});
-    graph.nodes.push_back({.id = 1, .type = GN::PARAMETER_FLOAT, .parameterId = 1});
+    graph.nodes.push_back({.id = 1, .type = Rapture::MNT_PARAMETER_FLOAT, .parameterId = 1});
     graph.connections = {{1, 0, SINK_ID, SINK_PIN_ROUGHNESS}};
 
     CompileResult result = compileGraph(graph);
@@ -414,8 +413,8 @@ TEST_F(MaterialGraphCompilerTest, RejectsTwoParametersWithTheSameName)
     MaterialGraph graph = makeGraphWithSink("SameName");
     graph.parameters.push_back({.id = 1, .name = "value", .type = PinType::FLOAT});
     graph.parameters.push_back({.id = 2, .name = "value", .type = PinType::FLOAT});
-    graph.nodes.push_back({.id = 1, .type = GN::PARAMETER_FLOAT, .parameterId = 1});
-    graph.nodes.push_back({.id = 2, .type = GN::PARAMETER_FLOAT, .parameterId = 2});
+    graph.nodes.push_back({.id = 1, .type = Rapture::MNT_PARAMETER_FLOAT, .parameterId = 1});
+    graph.nodes.push_back({.id = 2, .type = Rapture::MNT_PARAMETER_FLOAT, .parameterId = 2});
     graph.connections = {{1, 0, SINK_ID, SINK_PIN_ROUGHNESS}, {2, 0, SINK_ID, SINK_PIN_METALLIC}};
 
     CompileResult result = compileGraph(graph);
@@ -429,8 +428,8 @@ TEST_F(MaterialGraphCompilerTest, KeepsParametersThroughASerializeRoundTrip)
     graph.parameters.push_back(
         {.id = 7, .name = "tint", .type = PinType::VEC3, .defaultValue = PinValue(glm::vec3(1.0f, 2.0f, 3.0f)), .locked = true});
     graph.parameters.push_back({.id = 9, .name = "map", .type = PinType::TEXTURE, .defaultValue = PinValue(Rapture::AssetHandle{42})});
-    graph.nodes.push_back({.id = 1, .type = GN::PARAMETER_VEC3, .parameterId = 7});
-    graph.nodes.push_back({.id = 2, .type = GN::PARAMETER_TEXTURE, .parameterId = 9});
+    graph.nodes.push_back({.id = 1, .type = Rapture::MNT_PARAMETER_VEC3, .parameterId = 7});
+    graph.nodes.push_back({.id = 2, .type = Rapture::MNT_PARAMETER_TEXTURE, .parameterId = 9});
 
     std::optional<MaterialGraph> restored = MaterialGraph::deserialize(graph.serialize());
     ASSERT_TRUE(restored.has_value());
@@ -458,8 +457,8 @@ TEST_F(MaterialGraphCompilerTest, SharesOneSlotBetweenNodesReadingTheSameParamet
 {
     MaterialGraph graph = makeGraphWithSink("SharedParameter");
     graph.parameters.push_back({.id = 1, .name = "value", .type = PinType::FLOAT, .defaultValue = PinValue(0.4f)});
-    graph.nodes.push_back({.id = 1, .type = GN::PARAMETER_FLOAT, .parameterId = 1});
-    graph.nodes.push_back({.id = 2, .type = GN::PARAMETER_FLOAT, .parameterId = 1});
+    graph.nodes.push_back({.id = 1, .type = Rapture::MNT_PARAMETER_FLOAT, .parameterId = 1});
+    graph.nodes.push_back({.id = 2, .type = Rapture::MNT_PARAMETER_FLOAT, .parameterId = 1});
     graph.connections = {{1, 0, SINK_ID, SINK_PIN_ROUGHNESS}, {2, 0, SINK_ID, SINK_PIN_METALLIC}};
 
     CompileResult result = compileGraph(graph);
@@ -472,7 +471,7 @@ TEST_F(MaterialGraphCompilerTest, RejectsAParameterNodeWhoseParameterHoldsAnothe
 {
     MaterialGraph graph = makeGraphWithSink("MismatchedParameter");
     graph.parameters.push_back({.id = 1, .name = "tint", .type = PinType::VEC3});
-    graph.nodes.push_back({.id = 1, .type = GN::PARAMETER_FLOAT, .parameterId = 1});
+    graph.nodes.push_back({.id = 1, .type = Rapture::MNT_PARAMETER_FLOAT, .parameterId = 1});
     graph.connections = {{1, 0, SINK_ID, SINK_PIN_ROUGHNESS}};
 
     CompileResult result = compileGraph(graph);
@@ -484,8 +483,8 @@ TEST_F(MaterialGraphCompilerTest, ExposesNoParameterForADeadParameterNode)
 {
     MaterialGraph graph = makeGraphWithSink("DeadParameter");
     graph.parameters.push_back({.id = 1, .name = "unused", .type = PinType::FLOAT});
-    graph.nodes.push_back({.id = 1, .type = GN::PARAMETER_FLOAT, .parameterId = 1});
-    graph.nodes.push_back({.id = 2, .type = GN::PARAMETER_FLOAT, .parameterId = 1});
+    graph.nodes.push_back({.id = 1, .type = Rapture::MNT_PARAMETER_FLOAT, .parameterId = 1});
+    graph.nodes.push_back({.id = 2, .type = Rapture::MNT_PARAMETER_FLOAT, .parameterId = 1});
 
     CompileResult result = compileGraph(graph);
     ASSERT_TRUE(result.success);
@@ -497,7 +496,7 @@ TEST_F(MaterialGraphCompilerTest, EmitsTheSameGlslForGraphsThatDifferOnlyInName)
 {
     MaterialGraph named = makeGraphWithSink("1 my-graph");
     named.parameters.push_back({.id = 1, .name = "userTyped", .type = PinType::FLOAT});
-    named.nodes.push_back({.id = 1, .type = GN::PARAMETER_FLOAT, .parameterId = 1});
+    named.nodes.push_back({.id = 1, .type = Rapture::MNT_PARAMETER_FLOAT, .parameterId = 1});
     named.connections = {{1, 0, SINK_ID, SINK_PIN_ROUGHNESS}};
     MaterialGraph renamed = named;
     renamed.name = "other";
@@ -516,7 +515,7 @@ TEST_F(MaterialGraphCompilerTest, EmitsTheSameGlslForGraphsThatDifferOnlyInName)
 TEST_F(MaterialGraphCompilerTest, RejectsATexturePinWithNoTextureWiredOrSet)
 {
     MaterialGraph graph = makeGraphWithSink("NoTexture");
-    graph.nodes.push_back({.id = 1, .type = GN::TEXTURE_SAMPLE});
+    graph.nodes.push_back({.id = 1, .type = Rapture::MNT_TEXTURE_SAMPLE});
     graph.connections = {{1, 0, SINK_ID, SINK_PIN_ALBEDO}};
 
     CompileResult result = compileGraph(graph);
@@ -527,7 +526,7 @@ TEST_F(MaterialGraphCompilerTest, RejectsATexturePinWithNoTextureWiredOrSet)
 TEST_F(MaterialGraphCompilerTest, CompilesWithADeadNodeMissingItsTexture)
 {
     MaterialGraph graph = makeGraphWithSink("UnfinishedNode");
-    graph.nodes.push_back({.id = 1, .type = GN::TEXTURE_SAMPLE});
+    graph.nodes.push_back({.id = 1, .type = Rapture::MNT_TEXTURE_SAMPLE});
 
     CompileResult result = compileGraph(graph);
     EXPECT_TRUE(result.success);
@@ -538,8 +537,8 @@ TEST_F(MaterialGraphCompilerTest, CompilesWithADeadNodeMissingItsTexture)
 TEST_F(MaterialGraphCompilerTest, RejectsANonTextureWiredIntoATexturePin)
 {
     MaterialGraph graph = makeGraphWithSink("FloatAsTexture");
-    graph.nodes.push_back({.id = 1, .type = GN::CONSTANT_FLOAT});
-    graph.nodes.push_back({.id = 2, .type = GN::TEXTURE_SAMPLE});
+    graph.nodes.push_back({.id = 1, .type = Rapture::MNT_CONSTANT_FLOAT});
+    graph.nodes.push_back({.id = 2, .type = Rapture::MNT_TEXTURE_SAMPLE});
     graph.connections = {{1, 0, 2, 0}, {2, 0, SINK_ID, SINK_PIN_ALBEDO}};
 
     CompileResult result = compileGraph(graph);
@@ -550,7 +549,7 @@ TEST_F(MaterialGraphCompilerTest, RejectsANonTextureWiredIntoATexturePin)
 TEST_F(MaterialGraphCompilerTest, RejectsANodeOfAnUnregisteredType)
 {
     MaterialGraph graph = makeGraphWithSink("Unregistered");
-    graph.nodes.push_back({.id = 1, .type = GN::NONE});
+    graph.nodes.push_back({.id = 1, .type = Rapture::MNT_NONE});
 
     CompileResult result = compileGraph(graph);
     EXPECT_FALSE(result.success);
@@ -566,7 +565,7 @@ TEST_F(MaterialGraphCompilerTest, RejectsAConnectionToAMissingNode)
     EXPECT_TRUE(hasDiagnostic(sourceResult, MaterialCompilerDiagnosticLevel::ERROR, SINK_ID));
 
     MaterialGraph missingDestination = makeGraphWithSink("MissingDestination");
-    missingDestination.nodes.push_back({.id = 1, .type = GN::CONSTANT_FLOAT});
+    missingDestination.nodes.push_back({.id = 1, .type = Rapture::MNT_CONSTANT_FLOAT});
     missingDestination.connections = {{1, 0, 99, 0}};
     CompileResult destinationResult = compileGraph(missingDestination);
     EXPECT_FALSE(destinationResult.success);
@@ -576,14 +575,14 @@ TEST_F(MaterialGraphCompilerTest, RejectsAConnectionToAMissingNode)
 TEST_F(MaterialGraphCompilerTest, RejectsAConnectionToAPinTheNodeDoesNotHave)
 {
     MaterialGraph badOutput = makeGraphWithSink("BadOutputPin");
-    badOutput.nodes.push_back({.id = 1, .type = GN::CONSTANT_FLOAT});
+    badOutput.nodes.push_back({.id = 1, .type = Rapture::MNT_CONSTANT_FLOAT});
     badOutput.connections = {{1, 5, SINK_ID, SINK_PIN_ROUGHNESS}};
     CompileResult outputResult = compileGraph(badOutput);
     EXPECT_FALSE(outputResult.success);
     EXPECT_TRUE(hasDiagnostic(outputResult, MaterialCompilerDiagnosticLevel::ERROR, 1));
 
     MaterialGraph badInput = makeGraphWithSink("BadInputPin");
-    badInput.nodes.push_back({.id = 1, .type = GN::CONSTANT_FLOAT});
+    badInput.nodes.push_back({.id = 1, .type = Rapture::MNT_CONSTANT_FLOAT});
     badInput.connections = {{1, 0, SINK_ID, 20}};
     CompileResult inputResult = compileGraph(badInput);
     EXPECT_FALSE(inputResult.success);
@@ -593,8 +592,8 @@ TEST_F(MaterialGraphCompilerTest, RejectsAConnectionToAPinTheNodeDoesNotHave)
 TEST_F(MaterialGraphCompilerTest, RejectsAnInputPinWithTwoIncomingConnections)
 {
     MaterialGraph graph = makeGraphWithSink("DoubleWired");
-    graph.nodes.push_back({.id = 1, .type = GN::CONSTANT_FLOAT});
-    graph.nodes.push_back({.id = 2, .type = GN::CONSTANT_FLOAT});
+    graph.nodes.push_back({.id = 1, .type = Rapture::MNT_CONSTANT_FLOAT});
+    graph.nodes.push_back({.id = 2, .type = Rapture::MNT_CONSTANT_FLOAT});
     graph.connections = {{1, 0, SINK_ID, SINK_PIN_ROUGHNESS}, {2, 0, SINK_ID, SINK_PIN_ROUGHNESS}};
 
     CompileResult result = compileGraph(graph);
@@ -605,8 +604,8 @@ TEST_F(MaterialGraphCompilerTest, RejectsAnInputPinWithTwoIncomingConnections)
 TEST_F(MaterialGraphCompilerTest, RejectsACycle)
 {
     MaterialGraph graph = makeGraphWithSink("Cycle");
-    graph.nodes.push_back({.id = 1, .type = GN::ADD_FLOAT});
-    graph.nodes.push_back({.id = 2, .type = GN::ADD_FLOAT});
+    graph.nodes.push_back({.id = 1, .type = Rapture::MNT_ADD_FLOAT});
+    graph.nodes.push_back({.id = 2, .type = Rapture::MNT_ADD_FLOAT});
     graph.connections = {{1, 0, 2, 0}, {2, 0, 1, 0}, {2, 0, SINK_ID, SINK_PIN_ROUGHNESS}};
 
     CompileResult result = compileGraph(graph);
@@ -627,7 +626,7 @@ TEST_F(MaterialGraphCompilerTest, RejectsAGraphWithoutItsOutputNode)
 TEST_F(MaterialGraphCompilerTest, RejectsAnOutputNodeOfTheWrongType)
 {
     MaterialGraph graph = makeGraphWithSink("WrongSink");
-    graph.nodes.push_back({.id = 1, .type = GN::CONSTANT_FLOAT});
+    graph.nodes.push_back({.id = 1, .type = Rapture::MNT_CONSTANT_FLOAT});
     graph.outputNodeId = 1;
 
     CompileResult result = compileGraph(graph);

@@ -6,7 +6,7 @@
 #include <unordered_map>
 #include <unordered_set>
 
-#include <rapture/assets/materials/graph/NodeRegistry.h>
+#include <rapture/assets/materials/graph/MaterialNodeRegistry.h>
 #include <rapture/core/utils/Log.h>
 #include <rapture/core/utils/rp_assert.h>
 
@@ -190,7 +190,7 @@ static void s_buildContext(GraphContext &ctx)
 {
     for (const auto &node : ctx.graph.nodes) {
         ctx.nodeById[node.id] = &node;
-        ctx.defById[node.id] = NodeRegistry::get(node.type);
+        ctx.defById[node.id] = MaterialNodeRegistry::getNodeSet().findDefinition(node.type);
     }
     for (const auto &connection : ctx.graph.connections) {
         ctx.wires[Graph_pinKey(connection.dstNode, connection.dstPin)] = &connection;
@@ -276,9 +276,9 @@ static void s_validate(const GraphContext &ctx, DiagnosticList &diagnostics)
 
         // A node can only read the inputs its domain provides
         std::string_view missing;
-        if (!Graph_nodeFitsDomain(*def, ctx.domain, &missing)) {
+        if (!Graph_nodeFitsDomain(*MaterialNodeRegistry::findGlsl(node.type), ctx.domain, &missing)) {
             s_addDiagnostic(diagnostics, Level::ERROR,
-                            "node type " + std::string(Graph_nodeTypeName(node.type)) + " reads the input '" +
+                            "node type " + std::string(MaterialNode_typeName(node.type)) + " reads the input '" +
                                 std::string(missing) + "', which the " + Graph_domainName(ctx.domain.id) +
                                 " domain does not provide",
                             node.id);
@@ -551,13 +551,11 @@ static std::string s_emitLocals(const GraphContext &ctx, const std::vector<uint3
         if (nodeId == ctx.sink.id) continue;
         const GraphNode *node = ctx.node(nodeId);
         const NodeDefinition *def = ctx.defById.at(nodeId);
-        bool multiOutput = def->outputs.size() > 1;
+        const MaterialNodeGlsl *glsl = MaterialNodeRegistry::findGlsl(node->type);
 
         for (uint32_t pin = 0; pin < def->outputs.size(); ++pin) {
             if (ctx.usedOutputs.count(Graph_pinKey(nodeId, pin)) == 0) continue;
             const PinDef &outPin = def->outputs[pin];
-            std::string_view exprTemplate =
-                multiOutput ? std::string_view(outPin.glslTemplate) : std::string_view(def->glslTemplate);
             std::string var = "_n" + std::to_string(counter++);
 
             std::string expr;
@@ -565,7 +563,7 @@ static std::string s_emitLocals(const GraphContext &ctx, const std::vector<uint3
                 const GraphPoolSlot &slot = layout.parameters.at(nodeId);
                 expr = s_poolRead(slot.offset, slot.type);
             } else {
-                expr = s_emitNodeExpr(ctx, *def, *node, layout, emitted, exprTemplate);
+                expr = s_emitNodeExpr(ctx, *def, *node, layout, emitted, glsl->outputExpressions[pin]);
             }
             body += std::string(Graph_pinTypeGlsl(outPin.type)) + " " + var + "=" + expr + ";\n";
             emitted[Graph_pinKey(nodeId, pin)] = {std::move(var), outPin.type};
@@ -685,13 +683,13 @@ CompileResult MaterialGraphCompiler::compile(const MaterialGraph &graph)
     }
     if (sink->type != domain->sinkType) {
         s_addDiagnostic(result.diagnostics, MaterialCompilerDiagnosticLevel::ERROR,
-                        "graph output node is a " + std::string(Graph_nodeTypeName(sink->type)) + " but the " +
+                        "graph output node is a " + std::string(MaterialNode_typeName(sink->type)) + " but the " +
                             Graph_domainName(domain->id) + " domain sinks into a " +
-                            std::string(Graph_nodeTypeName(domain->sinkType)),
+                            std::string(MaterialNode_typeName(domain->sinkType)),
                         sink->id);
         return result;
     }
-    const NodeDefinition *sinkDef = NodeRegistry::get(sink->type);
+    const NodeDefinition *sinkDef = MaterialNodeRegistry::getNodeSet().findDefinition(sink->type);
     if (sinkDef == nullptr) {
         s_addDiagnostic(result.diagnostics, MaterialCompilerDiagnosticLevel::ERROR,
                         "the output node type has no registered definition", sink->id);

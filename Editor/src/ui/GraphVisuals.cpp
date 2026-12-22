@@ -8,19 +8,18 @@ static constexpr float HEADER_FILL_START_STRENGTH = 0.55f;
 static constexpr float HEADER_FILL_END_STRENGTH = 0.22f;
 static constexpr float HEADER_FILL_ANGLE = 0.0f;
 
-struct GraphCategoryVisual {
-    std::string_view name;
+struct MaterialNodeCategoryVisual {
     const char *iconSvg;
     Amethyst::Color3 color;
 };
 
-static const std::array<GraphCategoryVisual, Rapture::GRAPH_CATEGORY_COUNT> CATEGORY_VISUALS = {{
-    {"Input", Icons::SVG_GRID, Amethyst::Color3::fromRgb(192, 121, 74)},
-    {"Texture", Icons::SVG_LAYERS, Amethyst::Color3::fromRgb(78, 125, 191)},
-    {"Math", Icons::SVG_X, Amethyst::Color3::fromRgb(122, 122, 122)},
-    {"Vector", Icons::SVG_TRANSFORM, Amethyst::Color3::fromRgb(96, 140, 170)},
-    {"Color", Icons::SVG_LIGHT, Amethyst::Color3::fromRgb(176, 150, 72)},
-    {"Output", Icons::SVG_MATERIAL, Amethyst::Color3::fromRgb(94, 158, 90)},
+static const std::array<MaterialNodeCategoryVisual, Rapture::MNC_COUNT> CATEGORY_VISUALS = {{
+    {Icons::SVG_GRID, Amethyst::Color3::fromRgb(192, 121, 74)},
+    {Icons::SVG_LAYERS, Amethyst::Color3::fromRgb(78, 125, 191)},
+    {Icons::SVG_X, Amethyst::Color3::fromRgb(122, 122, 122)},
+    {Icons::SVG_TRANSFORM, Amethyst::Color3::fromRgb(96, 140, 170)},
+    {Icons::SVG_LIGHT, Amethyst::Color3::fromRgb(176, 150, 72)},
+    {Icons::SVG_MATERIAL, Amethyst::Color3::fromRgb(94, 158, 90)},
 }};
 
 // the header is drawn over this, so the faded category color is blended onto it up front
@@ -32,9 +31,9 @@ static Amethyst::Color3 s_blendOverHeaderBase(Amethyst::Color3 color, float stre
                             HEADER_BASE.b + (color.b - HEADER_BASE.b) * strength);
 }
 
-static std::array<Amethyst::Color3, Rapture::GRAPH_CATEGORY_COUNT> s_buildHeaderFills()
+static std::array<Amethyst::Color3, Rapture::MNC_COUNT> s_buildHeaderFills()
 {
-    std::array<Amethyst::Color3, Rapture::GRAPH_CATEGORY_COUNT> fills;
+    std::array<Amethyst::Color3, Rapture::MNC_COUNT> fills;
     for (size_t i = 0; i < fills.size(); ++i) {
         const Amethyst::Color3 color = CATEGORY_VISUALS[i].color;
         fills[i] = Amethyst::Color3::fromGradient(Amethyst::Gradient::linear(
@@ -44,24 +43,19 @@ static std::array<Amethyst::Color3, Rapture::GRAPH_CATEGORY_COUNT> s_buildHeader
     return fills;
 }
 
-std::string_view GraphCategory_name(Rapture::GraphCategory category)
-{
-    return CATEGORY_VISUALS[category].name;
-}
-
-const char *GraphCategory_icon(Rapture::GraphCategory category)
+const char *MaterialNodeCategory_icon(uint32_t category)
 {
     return CATEGORY_VISUALS[category].iconSvg;
 }
 
-Amethyst::Color3 GraphCategory_color(Rapture::GraphCategory category)
+Amethyst::Color3 MaterialNodeCategory_color(uint32_t category)
 {
     return CATEGORY_VISUALS[category].color;
 }
 
-Amethyst::Color3 GraphCategory_headerFill(Rapture::GraphCategory category)
+Amethyst::Color3 MaterialNodeCategory_headerFill(uint32_t category)
 {
-    static const std::array<Amethyst::Color3, Rapture::GRAPH_CATEGORY_COUNT> fills = s_buildHeaderFills();
+    static const std::array<Amethyst::Color3, Rapture::MNC_COUNT> fills = s_buildHeaderFills();
     return fills[category];
 }
 

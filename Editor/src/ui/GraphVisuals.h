@@ -11,32 +11,25 @@
 #include <string_view>
 
 /**
- * @brief Name of a node category as the add node menu lists it
- * @param category The category
- * @return The category's name
- */
-std::string_view GraphCategory_name(Rapture::GraphCategory category);
-
-/**
  * @brief Icon shown in the header of a node of the given category
- * @param category The category
+ * @param category One of the material node categories
  * @return SVG source of the icon
  */
-const char *GraphCategory_icon(Rapture::GraphCategory category);
+const char *MaterialNodeCategory_icon(uint32_t category);
 
 /**
  * @brief Accent color identifying a node category
- * @param category The category
+ * @param category One of the material node categories
  * @return The category's color
  */
-Amethyst::Color3 GraphCategory_color(Rapture::GraphCategory category);
+Amethyst::Color3 MaterialNodeCategory_color(uint32_t category);
 
 /**
  * @brief Fill of the header of a node of the given category, the category's color fading out to the right
- * @param category The category
+ * @param category One of the material node categories
  * @return The header fill
  */
-Amethyst::Color3 GraphCategory_headerFill(Rapture::GraphCategory category);
+Amethyst::Color3 MaterialNodeCategory_headerFill(uint32_t category);
 
 /**
  * @brief Color of a pin and the wires leaving it, by the type of value it carries

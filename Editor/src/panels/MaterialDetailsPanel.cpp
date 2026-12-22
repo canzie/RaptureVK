@@ -75,7 +75,7 @@ static std::string s_formatBound(const std::optional<Rapture::PinValue> &bound, 
 class GraphNodeSection : public PropertySection {
   public:
     GraphNodeSection(NodeEditorPanel &graph, uint32_t nodeId)
-        : m_graph(graph), m_nodeId(nodeId), m_title(graph.getNodeTitle(nodeId)), m_icon(GraphCategory_icon(graph.getNodeCategory(nodeId)))
+        : m_graph(graph), m_nodeId(nodeId), m_title(graph.getNodeTitle(nodeId)), m_icon(MaterialNodeCategory_icon(graph.getNodeCategory(nodeId)))
     {
     }
 
@@ -124,7 +124,7 @@ class GraphNodeSection : public PropertySection {
             }
 
             if (!anyRow) {
-                rowText(t, "Category", GraphCategory_name(m_graph.getNodeCategory(m_nodeId)));
+                rowText(t, "Category", m_graph.getNodeCategoryName(m_nodeId));
             }
         });
     }
@@ -147,7 +147,7 @@ class GraphNodeSection : public PropertySection {
                 std::string shown = row.integerValue != nullptr ? std::to_string(*row.integerValue) : s_formatValues(row.values, false);
                 rowText(t, row.label, row.connected ? std::string("Connected") : shown);
             }
-            rowText(t, "Category", GraphCategory_name(m_graph.getNodeCategory(m_nodeId)));
+            rowText(t, "Category", m_graph.getNodeCategoryName(m_nodeId));
         });
     }
 

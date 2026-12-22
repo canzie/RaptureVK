@@ -10,6 +10,8 @@
 
 namespace Rapture {
 
+struct MaterialNodeGlsl;
+
 /**
  * @brief The material families a graph can be authored against
  *
@@ -88,7 +90,7 @@ struct GraphPassDefinition {
  */
 struct GraphDomainDefinition {
     GraphDomain id = GD_SURFACE;
-    GraphNodeType sinkType = GraphNodeType::SURFACE_OUTPUT;
+    MaterialNodeType sinkType = MNT_SURFACE_OUTPUT;
     std::string_view inputStructName;  // generated function parameter type, e.g. "SurfaceInputs"
     std::vector<GraphInputDef> inputs; // what {$name} in a node template may resolve to
     std::array<GraphPassDefinition, GP_COUNT> passes;
@@ -102,13 +104,13 @@ struct GraphDomainDefinition {
 };
 
 /**
- * @brief Whether a domain provides every input a node's templates reference
- * @param def The node definition to test
+ * @brief Whether a domain provides every input a node's GLSL references
+ * @param glsl The node's GLSL
  * @param domain The domain to test against
  * @param missing When non-null, set to the first input name the domain lacks
  * @return True if the node can compile in this domain
  */
-bool Graph_nodeFitsDomain(const NodeDefinition &def, const GraphDomainDefinition &domain, std::string_view *missing = nullptr);
+bool Graph_nodeFitsDomain(const MaterialNodeGlsl &glsl, const GraphDomainDefinition &domain, std::string_view *missing = nullptr);
 
 /**
  * @brief Rewrite every {$name} in an expression to the domain's expression for that input

@@ -1,6 +1,6 @@
 # Material Graph Nodes
 
-**Parent: [[Material Graph Compiler]], [[Material System Overhaul]]. Source of truth: `Engine/src/materials/graph/NodeRegistry.cpp` (`registerBuiltins`).**
+**Parent: [[Material Graph Compiler]], [[Material System Overhaul]], [[Node Graph]]. Source of truth: `Engine/src/assets/materials/graph/MaterialNodeRegistry.cpp` (`registerBuiltins`).**
 
 Reference for the built-in surface graph nodes. Every node is a `NodeDefinition` (plain data, not code), so the set grows by adding registry entries, never by editing the compiler.
 
@@ -167,4 +167,4 @@ The required sink. Each connected pin writes the matching G-buffer field; unconn
 
 ## Adding a node
 
-Add a `GraphNodeType` enumerator, then one `registerNode({...})` in `registerBuiltins`: its `type`, input/output pins, a `glslTemplate` (the output expression with `{pinName}`, `{tex}`, `{const}` placeholders), and a `resourceKind` if it needs a pool slot. No compiler change. Template rules: [[Material Graph Compiler#4.1 Template placeholder language]].
+Add an `MNT_` enumerator to `MaterialNodeType` and its name to `RP_MATERIAL_NODE_TYPES`, then register it in `MaterialNodeRegistry.cpp`. A registration is the `NodeDefinition` (type, name, category, description, pins) followed by one GLSL expression per output, where `{pinName}` reads an input pin and `{$inputName}` a domain input. The add node menu and the compiler pick it up from there.

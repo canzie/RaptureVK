@@ -221,7 +221,14 @@ class NodeEditorPanel : public Panel {
      * @param nodeId The node
      * @return The node's category
      */
-    Rapture::GraphCategory getNodeCategory(uint32_t nodeId) const;
+    uint32_t getNodeCategory(uint32_t nodeId) const;
+
+    /**
+     * @brief The name of the category a node belongs to
+     * @param nodeId The node
+     * @return The category's name
+     */
+    std::string_view getNodeCategoryName(uint32_t nodeId) const;
 
     /**
      * @brief The typed variants a node can switch between
@@ -326,8 +333,8 @@ class NodeEditorPanel : public Panel {
         Amethyst::Frame *frame = nullptr;
         Amethyst::Frame *body = nullptr;
         std::string title;
-        Rapture::GraphCategory category = Rapture::GRAPH_CATEGORY_INPUT;
-        Rapture::GraphNodeType type = Rapture::GraphNodeType::NONE;
+        uint32_t category = 0;
+        Rapture::NodeTypeId type = Rapture::INVALID_NODE_TYPE;
         std::vector<uint32_t> pinIds;
         std::vector<Amethyst::UIObject *> rows;
         std::vector<Amethyst::UIObject *> valueFields;
@@ -353,9 +360,9 @@ class NodeEditorPanel : public Panel {
      */
     struct AddNodeEntry {
         std::string_view name;
-        Rapture::GraphCategory category;
+        uint32_t category;
         std::string_view description;
-        Rapture::GraphNodeType type;
+        Rapture::NodeTypeId type;
         TextureNodeKind textureKind;
     };
 
@@ -466,7 +473,7 @@ class NodeEditorPanel : public Panel {
      * @param category The category tinting the header
      * @return The new node's id
      */
-    uint32_t createNodeShell(Amethyst::vec2 canvasPos, std::string_view title, Rapture::GraphCategory category);
+    uint32_t createNodeShell(Amethyst::vec2 canvasPos, std::string_view title, uint32_t category);
 
     /**
      * @brief Spawns a graph node at a content space position
@@ -474,7 +481,7 @@ class NodeEditorPanel : public Panel {
      * @param canvasPos The node's top left in content space
      * @return The new node's id
      */
-    uint32_t spawnNode(Rapture::GraphNodeType type, Amethyst::vec2 canvasPos);
+    uint32_t spawnNode(Rapture::NodeTypeId type, Amethyst::vec2 canvasPos);
 
     /**
      * @brief Spawns an editor-only texture node at a content space position
@@ -564,7 +571,7 @@ class NodeEditorPanel : public Panel {
      * @param nodeId The node to retype
      * @param newType The variant to switch to
      */
-    void changeNodeType(uint32_t nodeId, Rapture::GraphNodeType newType);
+    void changeNodeType(uint32_t nodeId, Rapture::NodeTypeId newType);
 
     void connectPins(uint32_t srcNode, uint32_t srcSlot, uint32_t dstNode, uint32_t dstSlot);
     bool isInputConnected(uint32_t nodeId, uint32_t slotIndex) const;
@@ -663,6 +670,8 @@ class NodeEditorPanel : public Panel {
     Rapture::MaterialGraph buildGraph(void) const;
 
   private:
+    const Rapture::NodeSet &m_nodeSet;
+
     Amethyst::Frame *m_canvas = nullptr;
     Amethyst::Frame *m_canvasFineDots = nullptr;
     Amethyst::Frame *m_canvasCoarseDots = nullptr;
