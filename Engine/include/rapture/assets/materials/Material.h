@@ -247,9 +247,9 @@ class MaterialManager {
     static std::unique_ptr<VirtualStorageBuffer> s_graphBuffer;
     static std::unique_ptr<MaterialPipelineManager> s_pipelineManager;
     static std::unique_ptr<SurfaceGraphManager> s_surfaceGraphManager;
-    static EventListenerId s_serializeListener;
-    static EventListenerId s_registerListener;
-    static EventListenerId s_registerCompleteListener;
+    static EventSubscription s_serializeListener;
+    static EventSubscription s_registerListener;
+    static EventSubscription s_registerCompleteListener;
     static std::mutex s_instancesOfBaseMutex;
     static std::unordered_map<const BaseMaterial *, std::vector<MaterialInstance *>> s_instancesOfBase;
     static std::mutex s_instancesAwaitingTexturesMutex;

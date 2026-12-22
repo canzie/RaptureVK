@@ -112,7 +112,7 @@ void MaterialInstance::setGraph(GraphId graphId)
     m_data.graphId = graphId;
     m_data.graphDataOffset = static_cast<uint32_t>(m_graphData.getOffsetBytes() / sizeof(uint32_t));
     syncToGPU();
-    AssetEvents::onMaterialInstanceChanged().publish(this);
+    AssetEvents::onMaterialInstanceChanged().publish(m_bindlessIndex);
 }
 
 void MaterialInstance::seedParametersFromBaseMaterial()
@@ -298,7 +298,7 @@ void MaterialInstance::writeSlice(uint32_t offset, const uint32_t *words, uint32
     if (m_graphData.isValid()) {
         MaterialManager::writeGraphData(m_graphData, std::span<const uint32_t>(&m_slice[offset], wordCount), offset);
     }
-    AssetEvents::onMaterialInstanceChanged().publish(this);
+    AssetEvents::onMaterialInstanceChanged().publish(m_bindlessIndex);
 }
 
 void MaterialInstance::syncToGPU()

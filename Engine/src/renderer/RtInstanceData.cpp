@@ -6,7 +6,6 @@
 #include <rapture/assets/materials/MaterialParameters.h>
 #include <rapture/assets/meshes/Mesh.h>
 #include <rapture/core/ecs/entity_accessor.h>
-#include <rapture/core/events/AssetEvents.h>
 #include <rapture/core/utils/Log.h>
 #include <rapture/gpu/acceleration_structures/TLAS.h>
 #include <rapture/gpu/buffers/BufferLayout.h>
@@ -18,21 +17,9 @@ namespace Rapture {
 RtInstanceData::RtInstanceData(const RenderContext &renderContext)
     : m_rc(renderContext), m_allocator(renderContext.vulkanContext->getVmaAllocator())
 {
-    m_materialChangedListener =
-        AssetEvents::onMaterialInstanceChanged().addListener([this](MaterialInstance *material) { markMaterialDirty(material); });
 }
 
-RtInstanceData::~RtInstanceData()
-{
-    AssetEvents::onMaterialInstanceChanged().removeListener(m_materialChangedListener);
-}
-
-void RtInstanceData::markMaterialDirty(MaterialInstance *material)
-{
-    if (material != nullptr) {
-        m_dirtyMaterials.insert(material);
-    }
-}
+RtInstanceData::~RtInstanceData() {}
 
 void RtInstanceData::update(Scene &scene)
 {
@@ -44,7 +31,7 @@ void RtInstanceData::update(Scene &scene)
     if (m_tlasRevision != tlas->getRevision()) {
         rebuild(scene);
     } else {
-        patchDirty(scene);
+        patchTransforms(scene);
     }
 }
 
@@ -62,7 +49,6 @@ void RtInstanceData::rebuild(Scene &scene)
     std::vector<RtInstanceInfo> infos(tlas->getSlotCapacity());
     std::vector<RtGeometryInfo> geometries;
 
-    m_materialToOffsets.clear();
     m_entityToOffset.clear();
 
     for (const TLASInstance &instance : tlasInstances) {
@@ -84,11 +70,6 @@ void RtInstanceData::rebuild(Scene &scene)
             for (uint32_t slot = 0; slot < meshComp.mesh->geometry().getSections().size(); slot++) {
                 MaterialInstance *runMaterial = materialComp.materialAt(slot);
                 uint32_t runMaterialIndex = runMaterial != nullptr ? runMaterial->getBindlessIndex() : 0;
-
-                if (runMaterial != nullptr) {
-                    m_materialToOffsets[runMaterial].push_back(static_cast<uint32_t>(geometries.size()) *
-                                                               static_cast<uint32_t>(sizeof(RtGeometryInfo)));
-                }
 
                 geometries.push_back({runMaterialIndex, meshComp.mesh->geometry().getSections()[slot].firstIndex});
             }
@@ -154,34 +135,17 @@ void RtInstanceData::rebuild(Scene &scene)
         }
     }
 
-    m_dirtyMaterials.clear();
-
     // a rebuild wrote every transform, so the bookmark advances past everything recorded so far
     scene.getRegistry().getJournal().readSince(CHANNEL_TRANSFORM_WORLD, m_transformBookmark);
 
     RP_CORE_INFO("RtInstanceData: rebuilt {} instances", infos.size());
 }
 
-void RtInstanceData::patchDirty(Scene &scene)
+void RtInstanceData::patchTransforms(Scene &scene)
 {
     if (!m_buffer) return;
 
-    constexpr size_t MAT_START = offsetof(RtGeometryInfo, materialIndex);
     constexpr size_t TRANSFORM_OFFSET = offsetof(RtInstanceInfo, modelMatrix);
-
-    for (auto *mat : m_dirtyMaterials) {
-        if (!mat || m_geometryBuffer == nullptr) continue;
-
-        auto it = m_materialToOffsets.find(mat);
-        if (it == m_materialToOffsets.end()) continue;
-
-        uint32_t materialIndex = mat->getBindlessIndex();
-
-        for (uint32_t baseOffset : it->second) {
-            uint32_t dst = baseOffset + static_cast<uint32_t>(MAT_START);
-            m_geometryBuffer->addData(&materialIndex, sizeof(uint32_t), dst);
-        }
-    }
 
     ecs::Registry &reg = scene.getRegistry();
     ecs::Batch changed = reg.getJournal().readSince(CHANNEL_TRANSFORM_WORLD, m_transformBookmark);
@@ -203,8 +167,6 @@ void RtInstanceData::patchDirty(Scene &scene)
         glm::mat4 model = transform->world;
         m_buffer->addData(&model, sizeof(glm::mat4), dst);
     }
-
-    m_dirtyMaterials.clear();
 }
 
 } // namespace Rapture

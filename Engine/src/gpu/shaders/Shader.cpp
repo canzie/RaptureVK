@@ -51,7 +51,7 @@ Shader::Shader(const std::filesystem::path &computePath, ShaderCompileInfo compi
 
 Shader::~Shader()
 {
-    ShaderEvents::onShaderSourceChanged().removeListener(m_sourceChangedListener);
+    m_sourceChangedListener.unsubscribe();
     cleanup();
 }
 

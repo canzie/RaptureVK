@@ -40,37 +40,31 @@ class EditorApp : public Rapture::Application {
     ~EditorApp()
     {
         RP_INFO("Rapture Editor shutting down...");
-
-        // Clean up event listeners
-        Rapture::GameEvents::onSceneActivated().removeListener(m_sceneActivatedListenerId);
-        Rapture::GameEvents::onWorldActivated().removeListener(m_worldActivatedListenerId);
-        Rapture::GameEvents::onWorldTransitionRequested().removeListener(m_worldTransitionListenerId);
     }
 
   private:
     void setupEventHandlers()
     {
         // Scene change events
-        m_sceneActivatedListenerId = Rapture::GameEvents::onSceneActivated().addListener([](Rapture::Scene &scene) {
+        m_sceneActivatedListener = Rapture::GameEvents::onSceneActivated().addListener([](Rapture::Scene &scene) {
             (void)scene;
             RP_INFO("Scene activated");
         });
 
-        m_worldActivatedListenerId = Rapture::GameEvents::onWorldActivated().addListener(
+        m_worldActivatedListener = Rapture::GameEvents::onWorldActivated().addListener(
             [](Rapture::World *world) { RP_INFO("World activated: {0}", world->getName()); });
 
         // World transition events
-        m_worldTransitionListenerId =
+        m_worldTransitionListener =
             Rapture::GameEvents::onWorldTransitionRequested().addListener([this](const std::string &worldName) {
                 RP_INFO("World transition requested: {0}", worldName);
                 // transitionToWorld(worldName);
             });
     }
 
-    // Event listener IDs for cleanup
-    size_t m_sceneActivatedListenerId = 0;
-    size_t m_worldActivatedListenerId = 0;
-    size_t m_worldTransitionListenerId = 0;
+    Rapture::EventSubscription m_sceneActivatedListener;
+    Rapture::EventSubscription m_worldActivatedListener;
+    Rapture::EventSubscription m_worldTransitionListener;
 };
 
 // Implementation of the function declared in AppEntryPoint.h

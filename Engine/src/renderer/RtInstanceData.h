@@ -3,19 +3,15 @@
 
 #include <memory>
 #include <unordered_map>
-#include <unordered_set>
 #include <vector>
 
 #include <glm/glm.hpp>
 
-#include <rapture/core/events/Events.h>
 #include <rapture/gpu/buffers/StorageBuffer.h>
 #include <rapture/gpu/vulkan_context/RenderContext.h>
 #include <rapture/scene/Scene.h>
 
 namespace Rapture {
-
-class MaterialInstance;
 
 /**
  * @brief One run of a traced mesh, reached by the geometry index the acceleration structure reports
@@ -54,11 +50,9 @@ class RtInstanceData {
 
     std::shared_ptr<StorageBuffer> getGeometryBuffer() { return m_geometryBuffer; }
 
-    void markMaterialDirty(MaterialInstance *material);
-
   private:
     void rebuild(Scene &scene);
-    void patchDirty(Scene &scene);
+    void patchTransforms(Scene &scene);
 
     RenderContext m_rc;
 
@@ -67,13 +61,9 @@ class RtInstanceData {
     uint32_t m_instanceCount = 0;
     VmaAllocator m_allocator;
 
-    std::unordered_set<MaterialInstance *> m_dirtyMaterials;
-    EventListenerId m_materialChangedListener = 0;
-
     // one buffer, so one position in the transform channel
     ecs::Bookmark m_transformBookmark;
 
-    std::unordered_map<MaterialInstance *, std::vector<uint32_t>> m_materialToOffsets;
     std::unordered_map<uint32_t, uint32_t> m_entityToOffset;
 
     uint64_t m_tlasRevision = 0;

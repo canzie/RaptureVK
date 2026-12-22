@@ -7,23 +7,26 @@
 namespace Rapture {
 namespace ProjectEvents {
 
-using ProjectSerializeEvent = EventBus<WriteNode & /*root*/>;
-using ProjectRegisterEvent = EventBus<ReadNode & /*root*/>;
-using ProjectRegisterCompleteEvent = EventBus<>;
+using ProjectSerializeEvent = EventBus<EVENT_DELIVERY_IMMEDIATE, WriteNode & /*root*/>;
+using ProjectRegisterEvent = EventBus<EVENT_DELIVERY_IMMEDIATE, ReadNode & /*root*/>;
+using ProjectRegisterCompleteEvent = EventBus<EVENT_DELIVERY_IMMEDIATE>;
 
 inline ProjectSerializeEvent &onProjectSerialize()
 {
-    return EventRegistry::getInstance().getEventBus<WriteNode &>("ProjectSerialize");
+    static ProjectSerializeEvent event;
+    return event;
 }
 
 inline ProjectRegisterEvent &onProjectRegister()
 {
-    return EventRegistry::getInstance().getEventBus<ReadNode &>("ProjectRegister");
+    static ProjectRegisterEvent event;
+    return event;
 }
 
 inline ProjectRegisterCompleteEvent &onProjectRegisterComplete()
 {
-    return EventRegistry::getInstance().getEventBus<>("ProjectRegisterComplete");
+    static ProjectRegisterCompleteEvent event;
+    return event;
 }
 
 } // namespace ProjectEvents

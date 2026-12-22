@@ -60,9 +60,9 @@ std::unique_ptr<FreeListStorageBuffer> MaterialManager::s_materialBuffer;
 std::unique_ptr<VirtualStorageBuffer> MaterialManager::s_graphBuffer;
 std::unique_ptr<MaterialPipelineManager> MaterialManager::s_pipelineManager;
 std::unique_ptr<SurfaceGraphManager> MaterialManager::s_surfaceGraphManager;
-EventListenerId MaterialManager::s_serializeListener = 0;
-EventListenerId MaterialManager::s_registerListener = 0;
-EventListenerId MaterialManager::s_registerCompleteListener = 0;
+EventSubscription MaterialManager::s_serializeListener;
+EventSubscription MaterialManager::s_registerListener;
+EventSubscription MaterialManager::s_registerCompleteListener;
 std::mutex MaterialManager::s_instancesOfBaseMutex;
 std::unordered_map<const BaseMaterial *, std::vector<MaterialInstance *>> MaterialManager::s_instancesOfBase;
 std::mutex MaterialManager::s_instancesAwaitingTexturesMutex;
@@ -259,9 +259,9 @@ void MaterialManager::releaseGraphResources()
 
 void MaterialManager::shutdown()
 {
-    ProjectEvents::onProjectSerialize().removeListener(s_serializeListener);
-    ProjectEvents::onProjectRegister().removeListener(s_registerListener);
-    ProjectEvents::onProjectRegisterComplete().removeListener(s_registerCompleteListener);
+    s_serializeListener.unsubscribe();
+    s_registerListener.unsubscribe();
+    s_registerCompleteListener.unsubscribe();
     s_materialHandles.clear();
     s_surfaceGraphManager.reset();
     s_pipelineManager.reset();

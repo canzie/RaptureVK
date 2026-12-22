@@ -1,63 +1,75 @@
-#pragma once
+#ifndef RAPTURE__GAME_EVENTS_H
+#define RAPTURE__GAME_EVENTS_H
+
 #include <rapture/core/events/Events.h>
 
 namespace Rapture {
 namespace GameEvents {
 // Scene events
-using SceneLoadRequestedEvent = EventBus<std::string>;
-using SceneActivatedEvent = EventBus<Scene &>;
-using SceneDeactivatedEvent = EventBus<Scene &>;
+using SceneLoadRequestedEvent = EventBus<EVENT_DELIVERY_IMMEDIATE, std::string>;
+using SceneActivatedEvent = EventBus<EVENT_DELIVERY_IMMEDIATE, Scene &>;
+using SceneDeactivatedEvent = EventBus<EVENT_DELIVERY_IMMEDIATE, Scene &>;
 
 // World events
-using WorldTransitionRequestedEvent = EventBus<std::string>;
-using WorldActivatedEvent = EventBus<World *>;
+using WorldTransitionRequestedEvent = EventBus<EVENT_DELIVERY_IMMEDIATE, std::string>;
+using WorldActivatedEvent = EventBus<EVENT_DELIVERY_IMMEDIATE, World *>;
 
 // Layer communication events
-using LayerCommunicationEvent = EventBus<std::string, std::string>;
+using LayerCommunicationEvent = EventBus<EVENT_DELIVERY_IMMEDIATE, std::string, std::string>;
 
 // Project events
-using ProjectLoadRequestedEvent = EventBus<std::string>;
-using ProjectLoadedEvent = EventBus<std::string>;
+using ProjectLoadRequestedEvent = EventBus<EVENT_DELIVERY_IMMEDIATE, std::string>;
+using ProjectLoadedEvent = EventBus<EVENT_DELIVERY_IMMEDIATE, std::string>;
 
 // Global event accessors
 inline SceneLoadRequestedEvent &onSceneLoadRequested()
 {
-    return EventRegistry::getInstance().getEventBus<std::string>("SceneLoadRequested");
+    static SceneLoadRequestedEvent event;
+    return event;
 }
 
 inline SceneActivatedEvent &onSceneActivated()
 {
-    return EventRegistry::getInstance().getEventBus<Scene &>("SceneActivated");
+    static SceneActivatedEvent event;
+    return event;
 }
 
 inline SceneDeactivatedEvent &onSceneDeactivated()
 {
-    return EventRegistry::getInstance().getEventBus<Scene &>("SceneDeactivated");
+    static SceneDeactivatedEvent event;
+    return event;
 }
 
 inline WorldTransitionRequestedEvent &onWorldTransitionRequested()
 {
-    return EventRegistry::getInstance().getEventBus<std::string>("WorldTransitionRequested");
+    static WorldTransitionRequestedEvent event;
+    return event;
 }
 
 inline WorldActivatedEvent &onWorldActivated()
 {
-    return EventRegistry::getInstance().getEventBus<World *>("WorldActivated");
+    static WorldActivatedEvent event;
+    return event;
 }
 
 inline LayerCommunicationEvent &onLayerCommunication()
 {
-    return EventRegistry::getInstance().getEventBus<std::string, std::string>("LayerCommunication");
+    static LayerCommunicationEvent event;
+    return event;
 }
 
 inline ProjectLoadRequestedEvent &onProjectLoadRequested()
 {
-    return EventRegistry::getInstance().getEventBus<std::string>("ProjectLoadRequested");
+    static ProjectLoadRequestedEvent event;
+    return event;
 }
 
 inline ProjectLoadedEvent &onProjectLoaded()
 {
-    return EventRegistry::getInstance().getEventBus<std::string>("ProjectLoaded");
+    static ProjectLoadedEvent event;
+    return event;
 }
 } // namespace GameEvents
 } // namespace Rapture
+
+#endif // RAPTURE__GAME_EVENTS_H

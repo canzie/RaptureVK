@@ -255,8 +255,8 @@ class AssetManager {
   private:
     static bool s_isInitialized;
     static AssetManagerEditor *s_activeAssetManager;
-    static EventListenerId s_serializeListener;
-    static EventListenerId s_registerListener;
+    static EventSubscription s_serializeListener;
+    static EventSubscription s_registerListener;
 };
 
 } // namespace Rapture

@@ -1,37 +1,39 @@
-#pragma once
+#ifndef RAPTURE__ASSET_EVENTS_H
+#define RAPTURE__ASSET_EVENTS_H
 
 #include <rapture/assets/asset_manager/AssetCommon.h>
 #include <rapture/core/events/Events.h>
 #include <rapture/scene/EntityCommon.h>
 
-namespace Rapture {
-class MaterialInstance;
+#include <cstdint>
 
+namespace Rapture {
 namespace AssetEvents {
 
-// Input: Keyboard Events
-using AssetLoadedEvent = EventBus<AssetHandle /*handle*/>;
-using MaterialChangedEvent = EventBus<AssetHandle /*handle*/>;
+using AssetLoadedEvent = EventBus<EVENT_DELIVERY_QUEUED, AssetHandle /*handle*/>;
+using MaterialChangedEvent = EventBus<EVENT_DELIVERY_QUEUED, AssetHandle /*handle*/>;
 
-using MaterialInstanceChangedEvent = EventBus<MaterialInstance * /*material*/>;
+using MaterialInstanceChangedEvent = EventBus<EVENT_DELIVERY_QUEUED, uint32_t /*bindlessIndex*/>;
 
-// Accessors for Input: Keyboard Events
 inline AssetLoadedEvent &onAssetLoaded()
 {
-    return EventRegistry::getInstance().getEventBus<AssetHandle /*handle*/>("AssetLoaded");
+    static AssetLoadedEvent event;
+    return event;
 }
 
-// Accessors for Input: Keyboard Events
 inline MaterialChangedEvent &onMaterialChanged()
 {
-    return EventRegistry::getInstance().getEventBus<AssetHandle /*handle*/>("MaterialChanged");
+    static MaterialChangedEvent event;
+    return event;
 }
 
-// Accessor for MaterialInstanceChangedEvent
 inline MaterialInstanceChangedEvent &onMaterialInstanceChanged()
 {
-    return EventRegistry::getInstance().getEventBus<MaterialInstance *>("MaterialInstanceChanged");
+    static MaterialInstanceChangedEvent event;
+    return event;
 }
 
 } // namespace AssetEvents
 } // namespace Rapture
+
+#endif // RAPTURE__ASSET_EVENTS_H

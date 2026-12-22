@@ -1,4 +1,5 @@
-#pragma once
+#ifndef RAPTURE__INPUT_EVENTS_H
+#define RAPTURE__INPUT_EVENTS_H
 
 #include <rapture/core/events/Events.h>
 
@@ -6,42 +7,50 @@ namespace Rapture {
 namespace InputEvents {
 
 // Input: Keyboard Events
-using KeyPressedEvent = EventBus<int /*keyCode*/, int /*repeatCount*/>;
-using KeyReleasedEvent = EventBus<int /*keyCode*/>;
-using KeyTypedEvent = EventBus<unsigned int /*characterCode*/>; // Or char, depending on needs
+using KeyPressedEvent = EventBus<EVENT_DELIVERY_IMMEDIATE, int /*keyCode*/, int /*repeatCount*/>;
+using KeyReleasedEvent = EventBus<EVENT_DELIVERY_IMMEDIATE, int /*keyCode*/>;
+using KeyTypedEvent = EventBus<EVENT_DELIVERY_IMMEDIATE, unsigned int /*characterCode*/>; // Or char, depending on needs
 
 // Input: Mouse Events
-using MouseButtonPressedEvent = EventBus<int /*button*/>;
-using MouseButtonReleasedEvent = EventBus<int /*button*/>;
-using MouseMovedEvent = EventBus<float /*xPos*/, float /*yPos*/>;
+using MouseButtonPressedEvent = EventBus<EVENT_DELIVERY_IMMEDIATE, int /*button*/>;
+using MouseButtonReleasedEvent = EventBus<EVENT_DELIVERY_IMMEDIATE, int /*button*/>;
+using MouseMovedEvent = EventBus<EVENT_DELIVERY_IMMEDIATE, float /*xPos*/, float /*yPos*/>;
 
 // Accessors for Input: Keyboard Events
 inline KeyPressedEvent &onKeyPressed()
 {
-    return EventRegistry::getInstance().getEventBus<int, int>("KeyPressed");
+    static KeyPressedEvent event;
+    return event;
 }
 inline KeyReleasedEvent &onKeyReleased()
 {
-    return EventRegistry::getInstance().getEventBus<int>("KeyReleased");
+    static KeyReleasedEvent event;
+    return event;
 }
 inline KeyTypedEvent &onKeyTyped()
 {
-    return EventRegistry::getInstance().getEventBus<unsigned int>("KeyTyped");
+    static KeyTypedEvent event;
+    return event;
 }
 
 // Accessors for Input: Mouse Events
 inline MouseButtonPressedEvent &onMouseButtonPressed()
 {
-    return EventRegistry::getInstance().getEventBus<int>("MouseButtonPressed");
+    static MouseButtonPressedEvent event;
+    return event;
 }
 inline MouseButtonReleasedEvent &onMouseButtonReleased()
 {
-    return EventRegistry::getInstance().getEventBus<int>("MouseButtonReleased");
+    static MouseButtonReleasedEvent event;
+    return event;
 }
 inline MouseMovedEvent &onMouseMoved()
 {
-    return EventRegistry::getInstance().getEventBus<float, float>("MouseMoved");
+    static MouseMovedEvent event;
+    return event;
 }
 
 } // namespace InputEvents
 } // namespace Rapture
+
+#endif // RAPTURE__INPUT_EVENTS_H

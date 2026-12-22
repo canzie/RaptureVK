@@ -158,7 +158,7 @@ class Shader {
     EventSignal<void()> m_onRecompiled;
 
     std::vector<std::string> m_directIncludes;
-    EventListenerId m_sourceChangedListener = 0;
+    EventSubscription m_sourceChangedListener;
 };
 
 } // namespace Rapture

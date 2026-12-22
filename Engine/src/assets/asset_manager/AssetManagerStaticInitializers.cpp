@@ -10,8 +10,8 @@ bool AssetManager::s_isInitialized = false;
 
 AssetManagerEditor *AssetManager::s_activeAssetManager = nullptr;
 
-EventListenerId AssetManager::s_serializeListener = 0;
-EventListenerId AssetManager::s_registerListener = 0;
+EventSubscription AssetManager::s_serializeListener;
+EventSubscription AssetManager::s_registerListener;
 
 void AssetManager::shutdown()
 {
@@ -19,8 +19,8 @@ void AssetManager::shutdown()
         RP_CORE_WARN("AssetManager not initialized");
         return;
     }
-    ProjectEvents::onProjectSerialize().removeListener(s_serializeListener);
-    ProjectEvents::onProjectRegister().removeListener(s_registerListener);
+    s_serializeListener.unsubscribe();
+    s_registerListener.unsubscribe();
     TextureFlattener::shutdown();
     TextureCompressor::shutdown();
     delete s_activeAssetManager;

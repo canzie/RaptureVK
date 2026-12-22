@@ -151,11 +151,9 @@ Application::~Application()
     AssetManager::shutdown();
     MaterialManager::shutdown();
 
-    // Shutdown the event system and clear all listeners
-    EventRegistry::getInstance().shutdown();
-
     InstanceRegistry::shutdown();
     JobSystem::shutdown();
+    EventQueue::getInstance().clear();
 
     RP_CORE_INFO("Application shutting down...");
 }
@@ -251,6 +249,7 @@ void Application::runFrame()
         pollTelemetry();
     }
 
+    EventQueue::getInstance().deliverPending();
     AssetManager::onUpdate();
     MaterialManager::bindLoadedPendingTextures();
     MaterialManager::destroyRetiredPipelines(m_frameCount, m_framesInFlight);
