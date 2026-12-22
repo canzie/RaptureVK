@@ -18,17 +18,20 @@ namespace Rapture {
 RtInstanceData::RtInstanceData(const RenderContext &renderContext)
     : m_rc(renderContext), m_allocator(renderContext.vulkanContext->getVmaAllocator())
 {
-
-    AssetEvents::onMaterialInstanceChanged().addListener([this](MaterialInstance *mat) {
-        if (mat) m_dirtyMaterials.insert(mat);
-    });
+    m_materialChangedListener =
+        AssetEvents::onMaterialInstanceChanged().addListener([this](MaterialInstance *material) { markMaterialDirty(material); });
 }
 
-RtInstanceData::~RtInstanceData() {}
+RtInstanceData::~RtInstanceData()
+{
+    AssetEvents::onMaterialInstanceChanged().removeListener(m_materialChangedListener);
+}
 
 void RtInstanceData::markMaterialDirty(MaterialInstance *material)
 {
-    if (material) m_dirtyMaterials.insert(material);
+    if (material != nullptr) {
+        m_dirtyMaterials.insert(material);
+    }
 }
 
 void RtInstanceData::update(Scene &scene)

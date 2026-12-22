@@ -8,6 +8,7 @@
 
 #include <glm/glm.hpp>
 
+#include <rapture/core/events/Events.h>
 #include <rapture/gpu/buffers/StorageBuffer.h>
 #include <rapture/gpu/vulkan_context/RenderContext.h>
 #include <rapture/scene/Scene.h>
@@ -67,6 +68,7 @@ class RtInstanceData {
     VmaAllocator m_allocator;
 
     std::unordered_set<MaterialInstance *> m_dirtyMaterials;
+    EventListenerId m_materialChangedListener = 0;
 
     // one buffer, so one position in the transform channel
     ecs::Bookmark m_transformBookmark;
