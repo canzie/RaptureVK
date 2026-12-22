@@ -3,8 +3,6 @@
 #include "Icons.h"
 #include "ShortcutRegistry.h"
 #include "ui/AssetVisuals.h"
-#include "ui/ControlTooltip.h"
-#include "ui/controls/IconButton.h"
 #include "ui/controls/SearchField.h"
 
 #include <rapture/assets/asset_manager/Asset.h>
@@ -24,14 +22,12 @@
 #include <components/context_menu_item.h>
 #include <components/drag.h>
 #include <components/dropdown.h>
-#include <components/extensions/ui_drag_detector.h>
 #include <components/extensions/ui_flex_item.h>
 #include <components/extensions/ui_list_layout.h>
 #include <components/image_label.h>
 #include <components/popup.h>
 #include <components/scrolling_frame.h>
 #include <components/slider.h>
-#include <components/spline.h>
 #include <components/text_button.h>
 #include <components/text_label.h>
 #include <components/ui_scope.h>
@@ -41,7 +37,6 @@
 #include <cctype>
 #include <cmath>
 #include <functional>
-#include <limits>
 #include <span>
 #include <string>
 #include <utility>
@@ -68,24 +63,9 @@ static constexpr float PIN_SOCKET_TARGET_SIZE = 16.0f;
 static constexpr float PIN_HIT_RADIUS = 11.0f;
 static constexpr float WIRE_BEND = 70.0f;
 
-static constexpr float CANVAS_INSET = 6.0f;
-static constexpr Amethyst::vec2 INITIAL_PAN = {40.0f, 40.0f};
-static constexpr float MIN_ZOOM = 0.2f;
-static constexpr float MAX_ZOOM = 2.5f;
-static constexpr float WHEEL_ZOOM_STEP = 1.1f;
-static constexpr float DOT_LAYER_RATIO = 4.0f;
-static constexpr float DOT_FADED_OUT_SPACING = 8.0f;
-static constexpr float DOT_FADED_IN_SPACING = 16.0f;
-static constexpr float OVERLAY_MARGIN = 12.0f;
-static constexpr float OVERLAY_HEIGHT = 30.0f;
-static constexpr float OVERLAY_PADDING = 2.0f;
-static constexpr float OVERLAY_GAP = 2.0f;
-static constexpr float OVERLAY_BUTTON_SIZE = 26.0f;
-static constexpr float OVERLAY_ICON_SIZE = 14.0f;
 static constexpr float CRUMB_PADDING = 8.0f;
 static constexpr float CRUMB_ICON_SIZE = 14.0f;
 static constexpr float CRUMB_SEPARATOR_SIZE = 9.0f;
-static constexpr int32_t OVERLAY_Z_INDEX = 101;
 
 static constexpr float ADD_MENU_WIDTH = 330.0f;
 static constexpr float ADD_MENU_PADDING = 6.0f;
@@ -106,8 +86,6 @@ static constexpr std::array<std::string_view, 3> AXIS_BAR_CLASSES = {"axis-bar-x
 
 static constexpr std::string_view NEW_PARAMETER_NAME = "parameter";
 
-static constexpr ControlTooltip FRAME_ALL_TOOLTIP = {.name = "Frame All", .description = "Moves the view so every node is in sight"};
-
 static bool s_containsIgnoringCase(std::string_view text, std::string_view search)
 {
     if (search.empty()) {
@@ -126,18 +104,6 @@ static std::string s_upperCase(std::string_view text)
         c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
     }
     return upper;
-}
-
-static void s_setGuiStateFlag(Amethyst::UIObject &object, uint16_t flag, bool on)
-{
-    const uint16_t state = object.getGuiState();
-    object.setGuiState(on ? static_cast<uint16_t>(state | flag) : static_cast<uint16_t>(state & ~flag));
-}
-
-// which way a wire leaves a pin: outputs to the right, inputs to the left
-static Amethyst::vec2 s_wireBendFor(bool isOutput)
-{
-    return Amethyst::vec2(isOutput ? WIRE_BEND : -WIRE_BEND, 0.0f);
 }
 
 /**
@@ -210,35 +176,32 @@ NodeEditorPanel::~NodeEditorPanel() = default;
 
 void NodeEditorPanel::onRootDestroyed()
 {
-    m_canvas = nullptr;
-    m_canvasFineDots = nullptr;
-    m_canvasCoarseDots = nullptr;
-    m_content = nullptr;
-    m_wireLayer = nullptr;
+    m_canvas.reset();
     m_nodeMenu = nullptr;
     m_addNodeMenu = nullptr;
     m_addNodeSearch = nullptr;
     m_addNodeResults = nullptr;
-    m_dragWire = nullptr;
-    m_connecting = false;
     m_nodes.clear();
     m_pins = {};
     m_connections.clear();
-    m_selectedNodes.clear();
-    m_primaryNodeId = 0;
 }
 
 void NodeEditorPanel::build(Amethyst::UIScope &scope)
 {
     (void)scope;
 
-    setupCanvas();
-    setupCanvasOverlays();
+    m_canvas = std::make_unique<GraphCanvas>(*m_root);
+    m_canvas->onCanvasRightClicked = [this](Amethyst::vec2 screenPoint) { openAddNodeMenu(screenPoint); };
+    m_canvas->onBoxRightClicked = [this](uint32_t nodeId, Amethyst::vec2 screenPoint) { showNodeMenu(nodeId, screenPoint); };
+    m_canvas->onPrimaryBoxChanged = [this](uint32_t nodeId) { onPrimaryBoxChanged(nodeId); };
+    m_canvas->onCurveDragged = [this](Amethyst::vec2 screenPoint) { updateConnectionDrag(screenPoint); };
+    m_canvas->onCurveDropped = [this](Amethyst::vec2 screenPoint) { finishConnection(screenPoint); };
+    setupBreadcrumb();
     setupAddNodeMenu();
     setupNodeMenu();
 
     m_context.editor->shortcuts->registerShortcut(EDITOR_COMMAND_DELETE_SELECTION, {Rapture::KEY_DELETE}, m_root, [this]() {
-        if (!m_readOnly && !m_selectedNodes.empty()) {
+        if (!m_readOnly && !m_canvas->getSelectedBoxes().empty()) {
             deleteSelection();
         }
     });
@@ -246,83 +209,9 @@ void NodeEditorPanel::build(Amethyst::UIScope &scope)
     loadBaseMaterial();
 }
 
-void NodeEditorPanel::setupCanvas()
+void NodeEditorPanel::setupBreadcrumb()
 {
-    Amethyst::UIScope(*m_root).frame(
-        {
-            .classes = {"graph-canvas"},
-            .base =
-                {
-                    .clipsDescendants = true,
-                    .position = Amethyst::UDim2::fromOffset(CANVAS_INSET, CANVAS_INSET),
-                    .size = Amethyst::UDim2(1.0f, -2.0f * CANVAS_INSET, 1.0f, -2.0f * CANVAS_INSET),
-                },
-        },
-        [this](Amethyst::FrameScope &canvas) { m_canvas = &canvas.component; });
-    m_canvas->consume(Amethyst::INTERACTION_CATEGORY_SCROLL);
-
-    Amethyst::UIScope(*m_canvas)
-        .frame(
-            {
-                .classes = {"graph-canvas-dots"},
-                .base = {.size = Amethyst::UDim2::fromScale(1.0f, 1.0f)},
-            },
-            [this](Amethyst::FrameScope &dots) { m_canvasCoarseDots = &dots.component; })
-        .frame(
-            {
-                .classes = {"graph-canvas-dots"},
-                .base = {.size = Amethyst::UDim2::fromScale(1.0f, 1.0f)},
-            },
-            [this](Amethyst::FrameScope &dots) { m_canvasFineDots = &dots.component; });
-    m_canvasCoarseDots->ignore(Amethyst::INTERACTION_CATEGORY_ALL);
-    m_canvasFineDots->ignore(Amethyst::INTERACTION_CATEGORY_ALL);
-    m_canvasDotStep = m_canvasFineDots->getBaseStyleProperties().backgroundStep;
-    updateCanvasDotSpacing();
-
-    Amethyst::UIScope(*m_canvas).frame(
-        {
-            .base = {.clipsDescendants = false, .size = Amethyst::UDim2::fromOffset(0.0f, 0.0f), .zIndex = 1},
-            .style = {.backgroundTransparency = 1.0f},
-        },
-        [this](Amethyst::FrameScope &content) { m_content = &content.component; });
-    m_content->ignore(Amethyst::INTERACTION_CATEGORY_ALL);
-
-    // added first so the wires sit under every node
-    Amethyst::UIScope(*m_content).frame(
-        {
-            .base = {.clipsDescendants = false, .size = Amethyst::UDim2::fromOffset(0.0f, 0.0f)},
-            .style = {.backgroundTransparency = 1.0f},
-        },
-        [this](Amethyst::FrameScope &wires) { m_wireLayer = &wires.component; });
-    m_wireLayer->ignore(Amethyst::INTERACTION_CATEGORY_ALL);
-
-    setPan(INITIAL_PAN);
-
-    m_canvasBeganConn = m_canvas->onInputBeganCb.connect([this](const Amethyst::InputObject &io) { onCanvasInputBegan(io); });
-    m_canvasMovedConn = m_canvas->onInputChangedCb.connect([this](const Amethyst::InputObject &io) { onCanvasInputChanged(io); });
-    m_canvasEndedConn = m_canvas->onInputEndedCb.connect([this](const Amethyst::InputObject &io) { onCanvasInputEnded(io); });
-    m_canvasWheelConn = m_canvas->onMouseWheelCb.connect([this](const Amethyst::InputObject &io) { onCanvasMouseWheel(io); });
-}
-
-void NodeEditorPanel::setupCanvasOverlays()
-{
-    Amethyst::Frame *breadcrumb = nullptr;
-    Amethyst::UIScope(*m_canvas).frame(
-        {
-            .classes = {"graph-toolbar"},
-            .base =
-                {
-                    .automaticSize = Amethyst::AutomaticSize::X,
-                    .padding = Amethyst::UDim4{.top = Amethyst::UDim::fromOffset(OVERLAY_PADDING),
-                                               .right = Amethyst::UDim::fromOffset(CRUMB_PADDING),
-                                               .bottom = Amethyst::UDim::fromOffset(OVERLAY_PADDING),
-                                               .left = Amethyst::UDim::fromOffset(CRUMB_PADDING)},
-                    .position = Amethyst::UDim2::fromOffset(OVERLAY_MARGIN, OVERLAY_MARGIN),
-                    .size = Amethyst::UDim2::fromOffset(0.0f, OVERLAY_HEIGHT),
-                    .zIndex = OVERLAY_Z_INDEX,
-                },
-        },
-        [&breadcrumb](Amethyst::FrameScope &toolbar) { breadcrumb = &toolbar.component; });
+    Amethyst::Frame *breadcrumb = &m_canvas->addToolbar(GraphToolbarCorner::TOP_LEFT, CRUMB_PADDING);
     auto *crumbs = breadcrumb->addExtension<Amethyst::UIListLayout>();
     crumbs->fillDirection = Amethyst::FillDirection::FILL_HORIZONTAL;
     crumbs->verticalAlignment = Amethyst::VerticalAlignment::ALIGN_CENTER_V;
@@ -356,31 +245,6 @@ void NodeEditorPanel::setupCanvasOverlays()
             object->ignore(Amethyst::INTERACTION_CATEGORY_ALL);
         }
     }
-
-    Amethyst::Frame *viewTools = nullptr;
-    Amethyst::UIScope(*m_canvas).frame(
-        {
-            .classes = {"graph-toolbar"},
-            .base =
-                {
-                    .anchorPoint = Amethyst::vec2(1.0f, 0.0f),
-                    .automaticSize = Amethyst::AutomaticSize::X,
-                    .padding = Amethyst::UDim4::fromOffset(OVERLAY_PADDING),
-                    .position = Amethyst::UDim2(1.0f, -OVERLAY_MARGIN, 0.0f, OVERLAY_MARGIN),
-                    .size = Amethyst::UDim2::fromOffset(0.0f, OVERLAY_HEIGHT),
-                    .zIndex = OVERLAY_Z_INDEX,
-                },
-        },
-        [&viewTools](Amethyst::FrameScope &toolbar) { viewTools = &toolbar.component; });
-    auto *tools = viewTools->addExtension<Amethyst::UIListLayout>();
-    tools->fillDirection = Amethyst::FillDirection::FILL_HORIZONTAL;
-    tools->verticalAlignment = Amethyst::VerticalAlignment::ALIGN_CENTER_V;
-    tools->innerPadding = Amethyst::UDim::fromOffset(OVERLAY_GAP);
-
-    auto *frameAll = viewTools->add<IconButton>(Icons::SVG_PERSPECTIVE, OVERLAY_ICON_SIZE, std::vector<std::string>{"graph-toolbar-button"});
-    frameAll->setBaseProperties({.size = Amethyst::UDim2::fromOffset(OVERLAY_BUTTON_SIZE, OVERLAY_BUTTON_SIZE)});
-    frameAll->track(frameAll->onMouseButton1ClickCb.connect([this]() { frameAllNodes(); }));
-    ControlTooltip_attach(*frameAll, FRAME_ALL_TOOLTIP);
 }
 
 void NodeEditorPanel::collectAddNodeEntries()
@@ -462,10 +326,9 @@ void NodeEditorPanel::loadBaseMaterial()
         lockValueFields();
     }
     if (layout.has_value()) {
-        zoomAt(Amethyst::vec2(0.0f), layout->zoom);
-        setPan(layout->pan);
+        m_canvas->setView(*layout);
     } else {
-        m_framePending = true;
+        m_canvas->frameAllBoxesWhenLaidOut();
     }
 }
 
@@ -474,18 +337,9 @@ void NodeEditorPanel::onUpdate(float dt)
     RAPTURE_PROFILE_FUNCTION();
 
     (void)dt;
-    if (!m_framePending || m_canvas == nullptr || m_canvas->absoluteSize.x <= 0.0f) {
-        return;
+    if (m_canvas != nullptr) {
+        m_canvas->onUpdate();
     }
-
-    // the nodes take their size in the layout pass after they are built, so framing waits until every one has it
-    for (const auto &[nodeId, view] : m_nodes) {
-        if (view.frame->absoluteSize.y <= 0.0f) {
-            return;
-        }
-    }
-    m_framePending = false;
-    frameAllNodes();
 }
 
 void NodeEditorPanel::lockValueFields()
@@ -564,115 +418,6 @@ void NodeEditorPanel::loadNodeValues(const Rapture::GraphNode &node)
         setImageTexture(node.id, Rapture::AssetManager::getAsset<Rapture::ATexture>(textureValues[0]->texture));
     }
     regenerateNoise(node.id);
-}
-
-void NodeEditorPanel::onCanvasInputBegan(const Amethyst::InputObject &io)
-{
-    const Amethyst::vec2 mouse(io.position.x, io.position.y);
-
-    if (io.type == Amethyst::InputType::MOUSE_BUTTON_2) {
-        openAddNodeMenu(mouse);
-        return;
-    }
-
-    if (io.type == Amethyst::InputType::MOUSE_BUTTON_3) {
-        m_panning = true;
-        m_panLastMouse = mouse;
-        if (auto *window = m_canvas->getWindow()) {
-            window->captureMouse(m_canvas);
-        }
-        return;
-    }
-
-    if (io.type == Amethyst::InputType::MOUSE_BUTTON_1) {
-        clearSelection();
-    }
-}
-
-void NodeEditorPanel::onCanvasInputChanged(const Amethyst::InputObject &io)
-{
-    const Amethyst::vec2 mouse(io.position.x, io.position.y);
-
-    if (m_panning) {
-        setPan(m_pan + (mouse - m_panLastMouse));
-        m_panLastMouse = mouse;
-        return;
-    }
-
-    if (m_connecting) {
-        updateConnectionDrag(mouse);
-    }
-}
-
-void NodeEditorPanel::onCanvasInputEnded(const Amethyst::InputObject &io)
-{
-    if (m_panning && io.type == Amethyst::InputType::MOUSE_BUTTON_3) {
-        m_panning = false;
-        if (auto *window = m_canvas->getWindow()) {
-            window->releaseMouse(m_canvas);
-        }
-        return;
-    }
-
-    if (m_connecting && io.type == Amethyst::InputType::MOUSE_BUTTON_1) {
-        finishConnection(Amethyst::vec2(io.position.x, io.position.y));
-    }
-}
-
-void NodeEditorPanel::onCanvasMouseWheel(const Amethyst::InputObject &io)
-{
-    const float zoom = io.delta.z > 0.0f ? m_zoom * WHEEL_ZOOM_STEP : m_zoom / WHEEL_ZOOM_STEP;
-    zoomAt(Amethyst::vec2(io.position.x, io.position.y) - m_canvas->absoluteContentPosition, zoom);
-}
-
-void NodeEditorPanel::setPan(Amethyst::vec2 pan)
-{
-    m_pan = pan;
-    m_content->setBaseProperties({.position = Amethyst::UDim2::fromOffset(pan.x, pan.y)});
-    m_canvasFineDots->setBaseStyleProperties({.backgroundPosition = pan});
-    m_canvasCoarseDots->setBaseStyleProperties({.backgroundPosition = pan});
-}
-
-void NodeEditorPanel::zoomAt(Amethyst::vec2 canvasPoint, float zoom)
-{
-    const float next = std::clamp(zoom, MIN_ZOOM, MAX_ZOOM);
-    const Amethyst::vec2 pan = canvasPoint - (canvasPoint - m_pan) * (next / m_zoom);
-    m_zoom = next;
-    m_content->setBaseProperties({.scale = next});
-    updateCanvasDotSpacing();
-    setPan(pan);
-}
-
-void NodeEditorPanel::updateCanvasDotSpacing()
-{
-    // the fine layer's spacing is the zoomed step times a power of the ratio that keeps it at or above the faded out
-    // spacing, so a dot of the coarse layer always sits on one of the fine layer
-    const float zoomedStep = m_canvasDotStep.x * m_zoom;
-    const float level = std::ceil(std::log(DOT_FADED_OUT_SPACING / zoomedStep) / std::log(DOT_LAYER_RATIO));
-    const float levelScale = std::pow(DOT_LAYER_RATIO, level);
-    const float fineSpacing = zoomedStep * levelScale;
-    const float fadeIn = std::clamp((fineSpacing - DOT_FADED_OUT_SPACING) / (DOT_FADED_IN_SPACING - DOT_FADED_OUT_SPACING), 0.0f, 1.0f);
-
-    const Amethyst::vec2 fineStep = m_canvasDotStep * (m_zoom * levelScale);
-    m_canvasFineDots->setBaseStyleProperties({.backgroundTransparency = 1.0f - fadeIn, .backgroundStep = fineStep});
-    m_canvasCoarseDots->setBaseStyleProperties({.backgroundStep = fineStep * DOT_LAYER_RATIO});
-}
-
-void NodeEditorPanel::frameAllNodes()
-{
-    if (m_nodes.empty()) {
-        return;
-    }
-
-    Amethyst::vec2 lowest(std::numeric_limits<float>::max());
-    Amethyst::vec2 highest(std::numeric_limits<float>::lowest());
-    for (const auto &[nodeId, view] : m_nodes) {
-        const Amethyst::vec2 topLeft = view.frame->getBaseProperties().position.offset;
-        lowest = Amethyst::min(lowest, topLeft);
-        highest = Amethyst::max(highest, topLeft + view.frame->absoluteSize);
-    }
-
-    setPan(m_canvas->absoluteSize * 0.5f - (lowest + highest) * 0.5f * m_zoom);
 }
 
 void NodeEditorPanel::openAddNodeMenu(Amethyst::vec2 screenPos)
@@ -758,7 +503,10 @@ void NodeEditorPanel::fillAddNodeResults(std::string_view search)
                         },
                 },
                 [this, &entry, index, highlighted](Amethyst::TextButtonScope &button) {
-                    s_setGuiStateFlag(button.component, Amethyst::GUI_STATE_ACTIVE, highlighted);
+                    if (highlighted) {
+                        button.component.setGuiState(
+                            static_cast<uint16_t>(button.component.getGuiState() | Amethyst::GUI_STATE_ACTIVE));
+                    }
                     auto *row = button.component.addExtension<Amethyst::UIListLayout>();
                     row->fillDirection = Amethyst::FillDirection::FILL_HORIZONTAL;
                     row->horizontalFlex = Amethyst::UiFlexAlignment::FILL;
@@ -802,13 +550,13 @@ void NodeEditorPanel::addNodeFromEntry(size_t entryIndex)
         return;
     }
     const AddNodeEntry &entry = m_addNodeEntries[entryIndex];
-    const Amethyst::vec2 canvasPos = m_content->toLayout(m_addNodeScreenPos) - m_content->absolutePosition;
+    const Amethyst::vec2 canvasPos = m_canvas->toCanvasPoint(m_addNodeScreenPos);
 
     const uint32_t nodeId = takeNodeId();
     spawnNode(nodeId, entry.type, canvasPos);
     regenerateNoise(nodeId);
     m_addNodeMenu->close();
-    selectNode(nodeId, false);
+    m_canvas->selectBox(nodeId, false);
     m_onNodeEdited.fire(nodeId);
 }
 
@@ -835,34 +583,7 @@ void NodeEditorPanel::createNodeShell(uint32_t nodeId, Amethyst::vec2 canvasPos,
     view.title = std::string(title);
     view.category = category;
 
-    // pin sockets straddle the node's edges, so it never clips what it holds
-    Amethyst::UIScope(*m_content).frame(
-        {
-            .classes = {"graph-node"},
-            .base =
-                {
-                    .automaticSize = Amethyst::AutomaticSize::Y,
-                    .clipsDescendants = false,
-                    .position = Amethyst::UDim2::fromOffset(canvasPos.x, canvasPos.y),
-                    .size = Amethyst::UDim2::fromOffset(NODE_WIDTH, 0.0f),
-                    .zIndex = 1,
-                },
-        },
-        [&view](Amethyst::FrameScope &node) { view.frame = &node.component; });
-    auto *stack = view.frame->addExtension<Amethyst::UIListLayout>();
-    stack->fillDirection = Amethyst::FillDirection::FILL_VERTICAL;
-
-    auto *drag = view.frame->addExtension<Amethyst::UIDragDetector>();
-    drag->mode = Amethyst::DragMode::FREE;
-
-    Amethyst::Frame *frame = view.frame;
-    view.frame->track(view.frame->onInputBeganCb.connect([this, nodeId, frame](const Amethyst::InputObject &io) {
-        if (io.type == Amethyst::InputType::MOUSE_BUTTON_1) {
-            selectNode(nodeId, false);
-        } else if (io.type == Amethyst::InputType::MOUSE_BUTTON_2) {
-            showNodeMenu(nodeId, frame->toScreen(Amethyst::vec2(io.position.x, io.position.y)));
-        }
-    }));
+    view.frame = &m_canvas->addBox(nodeId, canvasPos, NODE_WIDTH);
 
     Amethyst::UIScope(*view.frame)
         .frame(
@@ -1358,7 +1079,7 @@ void NodeEditorPanel::changeNodeType(uint32_t nodeId, Rapture::NodeTypeId newTyp
     std::vector<uint32_t> farPins;
     for (const Touch &touch : touches) {
         WireView &wire = m_connections[touch.wireIndex];
-        m_wireLayer->removeChild(wire.spline);
+        m_canvas->removeCurve(wire.spline);
         wire.spline = nullptr;
 
         const uint32_t newPin = findPin(nodeId, touch.isOutput, touch.slot);
@@ -1459,7 +1180,7 @@ void NodeEditorPanel::beginConnection(uint32_t pinId, Amethyst::vec2 screenPos)
         auto wire = std::find_if(m_connections.begin(), m_connections.end(), [pinId](const WireView &w) { return w.dstPinId == pinId; });
         if (wire != m_connections.end()) {
             const uint32_t sourcePin = wire->srcPinId;
-            m_wireLayer->removeChild(wire->spline);
+            m_canvas->removeCurve(wire->spline);
             m_connections.erase(wire);
             applyPinState(pinId);
             applyPinState(sourcePin);
@@ -1468,39 +1189,13 @@ void NodeEditorPanel::beginConnection(uint32_t pinId, Amethyst::vec2 screenPos)
         }
     }
 
-    m_connecting = true;
     m_connectSrcPinId = pinId;
     setHoverPin(INVALID_PIN);
-
-    const PinView &source = m_pins[pinId];
-    m_dragWire = m_wireLayer->add<Amethyst::Spline>();
-    m_dragWire->addClass("graph-wire");
-    m_dragWire->setSplineProperties({
-        .type = Amethyst::CurveType::CUBIC,
-        .color = Amethyst::Color4(PinType_color(source.type), 1.0f),
-        .showKnots = false,
-    });
-    m_dragWire->setKnots(std::vector<Amethyst::vec2>(4, Amethyst::vec2(0.0f)));
-    m_dragWire->attachKnot(0, source.socket, Amethyst::vec2(0.5f));
-    m_dragWire->attachKnot(1, source.socket, Amethyst::vec2(0.5f), s_wireBendFor(source.isOutput));
-    updateConnectionDrag(screenPos);
-
-    if (auto *window = m_canvas->getWindow()) {
-        window->captureMouse(m_canvas);
-    }
+    m_canvas->beginCurveDrag(getWireEnd(pinId), PinType_color(m_pins[pinId].type), screenPos);
 }
 
 void NodeEditorPanel::updateConnectionDrag(Amethyst::vec2 screenPos)
 {
-    // the wire sits at the wire layer's origin, and has no layout of its own yet on the frame it is created
-    const Amethyst::vec2 cursor = m_wireLayer->toLayout(screenPos) - m_wireLayer->absolutePosition;
-    const Amethyst::vec2 cursorBend = -s_wireBendFor(m_pins[m_connectSrcPinId].isOutput);
-    // the first two knots follow the source pin, so only the cursor's end is placed here
-    std::vector<Amethyst::vec2> knots = m_dragWire->getKnots();
-    knots[2] = cursor + cursorBend;
-    knots[3] = cursor;
-    m_dragWire->setKnots(std::move(knots));
-
     uint32_t target = findPinAt(screenPos);
     if (target != INVALID_PIN && !canConnect(m_connectSrcPinId, target)) {
         target = INVALID_PIN;
@@ -1512,13 +1207,6 @@ void NodeEditorPanel::finishConnection(Amethyst::vec2 screenPos)
 {
     const uint32_t target = findPinAt(screenPos);
     setHoverPin(INVALID_PIN);
-
-    m_wireLayer->removeChild(m_dragWire);
-    m_dragWire = nullptr;
-    m_connecting = false;
-    if (auto *window = m_canvas->getWindow()) {
-        window->releaseMouse(m_canvas);
-    }
 
     if (target != INVALID_PIN && canConnect(m_connectSrcPinId, target)) {
         const bool sourceIsOutput = m_pins[m_connectSrcPinId].isOutput;
@@ -1535,7 +1223,7 @@ void NodeEditorPanel::createWire(uint32_t outPinId, uint32_t inPinId)
         if (wire.dstPinId != inPinId) {
             return false;
         }
-        m_wireLayer->removeChild(wire.spline);
+        m_canvas->removeCurve(wire.spline);
         replacedSources.push_back(wire.srcPinId);
         return true;
     });
@@ -1551,22 +1239,13 @@ void NodeEditorPanel::createWire(uint32_t outPinId, uint32_t inPinId)
 
 Amethyst::Spline *NodeEditorPanel::createWireCurve(uint32_t from, uint32_t to)
 {
-    const PinView &source = m_pins[from];
-    const PinView &target = m_pins[to];
+    return m_canvas->addCurve(getWireEnd(from), getWireEnd(to), PinType_color(m_pins[from].type));
+}
 
-    auto *spline = m_wireLayer->add<Amethyst::Spline>();
-    spline->addClass("graph-wire");
-    spline->setSplineProperties({
-        .type = Amethyst::CurveType::CUBIC,
-        .color = Amethyst::Color4(PinType_color(source.type), 1.0f),
-        .showKnots = false,
-    });
-    spline->setKnots(std::vector<Amethyst::vec2>(4, Amethyst::vec2(0.0f)));
-    spline->attachKnot(0, source.socket, Amethyst::vec2(0.5f));
-    spline->attachKnot(1, source.socket, Amethyst::vec2(0.5f), s_wireBendFor(source.isOutput));
-    spline->attachKnot(2, target.socket, Amethyst::vec2(0.5f), s_wireBendFor(target.isOutput));
-    spline->attachKnot(3, target.socket, Amethyst::vec2(0.5f));
-    return spline;
+GraphCurveEnd NodeEditorPanel::getWireEnd(uint32_t pinId) const
+{
+    const PinView &pin = m_pins[pinId];
+    return {.anchor = pin.socket, .bend = Amethyst::vec2(pin.isOutput ? WIRE_BEND : -WIRE_BEND, 0.0f)};
 }
 
 void NodeEditorPanel::applyPinState(uint32_t pinId)
@@ -1600,34 +1279,8 @@ void NodeEditorPanel::setHoverPin(uint32_t pinId)
     m_hoverPinId = pinId;
 }
 
-void NodeEditorPanel::selectNode(uint32_t nodeId, bool additive)
+void NodeEditorPanel::onPrimaryBoxChanged(uint32_t nodeId)
 {
-    if (!additive) {
-        clearSelection();
-    }
-    m_selectedNodes.insert(nodeId);
-    s_setGuiStateFlag(*m_nodes[nodeId].frame, Amethyst::GUI_STATE_ACTIVE, true);
-    setPrimaryNode(nodeId);
-}
-
-void NodeEditorPanel::clearSelection()
-{
-    for (uint32_t nodeId : m_selectedNodes) {
-        auto it = m_nodes.find(nodeId);
-        if (it != m_nodes.end()) {
-            s_setGuiStateFlag(*it->second.frame, Amethyst::GUI_STATE_ACTIVE, false);
-        }
-    }
-    m_selectedNodes.clear();
-    setPrimaryNode(0);
-}
-
-void NodeEditorPanel::setPrimaryNode(uint32_t nodeId)
-{
-    if (m_primaryNodeId == nodeId) {
-        return;
-    }
-    m_primaryNodeId = nodeId;
     m_onPrimaryNodeChanged.fire(nodeId);
 
     // a parameter node has nothing of its own to show, so selecting one selects the parameter it reads
@@ -1642,8 +1295,8 @@ void NodeEditorPanel::showNodeMenu(uint32_t nodeId, Amethyst::vec2 screenPos)
     }
 
     // right clicking a node outside the selection makes it what the menu acts on
-    if (m_selectedNodes.count(nodeId) == 0) {
-        selectNode(nodeId, false);
+    if (!m_canvas->getSelectedBoxes().contains(nodeId)) {
+        m_canvas->selectBox(nodeId, false);
     }
 
     std::vector<std::unique_ptr<Amethyst::ContextMenu::ItemData>> items;
@@ -1667,17 +1320,13 @@ void NodeEditorPanel::deleteNode(uint32_t nodeId)
             return false;
         }
         farPins.push_back(srcTouches ? wire.dstPinId : wire.srcPinId);
-        m_wireLayer->removeChild(wire.spline);
+        m_canvas->removeCurve(wire.spline);
         return true;
     });
 
     destroyNodeRows(nodeId);
-    m_content->removeChild(it->second.frame);
     m_nodes.erase(it);
-    m_selectedNodes.erase(nodeId);
-    if (m_primaryNodeId == nodeId) {
-        setPrimaryNode(0);
-    }
+    m_canvas->removeBox(nodeId);
 
     for (uint32_t pinId : farPins) {
         if (m_pins.isLive(pinId)) {
@@ -1689,7 +1338,7 @@ void NodeEditorPanel::deleteNode(uint32_t nodeId)
 
 void NodeEditorPanel::deleteSelection()
 {
-    std::vector<uint32_t> targets(m_selectedNodes.begin(), m_selectedNodes.end());
+    const std::vector<uint32_t> targets(m_canvas->getSelectedBoxes().begin(), m_canvas->getSelectedBoxes().end());
     for (uint32_t nodeId : targets) {
         deleteNode(nodeId);
     }
@@ -1930,13 +1579,7 @@ void NodeEditorPanel::compileGraph()
 
 GraphCanvasLayout NodeEditorPanel::getCanvasLayout() const
 {
-    GraphCanvasLayout layout;
-    layout.pan = m_pan;
-    layout.zoom = m_zoom;
-    for (const auto &[nodeId, view] : m_nodes) {
-        layout.nodePositions[nodeId] = view.frame->getBaseProperties().position.offset;
-    }
-    return layout;
+    return m_canvas != nullptr ? m_canvas->getLayout() : GraphCanvasLayout{};
 }
 
 void NodeEditorPanel::setNodeTitle(uint32_t nodeId, std::string_view title)
@@ -2099,19 +1742,13 @@ void NodeEditorPanel::removeParameter(uint32_t parameterId)
 
 void NodeEditorPanel::dropParameterNode(uint32_t parameterId, Amethyst::vec2 screenPoint)
 {
-    if (m_readOnly || m_canvas == nullptr || findParameter(parameterId) == nullptr || !canAddNode()) {
+    if (m_readOnly || m_canvas == nullptr || findParameter(parameterId) == nullptr || !canAddNode() ||
+        !m_canvas->containsScreenPoint(screenPoint)) {
         return;
     }
 
-    const Amethyst::vec2 canvasPoint = m_canvas->toLayout(screenPoint);
-    const Amethyst::vec2 canvasMin = m_canvas->absolutePosition;
-    const Amethyst::vec2 canvasMax = canvasMin + m_canvas->absoluteSize;
-    if (canvasPoint.x < canvasMin.x || canvasPoint.y < canvasMin.y || canvasPoint.x >= canvasMax.x || canvasPoint.y >= canvasMax.y) {
-        return;
-    }
-
-    const uint32_t nodeId = spawnParameterNode(parameterId, m_content->toLayout(screenPoint) - m_content->absolutePosition);
-    selectNode(nodeId, false);
+    const uint32_t nodeId = spawnParameterNode(parameterId, m_canvas->toCanvasPoint(screenPoint));
+    m_canvas->selectBox(nodeId, false);
     m_onNodeEdited.fire(nodeId);
 }
 
@@ -2127,7 +1764,9 @@ uint32_t NodeEditorPanel::spawnParameterNode(uint32_t parameterId, Amethyst::vec
 
 void NodeEditorPanel::selectParameter(uint32_t parameterId)
 {
-    clearSelection();
+    if (m_canvas != nullptr) {
+        m_canvas->clearSelection();
+    }
     setSelectedParameter(parameterId);
 }
 

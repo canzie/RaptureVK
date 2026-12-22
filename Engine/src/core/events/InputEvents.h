@@ -7,14 +7,14 @@ namespace Rapture {
 namespace InputEvents {
 
 // Input: Keyboard Events
-using KeyPressedEvent = EventBus<EVENT_DELIVERY_IMMEDIATE, int /*keyCode*/, int /*repeatCount*/>;
-using KeyReleasedEvent = EventBus<EVENT_DELIVERY_IMMEDIATE, int /*keyCode*/>;
-using KeyTypedEvent = EventBus<EVENT_DELIVERY_IMMEDIATE, unsigned int /*characterCode*/>; // Or char, depending on needs
+using KeyPressedEvent = EventBus<EventDelivery::IMMEDIATE, int /*keyCode*/, int /*repeatCount*/>;
+using KeyReleasedEvent = EventBus<EventDelivery::IMMEDIATE, int /*keyCode*/>;
+using KeyTypedEvent = EventBus<EventDelivery::IMMEDIATE, unsigned int /*characterCode*/>; // Or char, depending on needs
 
 // Input: Mouse Events
-using MouseButtonPressedEvent = EventBus<EVENT_DELIVERY_IMMEDIATE, int /*button*/>;
-using MouseButtonReleasedEvent = EventBus<EVENT_DELIVERY_IMMEDIATE, int /*button*/>;
-using MouseMovedEvent = EventBus<EVENT_DELIVERY_IMMEDIATE, float /*xPos*/, float /*yPos*/>;
+using MouseButtonPressedEvent = EventBus<EventDelivery::IMMEDIATE, int /*button*/>;
+using MouseButtonReleasedEvent = EventBus<EventDelivery::IMMEDIATE, int /*button*/>;
+using MouseMovedEvent = EventBus<EventDelivery::IMMEDIATE, float /*xPos*/, float /*yPos*/>;
 
 // Accessors for Input: Keyboard Events
 inline KeyPressedEvent &onKeyPressed()

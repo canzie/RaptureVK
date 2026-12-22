@@ -6,20 +6,20 @@
 namespace Rapture {
 namespace GameEvents {
 // Scene events
-using SceneLoadRequestedEvent = EventBus<EVENT_DELIVERY_IMMEDIATE, std::string>;
-using SceneActivatedEvent = EventBus<EVENT_DELIVERY_IMMEDIATE, Scene &>;
-using SceneDeactivatedEvent = EventBus<EVENT_DELIVERY_IMMEDIATE, Scene &>;
+using SceneLoadRequestedEvent = EventBus<EventDelivery::IMMEDIATE, std::string>;
+using SceneActivatedEvent = EventBus<EventDelivery::IMMEDIATE, Scene &>;
+using SceneDeactivatedEvent = EventBus<EventDelivery::IMMEDIATE, Scene &>;
 
 // World events
-using WorldTransitionRequestedEvent = EventBus<EVENT_DELIVERY_IMMEDIATE, std::string>;
-using WorldActivatedEvent = EventBus<EVENT_DELIVERY_IMMEDIATE, World *>;
+using WorldTransitionRequestedEvent = EventBus<EventDelivery::IMMEDIATE, std::string>;
+using WorldActivatedEvent = EventBus<EventDelivery::IMMEDIATE, World *>;
 
 // Layer communication events
-using LayerCommunicationEvent = EventBus<EVENT_DELIVERY_IMMEDIATE, std::string, std::string>;
+using LayerCommunicationEvent = EventBus<EventDelivery::IMMEDIATE, std::string, std::string>;
 
 // Project events
-using ProjectLoadRequestedEvent = EventBus<EVENT_DELIVERY_IMMEDIATE, std::string>;
-using ProjectLoadedEvent = EventBus<EVENT_DELIVERY_IMMEDIATE, std::string>;
+using ProjectLoadRequestedEvent = EventBus<EventDelivery::IMMEDIATE, std::string>;
+using ProjectLoadedEvent = EventBus<EventDelivery::IMMEDIATE, std::string>;
 
 // Global event accessors
 inline SceneLoadRequestedEvent &onSceneLoadRequested()

@@ -7,9 +7,9 @@
 namespace Rapture {
 namespace ProjectEvents {
 
-using ProjectSerializeEvent = EventBus<EVENT_DELIVERY_IMMEDIATE, WriteNode & /*root*/>;
-using ProjectRegisterEvent = EventBus<EVENT_DELIVERY_IMMEDIATE, ReadNode & /*root*/>;
-using ProjectRegisterCompleteEvent = EventBus<EVENT_DELIVERY_IMMEDIATE>;
+using ProjectSerializeEvent = EventBus<EventDelivery::IMMEDIATE, WriteNode & /*root*/>;
+using ProjectRegisterEvent = EventBus<EventDelivery::IMMEDIATE, ReadNode & /*root*/>;
+using ProjectRegisterCompleteEvent = EventBus<EventDelivery::IMMEDIATE>;
 
 inline ProjectSerializeEvent &onProjectSerialize()
 {

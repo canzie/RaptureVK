@@ -10,10 +10,10 @@
 namespace Rapture {
 namespace AssetEvents {
 
-using AssetLoadedEvent = EventBus<EVENT_DELIVERY_QUEUED, AssetHandle /*handle*/>;
-using MaterialChangedEvent = EventBus<EVENT_DELIVERY_QUEUED, AssetHandle /*handle*/>;
+using AssetLoadedEvent = EventBus<EventDelivery::QUEUED, AssetHandle /*handle*/>;
+using MaterialChangedEvent = EventBus<EventDelivery::QUEUED, AssetHandle /*handle*/>;
 
-using MaterialInstanceChangedEvent = EventBus<EVENT_DELIVERY_QUEUED, uint32_t /*bindlessIndex*/>;
+using MaterialInstanceChangedEvent = EventBus<EventDelivery::QUEUED, uint32_t /*bindlessIndex*/>;
 
 inline AssetLoadedEvent &onAssetLoaded()
 {

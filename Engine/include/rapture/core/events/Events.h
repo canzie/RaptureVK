@@ -21,10 +21,9 @@ class SwapChain;
 /**
  * @brief When and on which thread the listeners of an event are called
  */
-enum EventDelivery {
-    EVENT_DELIVERY_IMMEDIATE, ///< during publish, on the publishing thread
-    EVENT_DELIVERY_QUEUED,    ///< at the start of the next frame, on the main thread
-    EVENT_DELIVERY_COUNT
+enum class EventDelivery {
+    IMMEDIATE, ///< during publish, on the publishing thread
+    QUEUED,    ///< at the start of the next frame, on the main thread
 };
 
 /**
@@ -132,7 +131,7 @@ class EventBus {
   public:
     using EventCallback = std::function<void(Args...)>;
 
-    static_assert(Delivery == EVENT_DELIVERY_IMMEDIATE ||
+    static_assert(Delivery == EventDelivery::IMMEDIATE ||
                       ((!std::is_reference_v<Args> && !std::is_pointer_v<Args> && !std::is_same_v<Args, std::string_view>) && ...),
                   "A queued event outlives what a reference, pointer or string_view points at, pass a value or a handle");
 
@@ -156,7 +155,7 @@ class EventBus {
      */
     void publish(Args... args) const
     {
-        if constexpr (Delivery == EVENT_DELIVERY_QUEUED) {
+        if constexpr (Delivery == EventDelivery::QUEUED) {
             EventQueue::getInstance().push([listeners = m_listeners, arguments = std::make_tuple(std::move(args)...)]() {
                 std::apply([&listeners](const Args &...values) { listeners->callListeners(values...); }, arguments);
             });

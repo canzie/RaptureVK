@@ -8,7 +8,7 @@
 namespace Rapture {
 namespace ShaderEvents {
 
-using ShaderSourceChangedEvent = EventBus<EVENT_DELIVERY_IMMEDIATE, std::string_view /*fileName*/>;
+using ShaderSourceChangedEvent = EventBus<EventDelivery::IMMEDIATE, std::string_view /*fileName*/>;
 
 /**
  * @brief Fired with the file name of a shader source that was regenerated, so shaders that include

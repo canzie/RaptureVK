@@ -8,8 +8,8 @@ Each event is an `EventBus` behind an accessor such as `AssetEvents::onAssetLoad
 
 The event's type says when its listeners are called.
 
-- `EVENT_DELIVERY_IMMEDIATE` calls them during `publish`, on the publishing thread. For events that pass a reference, such as the document a project is saved into.
-- `EVENT_DELIVERY_QUEUED` calls them at the start of the next frame, on the main thread. It can be published from any thread. References, pointers and `string_view` do not compile as arguments, because what they point at may be gone by then. Pass a value or a handle.
+- `EventDelivery::IMMEDIATE` calls them during `publish`, on the publishing thread. For events that pass a reference, such as the document a project is saved into.
+- `EventDelivery::QUEUED` calls them at the start of the next frame, on the main thread. It can be published from any thread. References, pointers and `string_view` do not compile as arguments, because what they point at may be gone by then. Pass a value or a handle.
 
 Queued events arrive in the order they were published, across all events. One published during delivery arrives the frame after.
 

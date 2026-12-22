@@ -14,7 +14,7 @@ using namespace Rapture;
 
 TEST(EventBusTest, CallsListenersInTheOrderTheyWereAdded)
 {
-    EventBus<EVENT_DELIVERY_IMMEDIATE, int> bus;
+    EventBus<EventDelivery::IMMEDIATE, int> bus;
     std::vector<int> calls;
     EventSubscription first = bus.addListener([&](int value) { calls.push_back(value); });
     EventSubscription second = bus.addListener([&](int value) { calls.push_back(value * 10); });
@@ -28,7 +28,7 @@ TEST(EventBusTest, CallsListenersInTheOrderTheyWereAdded)
 
 TEST(EventBusTest, ImmediateListenersReachTheOriginalOfAReference)
 {
-    EventBus<EVENT_DELIVERY_IMMEDIATE, int &> bus;
+    EventBus<EventDelivery::IMMEDIATE, int &> bus;
     EventSubscription subscription = bus.addListener([](int &value) { ++value; });
     int value = 1;
     bus.publish(value);
@@ -37,7 +37,7 @@ TEST(EventBusTest, ImmediateListenersReachTheOriginalOfAReference)
 
 TEST(EventBusTest, AListenerIsRemovedWithItsSubscription)
 {
-    EventBus<EVENT_DELIVERY_IMMEDIATE> bus;
+    EventBus<EventDelivery::IMMEDIATE> bus;
     int calls = 0;
     EventSubscription outer;
     {
@@ -55,7 +55,7 @@ TEST(EventBusTest, ASubscriptionCanOutliveItsEvent)
 {
     EventSubscription subscription;
     {
-        EventBus<EVENT_DELIVERY_IMMEDIATE> bus;
+        EventBus<EventDelivery::IMMEDIATE> bus;
         subscription = bus.addListener([]() {});
     }
     subscription.unsubscribe();
@@ -63,7 +63,7 @@ TEST(EventBusTest, ASubscriptionCanOutliveItsEvent)
 
 TEST(EventBusTest, AListenerCanRemoveItselfAndAddAnother)
 {
-    EventBus<EVENT_DELIVERY_IMMEDIATE> bus;
+    EventBus<EventDelivery::IMMEDIATE> bus;
     int firstCalls = 0;
     int secondCalls = 0;
     EventSubscription first;
@@ -82,7 +82,7 @@ TEST(EventBusTest, AListenerCanRemoveItselfAndAddAnother)
 
 TEST(EventBusTest, UnsubscribingWaitsForTheListenersCallToFinish)
 {
-    EventBus<EVENT_DELIVERY_IMMEDIATE> bus;
+    EventBus<EventDelivery::IMMEDIATE> bus;
     std::atomic<bool> entered = false;
     std::atomic<bool> finished = false;
     EventSubscription subscription = bus.addListener([&]() {
@@ -106,7 +106,7 @@ TEST(EventBusTest, NeverCallsAListenerWhoseOwnerIsGone)
     static constexpr int ROUNDS = 2000;
     static constexpr int ALIVE = 1234;
 
-    EventBus<EVENT_DELIVERY_IMMEDIATE, int> bus;
+    EventBus<EventDelivery::IMMEDIATE, int> bus;
     std::atomic<int> callsToTheDead = 0;
     std::atomic<bool> done = false;
     std::thread publisher([&]() {
@@ -146,8 +146,8 @@ class QueuedEventTest : public ::testing::Test {
 
 TEST_F(QueuedEventTest, IsDeliveredLaterInPublishOrderAcrossEvents)
 {
-    EventBus<EVENT_DELIVERY_QUEUED, std::string> names;
-    EventBus<EVENT_DELIVERY_QUEUED, int> numbers;
+    EventBus<EventDelivery::QUEUED, std::string> names;
+    EventBus<EventDelivery::QUEUED, int> numbers;
     std::vector<std::string> calls;
     EventSubscription onName = names.addListener([&](const std::string &name) { calls.push_back(name); });
     EventSubscription onNumber = numbers.addListener([&](int number) { calls.push_back(std::to_string(number)); });
@@ -165,7 +165,7 @@ TEST_F(QueuedEventTest, IsDeliveredLaterInPublishOrderAcrossEvents)
 
 TEST_F(QueuedEventTest, PublishedDuringDeliveryWaitsForTheNextOne)
 {
-    EventBus<EVENT_DELIVERY_QUEUED, int> bus;
+    EventBus<EventDelivery::QUEUED, int> bus;
     std::vector<int> calls;
     EventSubscription subscription = bus.addListener([&](int value) {
         calls.push_back(value);
@@ -181,7 +181,7 @@ TEST_F(QueuedEventTest, PublishedDuringDeliveryWaitsForTheNextOne)
 
 TEST_F(QueuedEventTest, IsNotDeliveredToAListenerRemovedInBetween)
 {
-    EventBus<EVENT_DELIVERY_QUEUED, int> bus;
+    EventBus<EventDelivery::QUEUED, int> bus;
     int calls = 0;
     EventSubscription subscription = bus.addListener([&](int) { ++calls; });
     bus.publish(1);
@@ -195,7 +195,7 @@ TEST_F(QueuedEventTest, CollectsFromManyThreadsAndCallsOnTheDeliveringThread)
     static constexpr int THREAD_COUNT = 8;
     static constexpr int EVENTS_PER_THREAD = 1000;
 
-    EventBus<EVENT_DELIVERY_QUEUED, int> bus;
+    EventBus<EventDelivery::QUEUED, int> bus;
     const std::thread::id deliveringThread = std::this_thread::get_id();
     int calls = 0;
     int callsElsewhere = 0;

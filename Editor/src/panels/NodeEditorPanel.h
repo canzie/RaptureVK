@@ -2,7 +2,7 @@
 #define RAPTURE__NODE_EDITOR_PANEL_H
 
 #include "panels/Panel.h"
-#include "ui/GraphCanvasLayout.h"
+#include "ui/GraphCanvas.h"
 #include "ui/GraphVisuals.h"
 
 #include <amethyst/Amethyst.h>
@@ -22,7 +22,6 @@
 #include <string>
 #include <string_view>
 #include <unordered_map>
-#include <unordered_set>
 #include <vector>
 
 namespace Rapture {
@@ -200,7 +199,7 @@ class NodeEditorPanel : public Panel {
      * @brief The node shown as the selection
      * @return Its id, or 0 when nothing is selected
      */
-    uint32_t getPrimaryNode(void) const { return m_primaryNodeId; }
+    uint32_t getPrimaryNode(void) const { return m_canvas != nullptr ? m_canvas->getPrimaryBox() : 0; }
 
     /**
      * @brief How many nodes the graph holds
@@ -354,8 +353,7 @@ class NodeEditorPanel : public Panel {
         Rapture::NodeTypeId type;
     };
 
-    void setupCanvas(void);
-    void setupCanvasOverlays(void);
+    void setupBreadcrumb(void);
     void setupAddNodeMenu(void);
 
     /**
@@ -414,34 +412,6 @@ class NodeEditorPanel : public Panel {
      * @param node The authored node, already on the canvas under its own id
      */
     void loadNodeValues(const Rapture::GraphNode &node);
-
-    void onCanvasInputBegan(const Amethyst::InputObject &io);
-    void onCanvasInputChanged(const Amethyst::InputObject &io);
-    void onCanvasInputEnded(const Amethyst::InputObject &io);
-    void onCanvasMouseWheel(const Amethyst::InputObject &io);
-
-    /**
-     * @brief Moves the view over the canvas, carrying the nodes and the dots under them
-     * @param pan The content's offset from the canvas's top left
-     */
-    void setPan(Amethyst::vec2 pan);
-
-    /**
-     * @brief Sets how large the graph is drawn, keeping the content under a point of the canvas in place
-     * @param canvasPoint The point to zoom around, relative to the canvas's top left
-     * @param zoom The new zoom, clamped to the zoom range
-     */
-    void zoomAt(Amethyst::vec2 canvasPoint, float zoom);
-
-    /**
-     * @brief Spaces the two canvas dot layers for the current zoom, fading the fine layer out as it grows dense
-     */
-    void updateCanvasDotSpacing(void);
-
-    /**
-     * @brief Moves the view so every node sits in the middle of the canvas
-     */
-    void frameAllNodes(void);
 
     /**
      * @brief Opens the add node menu at a point on screen, adding the picked node there
@@ -620,10 +590,11 @@ class NodeEditorPanel : public Panel {
     Amethyst::Spline *createWireCurve(uint32_t from, uint32_t to);
 
     /**
-     * @brief Removes a wire's curve and refreshes the pins it joined
-     * @param wire The wire to remove
+     * @brief Where a wire touches a pin, running right out of an output and left out of an input
+     * @param pinId The pin
+     * @return The wire's end
      */
-    void destroyWire(const WireView &wire);
+    GraphCurveEnd getWireEnd(uint32_t pinId) const;
 
     /**
      * @brief Shows a pin as connected or not, and its inline field only while it is not
@@ -640,18 +611,10 @@ class NodeEditorPanel : public Panel {
     void setHoverPin(uint32_t pinId);
 
     /**
-     * @brief Makes a node the primary selection, optionally keeping the current selection
-     * @param nodeId The node to select
-     * @param additive True to add to the selection, false to replace it
+     * @brief Tells whoever shows the selection that it changed, selecting the parameter a parameter node reads
+     * @param nodeId The node now selected, or 0 for none
      */
-    void selectNode(uint32_t nodeId, bool additive);
-    void clearSelection(void);
-
-    /**
-     * @brief Sets the node shown as the selection and tells whoever shows it
-     * @param nodeId The node, or 0 for none
-     */
-    void setPrimaryNode(uint32_t nodeId);
+    void onPrimaryBoxChanged(uint32_t nodeId);
 
     /**
      * @brief Opens the menu acting on a node, selecting it first if it is not already
@@ -680,11 +643,7 @@ class NodeEditorPanel : public Panel {
   private:
     const Rapture::NodeSet &m_nodeSet;
 
-    Amethyst::Frame *m_canvas = nullptr;
-    Amethyst::Frame *m_canvasFineDots = nullptr;
-    Amethyst::Frame *m_canvasCoarseDots = nullptr;
-    Amethyst::Frame *m_content = nullptr;
-    Amethyst::Frame *m_wireLayer = nullptr;
+    std::unique_ptr<GraphCanvas> m_canvas;
     Amethyst::ContextMenu *m_nodeMenu = nullptr;
 
     Amethyst::Popup *m_addNodeMenu = nullptr;
@@ -694,33 +653,16 @@ class NodeEditorPanel : public Panel {
     std::vector<size_t> m_addNodeMatches;
     Amethyst::vec2 m_addNodeScreenPos{0.0f};
 
-    Amethyst::EventConnection m_canvasBeganConn;
-    Amethyst::EventConnection m_canvasMovedConn;
-    Amethyst::EventConnection m_canvasEndedConn;
-    Amethyst::EventConnection m_canvasWheelConn;
-
-    bool m_panning = false;
-    Amethyst::vec2 m_pan{0.0f};
-    Amethyst::vec2 m_panLastMouse{0.0f};
-    float m_zoom = 1.0f;
-    Amethyst::vec2 m_canvasDotStep{0.0f};
-
     std::unordered_map<uint32_t, NodeView> m_nodes;
     Rapture::FreeList<PinView> m_pins;
     std::vector<WireView> m_connections;
     uint32_t m_nextNodeId = 1;
 
-    bool m_connecting = false;
     uint32_t m_connectSrcPinId = 0;
     uint32_t m_hoverPinId = INVALID_PIN;
-    Amethyst::Spline *m_dragWire = nullptr;
-
-    std::unordered_set<uint32_t> m_selectedNodes;
-    uint32_t m_primaryNodeId = 0;
 
     Rapture::Ref<Rapture::AMaterial> m_baseMaterial;
     bool m_readOnly = false;
-    bool m_framePending = false;
 
     std::vector<Rapture::GraphParameter> m_parameters;
     uint32_t m_nextParameterId = 1;
