@@ -95,15 +95,12 @@ void MaterialEditorWorkspace::build()
 
     m_nodeEditor = addPanel(std::make_unique<NodeEditorPanel>(m_context, handle()), graphTabBar);
     m_compiledConn = m_nodeEditor->onCompiled().connect(
-        [this](bool succeeded, size_t nodeCount) {
-            (void)nodeCount;
-            showCompileStatus(succeeded ? COMPILE_STATUS_COMPILED : COMPILE_STATUS_FAILED);
-        });
-    m_nodeEditedConn = m_nodeEditor->onNodeEdited().connect([this](uint32_t nodeId) {
+        [this](bool succeeded) { showCompileStatus(succeeded ? COMPILE_STATUS_COMPILED : COMPILE_STATUS_FAILED); });
+    m_nodeEditedConn = m_nodeEditor->getGraphEditor().onNodeEdited().connect([this](uint32_t nodeId) {
         (void)nodeId;
         showCompileStatus(COMPILE_STATUS_CHANGED);
     });
-    m_nodeValuesConn = m_nodeEditor->onNodeValuesChanged().connect([this](uint32_t nodeId) {
+    m_nodeValuesConn = m_nodeEditor->getGraphEditor().onNodeValuesChanged().connect([this](uint32_t nodeId) {
         (void)nodeId;
         showCompileStatus(COMPILE_STATUS_CHANGED);
     });
@@ -191,7 +188,7 @@ void MaterialEditorWorkspace::showCompileStatus(CompileStatus status)
     m_compileStatusDot->setClasses({std::string(COMPILE_STATUS_DOT_CLASSES[status])});
     switch (status) {
     case COMPILE_STATUS_COMPILED:
-        m_compileStatusLabel->setText(std::format("Compiled, {} nodes", m_nodeEditor->getNodeCount()));
+        m_compileStatusLabel->setText(std::format("Compiled, {} nodes", m_nodeEditor->getGraphEditor().getNodeCount()));
         break;
     case COMPILE_STATUS_CHANGED:
         m_compileStatusLabel->setText("Changed since the last compile");

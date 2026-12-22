@@ -8,20 +8,6 @@ static constexpr float HEADER_FILL_START_STRENGTH = 0.55f;
 static constexpr float HEADER_FILL_END_STRENGTH = 0.22f;
 static constexpr float HEADER_FILL_ANGLE = 0.0f;
 
-struct MaterialNodeCategoryVisual {
-    const char *iconSvg;
-    Amethyst::Color3 color;
-};
-
-static const std::array<MaterialNodeCategoryVisual, Rapture::MNC_COUNT> CATEGORY_VISUALS = {{
-    {Icons::SVG_GRID, Amethyst::Color3::fromRgb(192, 121, 74)},
-    {Icons::SVG_LAYERS, Amethyst::Color3::fromRgb(78, 125, 191)},
-    {Icons::SVG_X, Amethyst::Color3::fromRgb(122, 122, 122)},
-    {Icons::SVG_TRANSFORM, Amethyst::Color3::fromRgb(96, 140, 170)},
-    {Icons::SVG_LIGHT, Amethyst::Color3::fromRgb(176, 150, 72)},
-    {Icons::SVG_MATERIAL, Amethyst::Color3::fromRgb(94, 158, 90)},
-}};
-
 // the header is drawn over this, so the faded category color is blended onto it up front
 static const Amethyst::Color3 HEADER_BASE = Amethyst::Color3::fromHex(0x252525);
 
@@ -31,32 +17,25 @@ static Amethyst::Color3 s_blendOverHeaderBase(Amethyst::Color3 color, float stre
                             HEADER_BASE.b + (color.b - HEADER_BASE.b) * strength);
 }
 
-static std::array<Amethyst::Color3, Rapture::MNC_COUNT> s_buildHeaderFills()
+NodeCategoryVisual::NodeCategoryVisual(const char *icon, const Amethyst::Color3 &categoryColor)
+    : iconSvg(icon), color(categoryColor),
+      headerFill(Amethyst::Color3::fromGradient(
+          Amethyst::Gradient::linear(HEADER_FILL_ANGLE, {{0.0f, s_blendOverHeaderBase(categoryColor, HEADER_FILL_START_STRENGTH)},
+                                                         {1.0f, s_blendOverHeaderBase(categoryColor, HEADER_FILL_END_STRENGTH)}})))
 {
-    std::array<Amethyst::Color3, Rapture::MNC_COUNT> fills;
-    for (size_t i = 0; i < fills.size(); ++i) {
-        const Amethyst::Color3 color = CATEGORY_VISUALS[i].color;
-        fills[i] = Amethyst::Color3::fromGradient(Amethyst::Gradient::linear(
-            HEADER_FILL_ANGLE, {{0.0f, s_blendOverHeaderBase(color, HEADER_FILL_START_STRENGTH)},
-                                {1.0f, s_blendOverHeaderBase(color, HEADER_FILL_END_STRENGTH)}}));
-    }
-    return fills;
 }
 
-const char *MaterialNodeCategory_icon(uint32_t category)
+std::span<const NodeCategoryVisual> MaterialNodeCategory_getVisuals()
 {
-    return CATEGORY_VISUALS[category].iconSvg;
-}
-
-Amethyst::Color3 MaterialNodeCategory_color(uint32_t category)
-{
-    return CATEGORY_VISUALS[category].color;
-}
-
-Amethyst::Color3 MaterialNodeCategory_headerFill(uint32_t category)
-{
-    static const std::array<Amethyst::Color3, Rapture::MNC_COUNT> fills = s_buildHeaderFills();
-    return fills[category];
+    static const std::array<NodeCategoryVisual, Rapture::MNC_COUNT> visuals = {{
+        {Icons::SVG_GRID, Amethyst::Color3::fromRgb(192, 121, 74)},
+        {Icons::SVG_LAYERS, Amethyst::Color3::fromRgb(78, 125, 191)},
+        {Icons::SVG_X, Amethyst::Color3::fromRgb(122, 122, 122)},
+        {Icons::SVG_TRANSFORM, Amethyst::Color3::fromRgb(96, 140, 170)},
+        {Icons::SVG_LIGHT, Amethyst::Color3::fromRgb(176, 150, 72)},
+        {Icons::SVG_MATERIAL, Amethyst::Color3::fromRgb(94, 158, 90)},
+    }};
+    return visuals;
 }
 
 Amethyst::Color3 PinType_color(Rapture::PinType type)

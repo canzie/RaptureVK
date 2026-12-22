@@ -21,3 +21,11 @@ A graph holds at most `MAX_GRAPH_NODES` (2048) nodes. Loading rejects a larger o
 A base material keeps the authored graph apart from the compiled one. `setGraph` replaces the authored graph, `compileGraph` builds from it, and on failure instances keep drawing with what compiled last. A material whose graph does not compile still loads, with `INVALID_GRAPH_ID`, and its instances draw with the default material and hold on to their overrides until it does.
 
 Node positions, pan and zoom are not part of the graph. The editor keeps them in the asset file's [[Tool Data]].
+
+## Editing
+
+The editor is split the same way.
+
+- **`GraphCanvas`** holds boxes and the curves between them, and does panning, zooming, moving and selecting. It knows nothing about nodes, so a graph that does not look like nodes with pins can still use it.
+- **`PinGraphEditor`** edits a graph from any `NodeSet` on a `GraphCanvas`: pins, wires, value fields, variants and the add node menu. It gets the node set and a `NodeCategoryVisual` per category. Its owner can add rows of its own to a node and hears when a node's values change.
+- The panel for one kind of graph owns a `PinGraphEditor` and adds what only that kind has. `NodeEditorPanel` does this for materials with the base material, its parameters, the output node and the texture previews.

@@ -75,7 +75,8 @@ static std::string s_formatBound(const std::optional<Rapture::PinValue> &bound, 
 class GraphNodeSection : public PropertySection {
   public:
     GraphNodeSection(NodeEditorPanel &graph, uint32_t nodeId)
-        : m_graph(graph), m_nodeId(nodeId), m_title(graph.getNodeTitle(nodeId)), m_icon(MaterialNodeCategory_icon(graph.getNodeCategory(nodeId)))
+        : m_graph(graph), m_nodeId(nodeId), m_title(graph.getGraphEditor().getNodeTitle(nodeId)),
+          m_icon(MaterialNodeCategory_getVisuals()[graph.getGraphEditor().getNodeCategory(nodeId)].iconSvg)
     {
     }
 
@@ -92,10 +93,10 @@ class GraphNodeSection : public PropertySection {
         fieldTable(ch, [this](Amethyst::TableScope &t) {
             bool anyRow = false;
 
-            const std::vector<std::string> variants = m_graph.getNodeVariantLabels(m_nodeId);
+            const std::vector<std::string> variants = m_graph.getGraphEditor().getNodeVariantLabels(m_nodeId);
             if (!variants.empty()) {
-                rowDropdown(t, "Type", m_graph.getNodeVariantLabel(m_nodeId), variants,
-                            [this](int index) { m_graph.setNodeVariant(m_nodeId, static_cast<size_t>(index)); });
+                rowDropdown(t, "Type", m_graph.getGraphEditor().getNodeVariantLabel(m_nodeId), variants,
+                            [this](int index) { m_graph.getGraphEditor().setNodeVariant(m_nodeId, static_cast<size_t>(index)); });
                 anyRow = true;
             }
 
@@ -106,25 +107,27 @@ class GraphNodeSection : public PropertySection {
                 anyRow = true;
             }
 
-            for (const NodeEditorPanel::NodeValueRow &row : m_graph.getNodeValueRows(m_nodeId)) {
+            for (const PinGraphEditor::NodeValueRow &row : m_graph.getGraphEditor().getNodeValueRows(m_nodeId)) {
                 const bool bounded = row.bounds.min.has_value() && row.bounds.max.has_value();
                 if (row.connected) {
                     rowText(t, row.label, "Connected");
                 } else if (row.integerValue != nullptr) {
                     rowIntField(t, row.label, row.integerValue, row.bounds,
-                                [this]() { m_graph.refreshNodeFields(m_nodeId); });
+                                [this]() { m_graph.getGraphEditor().refreshNodeFields(m_nodeId); });
                 } else if (bounded && row.values.size() == 1) {
-                    rowSlider(t, row.label, &row.values[0], row.bounds.min->x, row.bounds.max->x, [this](float) { m_graph.refreshNodeFields(m_nodeId); },
-                              "%.3f");
+                    rowSlider(
+                        t, row.label, &row.values[0], row.bounds.min->x, row.bounds.max->x,
+                        [this](float) { m_graph.getGraphEditor().refreshNodeFields(m_nodeId); }, "%.3f");
                 } else {
-                    rowFloatFields(t, row.label, row.values, false, [this]() { m_graph.refreshNodeFields(m_nodeId); }, {},
-                                   row.bounds);
+                    rowFloatFields(
+                        t, row.label, row.values, false, [this]() { m_graph.getGraphEditor().refreshNodeFields(m_nodeId); }, {},
+                        row.bounds);
                 }
                 anyRow = true;
             }
 
             if (!anyRow) {
-                rowText(t, "Category", m_graph.getNodeCategoryName(m_nodeId));
+                rowText(t, "Category", m_graph.getGraphEditor().getNodeCategoryName(m_nodeId));
             }
         });
     }
@@ -135,19 +138,19 @@ class GraphNodeSection : public PropertySection {
     void buildReadOnlyBody(Amethyst::CollapsibleHeaderScope &ch)
     {
         fieldTable(ch, [this](Amethyst::TableScope &t) {
-            if (!m_graph.getNodeVariantLabels(m_nodeId).empty()) {
-                rowText(t, "Type", m_graph.getNodeVariantLabel(m_nodeId));
+            if (!m_graph.getGraphEditor().getNodeVariantLabels(m_nodeId).empty()) {
+                rowText(t, "Type", m_graph.getGraphEditor().getNodeVariantLabel(m_nodeId));
             }
             if (m_graph.samplesTextureAsset(m_nodeId)) {
                 const Rapture::AssetHandle texture = m_graph.getNodeTexture(m_nodeId);
                 rowText(t, "Texture",
                         texture != Rapture::INVALID_ASSET_HANDLE ? Rapture::AssetManager::getAssetMetadata(texture).getName() : "None");
             }
-            for (const NodeEditorPanel::NodeValueRow &row : m_graph.getNodeValueRows(m_nodeId)) {
+            for (const PinGraphEditor::NodeValueRow &row : m_graph.getGraphEditor().getNodeValueRows(m_nodeId)) {
                 std::string shown = row.integerValue != nullptr ? std::to_string(*row.integerValue) : s_formatValues(row.values, false);
                 rowText(t, row.label, row.connected ? std::string("Connected") : shown);
             }
-            rowText(t, "Category", m_graph.getNodeCategoryName(m_nodeId));
+            rowText(t, "Category", m_graph.getGraphEditor().getNodeCategoryName(m_nodeId));
         });
     }
 
@@ -338,23 +341,23 @@ void MaterialDetailsPanel::build(Amethyst::UIScope &scope)
         (void)parameterId;
         m_rebuildPending = true;
     });
-    m_primaryNodeConn = m_graph.onPrimaryNodeChanged().connect([this](uint32_t nodeId) {
+    m_primaryNodeConn = m_graph.getGraphEditor().onPrimaryNodeChanged().connect([this](uint32_t nodeId) {
         m_shownNode = nodeId;
         m_rebuildPending = true;
     });
     // a section cannot be rebuilt from inside its own widget's callback, so the rebuild waits for the next update
-    m_nodeEditedConn = m_graph.onNodeEdited().connect([this](uint32_t nodeId) {
+    m_nodeEditedConn = m_graph.getGraphEditor().onNodeEdited().connect([this](uint32_t nodeId) {
         if (nodeId == m_shownNode && nodeId != 0) {
             m_rebuildPending = true;
         }
     });
-    m_nodeValuesConn = m_graph.onNodeValuesChanged().connect([this](uint32_t nodeId) {
+    m_nodeValuesConn = m_graph.getGraphEditor().onNodeValuesChanged().connect([this](uint32_t nodeId) {
         if (nodeId == m_shownNode && m_root != nullptr) {
             m_root->markSubtreeDirty();
         }
     });
 
-    showNode(m_graph.getPrimaryNode());
+    showNode(m_graph.getGraphEditor().getPrimaryNode());
 }
 
 void MaterialDetailsPanel::onUpdate(float dt)

@@ -8,28 +8,31 @@
 #include <modules/color.h>
 
 #include <array>
+#include <optional>
+#include <span>
 #include <string_view>
 
 /**
- * @brief Icon shown in the header of a node of the given category
- * @param category One of the material node categories
- * @return SVG source of the icon
+ * @brief How the nodes of one category look
  */
-const char *MaterialNodeCategory_icon(uint32_t category);
+struct NodeCategoryVisual {
+    const char *iconSvg; // shown in the node's header
+    Amethyst::Color3 color;
+    Amethyst::Color3 headerFill; // the color fading out to the right
+
+    /**
+     * @brief Creates a visual whose header is filled with its color
+     * @param icon SVG source of the icon
+     * @param categoryColor The color identifying the category
+     */
+    NodeCategoryVisual(const char *icon, const Amethyst::Color3 &categoryColor);
+};
 
 /**
- * @brief Accent color identifying a node category
- * @param category One of the material node categories
- * @return The category's color
+ * @brief How each category of the material node set looks
+ * @return One visual per material node category
  */
-Amethyst::Color3 MaterialNodeCategory_color(uint32_t category);
-
-/**
- * @brief Fill of the header of a node of the given category, the category's color fading out to the right
- * @param category One of the material node categories
- * @return The header fill
- */
-Amethyst::Color3 MaterialNodeCategory_headerFill(uint32_t category);
+std::span<const NodeCategoryVisual> MaterialNodeCategory_getVisuals();
 
 /**
  * @brief Color of a pin and the wires leaving it, by the type of value it carries
