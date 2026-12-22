@@ -1,5 +1,6 @@
 #include <rapture/graph/NodeSet.h>
 
+#include <algorithm>
 #include <unordered_set>
 #include <utility>
 
@@ -23,6 +24,7 @@ static void s_validateDefinition(const NodeDefinition &def)
     };
     checkPins(def.inputs, "input");
     checkPins(def.outputs, "output");
+    checkPins(def.settings, "setting");
 }
 
 NodeSet::NodeSet(std::vector<std::string> categoryNames) : m_categoryNames(std::move(categoryNames)) {}
@@ -32,6 +34,7 @@ void NodeSet::registerNode(NodeDefinition definition)
     RP_ASSERT(definition.type != INVALID_NODE_TYPE, "node '{}' has no type", definition.name);
     RP_ASSERT(definition.category < m_categoryNames.size(), "node '{}' is in a category its node set does not have",
               definition.name);
+    RP_ASSERT(!definition.typeName.empty(), "node '{}' has no type name", definition.name);
     s_validateDefinition(definition);
 
     auto [it, added] = m_definitionIndices.try_emplace(definition.type, m_definitions.size());
@@ -46,6 +49,13 @@ const NodeDefinition *NodeSet::findDefinition(NodeTypeId type) const
 {
     auto it = m_definitionIndices.find(type);
     return it == m_definitionIndices.end() ? nullptr : &m_definitions[it->second];
+}
+
+const NodeDefinition *NodeSet::findDefinitionByTypeName(std::string_view typeName) const
+{
+    auto it = std::find_if(m_definitions.begin(), m_definitions.end(),
+                           [typeName](const NodeDefinition &definition) { return definition.typeName == typeName; });
+    return it != m_definitions.end() ? &*it : nullptr;
 }
 
 } // namespace Rapture

@@ -61,6 +61,20 @@ Each holds a value in the instance pool, editable at runtime with no recompile. 
 
 ## Texture
 
+### image
+A texture asset picked in the node's settings, sampled at the mesh UV unless one is wired in.
+
+| | Name | Type |
+|--------|------|------|
+| Input | `UV` | vec2 |
+| Output | `Color` | vec3 |
+| Output | `Alpha` | float |
+
+### texture_white_noise, texture_perlin, texture_simplex, texture_ridged
+Same pins as image. The texture is generated from the node's settings when the graph compiles, by `NoiseNodeTexture`. The settings are listed in the order of the generator shader's push constants, and a test checks the two match.
+
+Known issue: every noise node gets its own 1024x1024 texture, also when another one has the same settings. Sharing them is an optimisation for later.
+
 ### texture_sample
 Samples the node's bound texture at a UV. One texture slot, holds the bound texture's bindless index.
 
@@ -167,4 +181,4 @@ The required sink. Each connected pin writes the matching G-buffer field; unconn
 
 ## Adding a node
 
-Add an `MNT_` enumerator to `MaterialNodeType` and its name to `RP_MATERIAL_NODE_TYPES`, then register it in `MaterialNodeRegistry.cpp`. A registration is the `NodeDefinition` (type, name, category, description, pins) followed by one GLSL expression per output, where `{pinName}` reads an input pin and `{$inputName}` a domain input. The add node menu and the compiler pick it up from there.
+Add an `MNT_` enumerator to `MaterialNodeType` and its name to `RP_MATERIAL_NODE_TYPES`, then register it in `MaterialNodeRegistry.cpp`. A registration is the `NodeDefinition` (type, name, category, description, pins) followed by one GLSL expression per output, where `{pinName}` reads an input pin `{$inputName}` a domain input and `{texture}` the texture the node's settings pick or describe. An input marked `suppliedByNode` also needs an expression for the value it takes when nothing is wired in. The add node menu and the compiler pick it up from there.

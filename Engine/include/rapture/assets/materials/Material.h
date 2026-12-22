@@ -36,24 +36,29 @@ class BaseMaterial {
     ~BaseMaterial() = default;
 
     const std::string &getName() const { return m_name; }
+
+    /**
+     * @brief The compiled graph instances of this base draw with
+     * @return Its id, or INVALID_GRAPH_ID while no graph of this base has compiled
+     */
     GraphId getGraphId() const { return m_graphId; }
 
     /**
-     * @brief Serializes this base material's graph into a self-contained blob
+     * @brief Serializes this base material and its authored graph, whether or not the graph compiles
      * @return The serialized bytes
      */
     std::vector<uint8_t> serialize() const;
 
     /**
-     * @brief Rebuilds a base material from a blob, recompiling its graph to obtain a graph id
+     * @brief Rebuilds a base material from a blob and compiles its graph, keeping a graph that does not compile
      * @param blob The serialized bytes
      * @return The base material, or nullptr if the blob is invalid
      */
     static std::unique_ptr<BaseMaterial> deserialize(std::span<const uint8_t> blob);
 
     /**
-     * @brief The authored graph this base was compiled from, retained so the editor can redraw it
-     * @return The source graph
+     * @brief The graph as it was authored, which may not compile
+     * @return The authored graph
      */
     const MaterialGraph &getGraph() const { return m_graph; }
 
@@ -78,13 +83,24 @@ class BaseMaterial {
     const std::vector<CompiledParameter> &getCompiledParameters() const { return m_parameters; }
 
     /**
-     * @brief Replace this base's graph, refreshing every live instance of it
-     *
-     * On a failed compile the base and its instances keep the previous graph.
-     * @param graph The new authored graph
-     * @return True if the graph compiled and replaced the previous one
+     * @brief Replace the authored graph, leaving what instances draw with until it is compiled
+     * @param graph The new authored graph, which may be incomplete
      */
-    bool setGraph(MaterialGraph graph);
+    void setGraph(MaterialGraph graph);
+
+    /**
+     * @brief Compile the authored graph and refresh every live instance of this base
+     *
+     * On failure the base and its instances keep what compiled last.
+     * @return True if the graph compiled
+     */
+    bool compileGraph();
+
+    /**
+     * @brief Whether instances draw with the authored graph as it now stands
+     * @return True if the graph has not changed since it last compiled
+     */
+    bool isGraphCompiled() const { return m_graphCompiled; }
 
   private:
     void rebuildParameters();
@@ -95,7 +111,7 @@ class BaseMaterial {
     std::vector<CompiledParameter> m_parameters;
     std::unordered_map<ParameterId, uint32_t> m_parameterIndices;
     MaterialGraph m_graph;
-
+    bool m_graphCompiled;
 };
 
 class MaterialManager {

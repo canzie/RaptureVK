@@ -6,6 +6,8 @@
 
 #include <filesystem>
 #include <memory>
+#include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -112,10 +114,13 @@ class AssetManager {
         return s_activeAssetManager->updateAsset(handle, std::move(asset));
     }
 
-    static bool saveAsset(AssetHandle handle, const std::filesystem::path &folder)
+    static bool saveAsset(AssetHandle handle, const std::filesystem::path &folder,
+                          std::optional<std::span<const uint8_t>> toolData = std::nullopt)
     {
-        return s_activeAssetManager->saveAsset(handle, folder);
+        return s_activeAssetManager->saveAsset(handle, folder, toolData);
     }
+
+    static std::vector<uint8_t> readToolData(AssetHandle handle) { return s_activeAssetManager->readToolData(handle); }
 
     static AssetHandle registerRaptureAsset(std::filesystem::path path)
     {

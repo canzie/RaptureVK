@@ -30,7 +30,7 @@ enum MaterialEditorTooltip {
 
 static constexpr std::array<ControlTooltip, MATERIAL_EDITOR_TOOLTIP_COUNT> MATERIAL_EDITOR_TOOLTIPS = {{
     {.name = "Compile", .description = "Builds the material's shader from its graph"},
-    {.name = "Save", .description = "Writes the base material and its compiled graph to its file"},
+    {.name = "Save", .description = "Writes the base material and its graph as drawn to its file, compiled or not"},
 }};
 
 static constexpr float SIDE_COLUMN_SPLIT = 0.28f;
@@ -115,7 +115,25 @@ void MaterialEditorWorkspace::build()
     addPanel(std::make_unique<MaterialDetailsPanel>(m_context, previewMaterial, *m_nodeEditor), detailsTabBar);
     showMaterialOnPreview(previewMaterial);
 
-    showCompileStatus(COMPILE_STATUS_COMPILED);
+    showCompileStatus(getOpenCompileStatus());
+}
+
+MaterialEditorWorkspace::CompileStatus MaterialEditorWorkspace::getOpenCompileStatus() const
+{
+    Rapture::Ref<Rapture::AMaterial> base = Rapture::AssetManager::getAsset<Rapture::AMaterial>(handle());
+    if (!base || base->getGraphId() == Rapture::INVALID_GRAPH_ID) {
+        return COMPILE_STATUS_FAILED;
+    }
+    return base->isGraphCompiled() ? COMPILE_STATUS_COMPILED : COMPILE_STATUS_CHANGED;
+}
+
+void MaterialEditorWorkspace::saveGraph()
+{
+    if (m_nodeEditor == nullptr) {
+        return;
+    }
+    m_nodeEditor->storeGraph();
+    saveOpenAsset(m_nodeEditor->getCanvasLayout().serialize());
 }
 
 void MaterialEditorWorkspace::buildHotbar()
@@ -138,7 +156,7 @@ void MaterialEditorWorkspace::buildHotbar()
     });
     ControlTooltip_attach(*compileButton, MATERIAL_EDITOR_TOOLTIPS[MATERIAL_EDITOR_TOOLTIP_COMPILE]);
 
-    IconLabelButton *saveButton = addHotbarButton("Save", Icons::SVG_SAVE, [this]() { saveOpenAsset(); });
+    IconLabelButton *saveButton = addHotbarButton("Save", Icons::SVG_SAVE, [this]() { saveGraph(); });
     ControlTooltip_attach(*saveButton, MATERIAL_EDITOR_TOOLTIPS[MATERIAL_EDITOR_TOOLTIP_SAVE]);
     addHotbarSeparator();
 

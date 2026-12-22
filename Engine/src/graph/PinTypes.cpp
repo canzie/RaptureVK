@@ -21,6 +21,35 @@ uint32_t Graph_pinTypeComponents(PinType type)
     return 4;
 }
 
+const char *Graph_pinTypeName(PinType type)
+{
+    switch (type) {
+    case PinType::FLOAT:
+        return "FLOAT";
+    case PinType::INT:
+        return "INT";
+    case PinType::VEC2:
+        return "VEC2";
+    case PinType::VEC3:
+        return "VEC3";
+    case PinType::VEC4:
+        return "VEC4";
+    case PinType::TEXTURE:
+        return "TEXTURE";
+    }
+    return "FLOAT";
+}
+
+std::optional<PinType> Graph_pinTypeFromName(std::string_view name)
+{
+    for (PinType type : {PinType::FLOAT, PinType::INT, PinType::VEC2, PinType::VEC3, PinType::VEC4, PinType::TEXTURE}) {
+        if (name == Graph_pinTypeName(type)) {
+            return type;
+        }
+    }
+    return std::nullopt;
+}
+
 bool Graph_pinValuesEqual(const PinValue &a, const PinValue &b, PinType type)
 {
     switch (type) {

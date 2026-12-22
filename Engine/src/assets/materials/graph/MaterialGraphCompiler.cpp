@@ -7,6 +7,7 @@
 #include <unordered_set>
 
 #include <rapture/assets/materials/graph/MaterialNodeRegistry.h>
+#include <rapture/assets/materials/graph/NoiseNodeTexture.h>
 #include <rapture/core/utils/Log.h>
 #include <rapture/core/utils/rp_assert.h>
 
@@ -22,11 +23,12 @@ struct EmittedVar {
 using EmittedMap = std::unordered_map<GraphPinKey, EmittedVar>;
 
 /**
- * @brief Every slot of the instance slice: the inline pin values by pin and the parameters by node
+ * @brief Every slot of the instance slice: the inline pin values by pin, the parameters and own textures by node
  */
 struct SliceLayout {
     GraphSlotMapping pins = {};
     std::unordered_map<uint32_t, GraphPoolSlot> parameters = {}; // parameter node id -> its slot
+    std::unordered_map<uint32_t, GraphBufferOffset> ownTextures = {}; // node id -> the texture its settings pick or describe
 };
 
 /**
@@ -313,6 +315,46 @@ static void s_validateLiveTexturePins(const GraphContext &ctx, const std::vector
 }
 
 /**
+ * @brief The texture setting of a node, or -1 when it has none
+ */
+static int s_findTextureSetting(const NodeDefinition &def)
+{
+    for (size_t i = 0; i < def.settings.size(); ++i) {
+        if (def.settings[i].type == PinType::TEXTURE) {
+            return static_cast<int>(i);
+        }
+    }
+    return -1;
+}
+
+/**
+ * @brief The texture picked in a node's settings, INVALID_ASSET_HANDLE when it picks none
+ */
+static AssetHandle s_getPickedTexture(const GraphNode &node, const NodeDefinition &def)
+{
+    const int setting = s_findTextureSetting(def);
+    if (setting < 0 || static_cast<size_t>(setting) >= node.settingValues.size() ||
+        !node.settingValues[static_cast<size_t>(setting)].has_value()) {
+        return INVALID_ASSET_HANDLE;
+    }
+    return node.settingValues[static_cast<size_t>(setting)]->texture;
+}
+
+/**
+ * @brief Report every live node that picks a texture in its settings but has none picked
+ */
+static void s_validateLivePickedTextures(const GraphContext &ctx, const std::vector<uint32_t> &order, DiagnosticList &diagnostics)
+{
+    for (uint32_t nodeId : order) {
+        const NodeDefinition *def = ctx.defById.at(nodeId);
+        if (s_findTextureSetting(*def) >= 0 && s_getPickedTexture(*ctx.node(nodeId), *def) == INVALID_ASSET_HANDLE) {
+            s_addDiagnostic(diagnostics, MaterialCompilerDiagnosticLevel::ERROR, "'" + def->name + "' has no texture picked",
+                            nodeId);
+        }
+    }
+}
+
+/**
  * @brief Report every parameter without a name or with a name another parameter already uses
  *
  * An instance sets a parameter by name, so a name must pick out exactly one slot.
@@ -432,7 +474,7 @@ static GraphBufferOffset s_reserveSlot(GraphInstanceData &defaults, GraphBufferO
 
 // TODO: an optimised compile that bakes inline values into literals instead of giving them slots
 /**
- * @brief Lay out the instance slice: one slot per parameter a live node reads and per unwired authored pin
+ * @brief Lay out the instance slice: one slot per parameter a live node reads, per unwired authored pin and per own texture
  *
  * A wired pin draws its value from upstream and an unauthored pin bakes its literal default. Every
  * unwired texture pin counts as authored, since validation rejected a live one with nothing set. The
@@ -470,8 +512,17 @@ static void s_assignResources(const GraphContext &ctx, const std::vector<uint32_
             continue;
         }
 
+        const bool isNoiseNode = NoiseNodeTexture::isNoiseNode(node->type);
+        if (isNoiseNode || s_findTextureSetting(*def) >= 0) {
+            GraphBufferOffset offset = s_reserveSlot(result.defaults, next, PinType::TEXTURE);
+            layout.ownTextures[nodeId] = offset;
+            result.textureSlots.push_back({.offset = offset,
+                                           .texture = s_getPickedTexture(*node, *def),
+                                           .noiseNodeId = isNoiseNode ? nodeId : INVALID_GRAPH_NODE_ID});
+        }
+
         for (uint32_t i = 0; i < def->inputs.size(); ++i) {
-            if (ctx.wireInto(nodeId, i) != nullptr) {
+            if (ctx.wireInto(nodeId, i) != nullptr || def->inputs[i].suppliedByNode) {
                 continue;
             }
 
@@ -498,8 +549,8 @@ static void s_assignResources(const GraphContext &ctx, const std::vector<uint32_
 /**
  * @brief Resolve the expression feeding one input pin, coerced to the pin type
  *
- * A wired pin uses its upstream local; an unwired pin reads its authored slot from the instance
- * slice, or bakes its literal default when nothing was authored.
+ * A wired pin uses its upstream local; an unwired pin takes what its node supplies for it, reads its
+ * authored slot from the instance slice, or bakes its literal default when nothing was authored.
  */
 static std::string s_resolveInput(const GraphContext &ctx, const SliceLayout &layout, const EmittedMap &emitted,
                                   const GraphNode &node, const PinDef &pin, uint32_t pinIndex)
@@ -509,6 +560,10 @@ static std::string s_resolveInput(const GraphContext &ctx, const SliceLayout &la
         if (it != emitted.end()) {
             return s_coerce(it->second.var, it->second.type, pin.type);
         }
+    }
+
+    if (pin.suppliedByNode) {
+        return MaterialNodeRegistry::findGlsl(node.type)->suppliedInputs[pinIndex];
     }
 
     auto slot = layout.pins.slots.find(Graph_pinKey(node.id, pinIndex));
@@ -525,8 +580,8 @@ static std::string s_resolveInput(const GraphContext &ctx, const SliceLayout &la
 /**
  * @brief Substitute a node definition template into its concrete GLSL expression
  *
- * A {pin} placeholder resolves to an upstream local or a slice read, a {$name} placeholder to the
- * domain's expression for that input.
+ * A {pin} placeholder resolves to an upstream local or a slice read, {texture} to the slot of the node's
+ * own texture, a {$name} placeholder to the domain's expression for that input.
  */
 static std::string s_emitNodeExpr(const GraphContext &ctx, const NodeDefinition &def, const GraphNode &node,
                                   const SliceLayout &layout, const EmittedMap &emitted, std::string_view templateStr)
@@ -534,6 +589,9 @@ static std::string s_emitNodeExpr(const GraphContext &ctx, const NodeDefinition 
     std::string expr(templateStr);
     for (uint32_t i = 0; i < def.inputs.size(); ++i) {
         s_replaceAll(expr, "{" + def.inputs[i].name + "}", s_resolveInput(ctx, layout, emitted, node, def.inputs[i], i));
+    }
+    if (auto ownTexture = layout.ownTextures.find(node.id); ownTexture != layout.ownTextures.end()) {
+        s_replaceAll(expr, "{texture}", s_poolElem(ownTexture->second));
     }
     Graph_substituteDomainInputs(expr, ctx.domain);
     return expr;
@@ -675,6 +733,18 @@ CompileResult MaterialGraphCompiler::compile(const MaterialGraph &graph)
         return result;
     }
 
+    if (graph.nodes.size() > MAX_GRAPH_NODES) {
+        s_addDiagnostic(result.diagnostics, MaterialCompilerDiagnosticLevel::ERROR,
+                        "graph has " + std::to_string(graph.nodes.size()) + " nodes, it can have at most " +
+                            std::to_string(MAX_GRAPH_NODES),
+                        UINT32_MAX);
+        return result;
+    }
+
+    if (graph.outputNodeId == INVALID_GRAPH_NODE_ID) {
+        s_addDiagnostic(result.diagnostics, MaterialCompilerDiagnosticLevel::ERROR, "graph has no output node", UINT32_MAX);
+        return result;
+    }
     const GraphNode *sink = graph.findNode(graph.outputNodeId);
     if (sink == nullptr) {
         s_addDiagnostic(result.diagnostics, MaterialCompilerDiagnosticLevel::ERROR,
@@ -711,6 +781,7 @@ CompileResult MaterialGraphCompiler::compile(const MaterialGraph &graph)
     }
     s_reportDeadNodes(ctx, fullOrder, result.diagnostics);
     s_validateLiveTexturePins(ctx, fullOrder, result.diagnostics);
+    s_validateLivePickedTextures(ctx, fullOrder, result.diagnostics);
     s_validateParameterNames(graph, result.diagnostics);
     s_validateLiveParameterNodes(ctx, fullOrder, result.diagnostics);
     if (result.hasErrors()) {

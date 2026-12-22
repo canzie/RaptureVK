@@ -5,9 +5,19 @@
 The part of a graph that is the same whatever the graph is for. Lives in `rapture/graph/` and knows nothing about materials.
 
 - **`NodeGraph`** is the authored graph: nodes, connections between their pins, parameters and the output node.
-- **`NodeSet`** is the list of node types one kind of graph is built from. Each `NodeDefinition` has a name, category, description, pins and the variants of its operation. The set also names its own categories.
+- **`NodeSet`** is the list of node types one kind of graph is built from. Each `NodeDefinition` has a name, category, description, pins, settings and the variants of its operation. A setting is a value authored on the node that nothing can be wired into, like the octaves of a noise. The set also names its own categories.
 - **`PinType`** and **`PinValue`** are the values pins carry, shared by every kind of graph.
 
 A node's type is a plain id that only means something within its node set, so two kinds of graph can number their nodes independently. 0 is always no type.
 
 How a node runs is not in here, each kind of graph keeps that next to its own node set. Materials do it in `MaterialNodeRegistry`, which pairs the material node set with the GLSL of every node, and `MaterialGraph` is a `NodeGraph` plus its domain.
+
+## Saving
+
+A graph is saved as it was drawn, before compiling, so unconnected nodes, cycles and a missing output node all survive. `NodeGraph::serialize` writes everything but what a kind adds itself, `MaterialGraph` only puts its domain in front. Node types are stored by `typeName`, so enum values can move.
+
+A graph holds at most `MAX_GRAPH_NODES` (2048) nodes. Loading rejects a larger one, the compiler refuses it and the editor stops adding. Loading also checks every count against the bytes left before allocating for it.
+
+A base material keeps the authored graph apart from the compiled one. `setGraph` replaces the authored graph, `compileGraph` builds from it, and on failure instances keep drawing with what compiled last. A material whose graph does not compile still loads, with `INVALID_GRAPH_ID`, and its instances draw with the default material and hold on to their overrides until it does.
+
+Node positions, pan and zoom are not part of the graph. The editor keeps them in the asset file's [[Tool Data]].

@@ -11,6 +11,7 @@
 
 #include <rapture/assets/materials/graph/MaterialGraph.h>
 #include <rapture/assets/materials/graph/MaterialGraphCompiler.h>
+#include <rapture/assets/textures/ATexture.h>
 
 namespace Rapture {
 
@@ -128,12 +129,21 @@ class SurfaceGraphManager {
         bool alive = false;
     };
 
+    /**
+     * @brief Generate the textures a compiled graph's noise nodes sample and point its slots at them
+     * @param graph The authored graph
+     * @param result The compiled graph, whose noise slots are filled in
+     * @return The generated textures
+     */
+    static std::vector<Ref<ATexture>> generateNoiseTextures(const MaterialGraph &graph, CompileResult &result);
+
     void requestPipelines(GraphId graphId);
     void requestGraphSetPipelines(GraphSetId graphSetId, std::vector<GraphId> graphIds);
 
   private:
     mutable std::shared_mutex m_mutex;
     std::vector<CompileResult> m_graphs;
+    std::vector<std::vector<Ref<ATexture>>> m_noiseTextures; // by graph id, kept loaded while the graph samples them
     std::vector<GraphSet> m_graphSets;
     std::vector<GraphSetId> m_freeGraphSetIds;
     MaterialGraphCompiler m_compiler;

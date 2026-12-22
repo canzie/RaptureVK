@@ -12,10 +12,12 @@ namespace Rapture {
 /**
  * @brief The GLSL a material node type compiles to
  *
- * An expression references an input pin as {pinName} and a domain input as {$inputName}.
+ * An expression references an input pin as {pinName}, a domain input as {$inputName} and the texture its settings pick or
+ * describe as {texture}.
  */
 struct MaterialNodeGlsl {
     std::vector<std::string> outputExpressions = {}; // one per output pin, empty on a parameter node
+    std::vector<std::string> suppliedInputs = {};    // the value of each input pin the node supplies itself, by input pin
     std::vector<std::string> requiredInputs = {};    // the domain inputs the expressions reference
 };
 
@@ -41,8 +43,10 @@ class MaterialNodeRegistry {
      * @brief Add or replace a material node
      * @param definition The node definition, keyed by its type
      * @param outputExpressions The GLSL expression of each output pin, empty for a parameter node
+     * @param suppliedInputs The GLSL expression of each input pin the node supplies itself, by input pin
      */
-    static void registerNode(NodeDefinition definition, std::vector<std::string> outputExpressions = {});
+    static void registerNode(NodeDefinition definition, std::vector<std::string> outputExpressions = {},
+                             std::vector<std::string> suppliedInputs = {});
 
     /**
      * @brief Register the built-in node set (idempotent)

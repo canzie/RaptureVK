@@ -42,6 +42,17 @@ class MaterialEditorWorkspace : public MaterialPreviewWorkspace {
 
   private:
     /**
+     * @brief Writes the base material to its file with its graph as drawn, whether or not it compiles
+     */
+    void saveGraph();
+
+    /**
+     * @brief How the open base material's graph stands before anything is edited
+     * @return The status
+     */
+    CompileStatus getOpenCompileStatus() const;
+
+    /**
      * @brief Shows the graph's compile status in the hotbar
      * @param status The status
      */

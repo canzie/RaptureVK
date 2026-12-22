@@ -2,6 +2,7 @@
 #define RAPTURE__NODE_EDITOR_PANEL_H
 
 #include "panels/Panel.h"
+#include "ui/GraphCanvasLayout.h"
 #include "ui/GraphVisuals.h"
 
 #include <amethyst/Amethyst.h>
@@ -26,8 +27,7 @@
 
 namespace Rapture {
 class AMaterial;
-class ProceduralTexture;
-struct ProceduralParameter;
+class NoiseNodeTexture;
 } // namespace Rapture
 
 class SearchField;
@@ -47,9 +47,20 @@ class NodeEditorPanel : public Panel {
     void onUpdate(float dt) override;
 
     /**
-     * @brief Builds the current graph and compiles it into the open base material
+     * @brief Hands the graph as drawn to the open base material and compiles it
      */
     void compileGraph(void);
+
+    /**
+     * @brief Hands the graph as drawn to the open base material without compiling it
+     */
+    void storeGraph(void);
+
+    /**
+     * @brief Where every node sits and which part of the canvas is in view
+     * @return The layout
+     */
+    GraphCanvasLayout getCanvasLayout(void) const;
 
     /**
      * @brief Whether the open base material may be changed
@@ -151,19 +162,7 @@ class NodeEditorPanel : public Panel {
     Rapture::EventSignal<void(uint32_t)> &onParameterSelected() { return m_onParameterSelected; }
 
     /**
-     * @brief Which texture source an editor-only texture node samples
-     */
-    enum class TextureNodeKind {
-        NONE,
-        ASSET,
-        WHITE_NOISE,
-        PERLIN_NOISE,
-        SIMPLEX_NOISE,
-        RIDGED_NOISE,
-    };
-
-    /**
-     * @brief One editable value row of a node: an unconnected input or a constant's value
+     * @brief One editable value row of a node: an unconnected input, a setting or a constant's value
      */
     struct NodeValueRow {
         std::string label;
@@ -275,7 +274,7 @@ class NodeEditorPanel : public Panel {
     /**
      * @brief The editable values a node holds, in the order its rows show them
      * @param nodeId The node
-     * @return One row per input with a value, or the value of a constant
+     * @return One row per input with a value and per setting, or the value of a constant
      */
     std::vector<NodeValueRow> getNodeValueRows(uint32_t nodeId);
 
@@ -307,23 +306,12 @@ class NodeEditorPanel : public Panel {
     };
 
     /**
-     * @brief Drag binding for one procedural parameter, indexing into the generator's parameter list
-     */
-    struct TextureParam {
-        size_t index = 0;
-        double f = 0.0;
-        int64_t i = 0;
-    };
-
-    /**
-     * @brief Editor-only state for a texture node, lowered to a texture sample at compile time
+     * @brief The texture a node samples and the preview showing it
      */
     struct TextureNodeData {
-        TextureNodeKind kind = TextureNodeKind::ASSET;
         Rapture::Ref<Rapture::ATexture> texture;
         Amethyst::ImageLabel *preview = nullptr;
-        std::unique_ptr<Rapture::ProceduralTexture> generator;
-        std::vector<std::unique_ptr<TextureParam>> params;
+        std::unique_ptr<Rapture::NoiseNodeTexture> noise; // set on a noise node
     };
 
     /**
@@ -336,6 +324,7 @@ class NodeEditorPanel : public Panel {
         uint32_t category = 0;
         Rapture::NodeTypeId type = Rapture::INVALID_NODE_TYPE;
         std::vector<uint32_t> pinIds;
+        std::vector<Rapture::PinValue> settings; // one per setting of the node's definition
         std::vector<Amethyst::UIObject *> rows;
         std::vector<Amethyst::UIObject *> valueFields;
         Amethyst::Frame *variantRow = nullptr;
@@ -363,7 +352,6 @@ class NodeEditorPanel : public Panel {
         uint32_t category;
         std::string_view description;
         Rapture::NodeTypeId type;
-        TextureNodeKind textureKind;
     };
 
     void setupCanvas(void);
@@ -415,10 +403,17 @@ class NodeEditorPanel : public Panel {
     Rapture::GraphParameter *findEditableParameter(uint32_t parameterId);
 
     /**
-     * @brief Rebuilds the canvas from an authored graph, laying its nodes out left to right
+     * @brief Rebuilds the canvas from an authored graph
      * @param graph The source graph to reconstruct as editor nodes and wires
+     * @param layout Where its nodes sit, any node it does not hold is laid out left to right
      */
-    void loadGraph(const Rapture::MaterialGraph &graph);
+    void loadGraph(const Rapture::MaterialGraph &graph, const GraphCanvasLayout &layout);
+
+    /**
+     * @brief Shows the values an authored node holds in its fields and preview
+     * @param node The authored node, already on the canvas under its own id
+     */
+    void loadNodeValues(const Rapture::GraphNode &node);
 
     void onCanvasInputBegan(const Amethyst::InputObject &io);
     void onCanvasInputChanged(const Amethyst::InputObject &io);
@@ -467,42 +462,39 @@ class NodeEditorPanel : public Panel {
     void addNodeFromEntry(size_t entryIndex);
 
     /**
+     * @brief Takes an id no node of the graph uses
+     * @return The id
+     */
+    uint32_t takeNodeId(void);
+
+    /**
+     * @brief Whether the graph has room for another node, warning when it does not
+     * @return True if a node can be added
+     */
+    bool canAddNode(void) const;
+
+    /**
      * @brief Builds a node's frame, header and the body its rows stack in
+     * @param nodeId The new node's id
      * @param canvasPos The node's top left in content space
      * @param title The header text
      * @param category The category tinting the header
-     * @return The new node's id
      */
-    uint32_t createNodeShell(Amethyst::vec2 canvasPos, std::string_view title, uint32_t category);
+    void createNodeShell(uint32_t nodeId, Amethyst::vec2 canvasPos, std::string_view title, uint32_t category);
 
     /**
      * @brief Spawns a graph node at a content space position
+     * @param nodeId The new node's id
      * @param type The graph node type the node represents
      * @param canvasPos The node's top left in content space
-     * @return The new node's id
      */
-    uint32_t spawnNode(Rapture::NodeTypeId type, Amethyst::vec2 canvasPos);
+    void spawnNode(uint32_t nodeId, Rapture::NodeTypeId type, Amethyst::vec2 canvasPos);
 
     /**
-     * @brief Spawns an editor-only texture node at a content space position
-     * @param kind The texture source the node samples
-     * @param title The node's header text
-     * @param canvasPos The node's top left in content space
-     * @return The new node's id
-     */
-    uint32_t spawnTextureNode(TextureNodeKind kind, std::string_view title, Amethyst::vec2 canvasPos);
-
-    /**
-     * @brief Fills a graph node's body with its variant selector, pins and value fields for its current type
+     * @brief Fills a graph node's body with its pins, preview, settings and value fields for its current type
      * @param nodeId The node to fill
      */
     void buildNodeRows(uint32_t nodeId);
-
-    /**
-     * @brief Fills an editor-only texture node's body with its pins, preview and generator parameters
-     * @param nodeId The node to fill
-     */
-    void buildTextureNodeRows(uint32_t nodeId);
 
     /**
      * @brief Adds a row with the dropdown switching a node between its typed variants
@@ -523,8 +515,7 @@ class NodeEditorPanel : public Panel {
      * @param type The type of value the pin carries
      * @param slotIndex The pin's index among the node's inputs or outputs
      * @param isOutput True for an output on the right edge, false for an input on the left
-     * @param inputDef The definition of an input pin, giving the value it starts on and its range, nullptr for an output or a
-     * pin the registry does not define
+     * @param inputDef The definition of an input pin, giving the value it starts on and its range, nullptr for an output
      * @return The new pin's id
      */
     uint32_t addPinRow(uint32_t nodeId, std::string_view name, Rapture::PinType type, uint32_t slotIndex, bool isOutput,
@@ -538,12 +529,23 @@ class NodeEditorPanel : public Panel {
     Amethyst::ImageLabel *addTexturePreview(uint32_t nodeId);
 
     /**
-     * @brief Adds one reflected generator parameter to a procedural node as a labelled field
-     * @param nodeId The procedural texture node
-     * @param desc The reflected parameter the field edits
-     * @param param The binding backing the field
+     * @brief Adds a row with a labelled field for each setting of a node that is not a texture
+     * @param nodeId The node
      */
-    void addTextureParamRow(uint32_t nodeId, const Rapture::ProceduralParameter &desc, TextureParam *param);
+    void addSettingRows(uint32_t nodeId);
+
+    /**
+     * @brief Adds the field editing a single number to the right side of a row
+     * @param row The row
+     * @param nodeId The node the value belongs to
+     * @param type The type of the value, a number or a whole number
+     * @param value The value the field edits, which must outlive it
+     * @param min The lowest value it takes, empty for no lower bound
+     * @param max The highest value it takes, empty for no upper bound
+     * @return The field
+     */
+    Amethyst::UIObject *addNumberField(Amethyst::Frame &row, uint32_t nodeId, Rapture::PinType type, Rapture::PinValue &value,
+                                       const std::optional<Rapture::PinValue> &min, const std::optional<Rapture::PinValue> &max);
 
     /**
      * @brief Adds an empty row to a node's body
@@ -554,10 +556,10 @@ class NodeEditorPanel : public Panel {
     Amethyst::Frame *addNodeRow(uint32_t nodeId, float height);
 
     /**
-     * @brief Regenerates a procedural texture node's image from its current parameters
-     * @param nodeId The procedural texture node
+     * @brief Regenerates the texture a noise node samples from its settings, doing nothing for any other node
+     * @param nodeId The node
      */
-    void regenerateProcedural(uint32_t nodeId);
+    void regenerateNoise(uint32_t nodeId);
 
     /**
      * @brief Binds a texture node to a texture and shows it in its preview
@@ -574,7 +576,6 @@ class NodeEditorPanel : public Panel {
     void changeNodeType(uint32_t nodeId, Rapture::NodeTypeId newType);
 
     void connectPins(uint32_t srcNode, uint32_t srcSlot, uint32_t dstNode, uint32_t dstSlot);
-    bool isInputConnected(uint32_t nodeId, uint32_t slotIndex) const;
     bool isPinConnected(uint32_t pinId) const;
 
     /**
@@ -664,10 +665,17 @@ class NodeEditorPanel : public Panel {
     void clearGraph(void);
 
     /**
-     * @brief Extracts a compiler-ready graph from the current editor state
-     * @return The built graph, or an empty graph if there is no surface output node
+     * @brief The graph as it is drawn, including nodes wired to nothing
+     * @return The graph, without an output node when none is drawn
      */
     Rapture::MaterialGraph buildGraph(void) const;
+
+    /**
+     * @brief A node as it is drawn
+     * @param nodeId The node
+     * @return The node, with a value left unset where it is on its default
+     */
+    Rapture::GraphNode buildNode(uint32_t nodeId) const;
 
   private:
     const Rapture::NodeSet &m_nodeSet;

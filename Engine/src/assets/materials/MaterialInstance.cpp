@@ -9,6 +9,7 @@
 #include <rapture/gpu/textures/Texture.h>
 
 #include <algorithm>
+#include <utility>
 
 namespace Rapture {
 
@@ -152,6 +153,24 @@ void MaterialInstance::refreshFromBaseMaterial(const std::vector<CompiledParamet
         m_parameters[*index] = {.value = kept, .overridden = true};
         writeParameterToSlice(*index);
     }
+
+    for (const PendingOverride &pending : std::exchange(m_pendingOverrides, {})) {
+        restoreOverride(pending.id, pending.value);
+    }
+}
+
+void MaterialInstance::restoreOverride(const ParameterId &id, const PinValue &value)
+{
+    if (m_baseMaterial->getGraphId() == INVALID_GRAPH_ID) {
+        m_pendingOverrides.push_back({.id = id, .value = value});
+        return;
+    }
+    const CompiledParameter *parameter = m_baseMaterial->findParameter(id);
+    if (parameter == nullptr) {
+        RP_CORE_WARN("Material instance '{}' overrides '{}', which its base material no longer exposes", m_name, id);
+        return;
+    }
+    overrideParameter(id, value, parameter->type);
 }
 
 bool MaterialInstance::isParameterOverridden(const ParameterId &id) const
@@ -321,6 +340,11 @@ std::vector<uint8_t> MaterialInstance::serialize() const
             ++overrideCount;
         }
     }
+    for (const PendingOverride &pending : m_pendingOverrides) {
+        appendString(overrideSection, pending.id);
+        appendBytes(overrideSection, &pending.value, sizeof(PinValue));
+        ++overrideCount;
+    }
 
     InstanceBlobHeader header;
     header.overrideCount = overrideCount;
@@ -402,12 +426,7 @@ std::unique_ptr<MaterialInstance> MaterialInstance::deserialize(std::span<const 
             RP_CORE_ERROR("Material instance '{}' blob is truncated", name);
             return nullptr;
         }
-        const CompiledParameter *parameter = base->findParameter(id);
-        if (parameter == nullptr) {
-            RP_CORE_WARN("Material instance '{}' overrides '{}', which its base material no longer exposes", name, id);
-            continue;
-        }
-        instance->overrideParameter(id, value, parameter->type);
+        instance->restoreOverride(id, value);
     }
 
     return instance;

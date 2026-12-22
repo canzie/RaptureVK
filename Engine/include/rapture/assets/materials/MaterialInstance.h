@@ -104,6 +104,11 @@ class MaterialInstance {
         bool overridden = false;
     };
 
+    struct PendingOverride {
+        ParameterId id;
+        PinValue value;
+    };
+
     struct SliceTexture {
         GraphBufferOffset offset = 0;
         Ref<ATexture> texture;
@@ -113,6 +118,13 @@ class MaterialInstance {
     void syncToGPU();
     void seedParametersFromBaseMaterial();
     void overrideParameter(const ParameterId &id, const PinValue &value, PinType type);
+
+    /**
+     * @brief Apply an override read from a file, or hold on to it while the base material has no compiled graph
+     * @param id The parameter the file overrides
+     * @param value The value it holds
+     */
+    void restoreOverride(const ParameterId &id, const PinValue &value);
     void writeParameterToSlice(uint32_t index);
     void setSliceTexture(GraphBufferOffset offset, AssetHandle texture);
     uint32_t bindSliceTexture(SliceTexture &sliceTexture);
@@ -127,6 +139,7 @@ class MaterialInstance {
     GraphInstanceData m_slice;
 
     std::vector<InstanceParameter> m_parameters;
+    std::vector<PendingOverride> m_pendingOverrides; // read before any graph of the base material compiled
 
     std::vector<SliceTexture> m_sliceTextures;
     std::mutex m_sliceTexturesMutex;

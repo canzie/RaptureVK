@@ -3,6 +3,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -10,6 +11,16 @@
 #include <rapture/graph/PinTypes.h>
 
 namespace Rapture {
+
+/**
+ * @brief How many nodes a graph may hold
+ */
+constexpr uint32_t MAX_GRAPH_NODES = 2048;
+
+/**
+ * @brief The node id every graph keeps free to mean no node
+ */
+constexpr uint32_t INVALID_GRAPH_NODE_ID = 0;
 
 /**
  * @brief A value a graph exposes to its instances, read by the parameter nodes that name it
@@ -28,9 +39,10 @@ struct GraphParameter {
  * @brief One placed node instance in a graph
  */
 struct GraphNode {
-    uint32_t id = 0;
+    uint32_t id = INVALID_GRAPH_NODE_ID;
     NodeTypeId type = INVALID_NODE_TYPE;
     std::vector<std::optional<PinValue>> inputValues = {}; // authored value per input pin, nullopt when unset
+    std::vector<std::optional<PinValue>> settingValues = {}; // authored value per setting, nullopt when unset
     uint32_t parameterId = 0;                              // only read on parameter nodes
 };
 
@@ -52,7 +64,7 @@ struct NodeGraph {
     std::vector<GraphNode> nodes;
     std::vector<GraphConnection> connections;
     std::vector<GraphParameter> parameters;
-    uint32_t outputNodeId = 0;
+    uint32_t outputNodeId = INVALID_GRAPH_NODE_ID;
 
     /**
      * @brief Find a node by id
@@ -67,6 +79,21 @@ struct NodeGraph {
      * @return Pointer to the parameter, or nullptr if not present
      */
     const GraphParameter *findParameter(uint32_t id) const;
+
+    /**
+     * @brief Serializes the graph as it stands, whether or not it is complete
+     * @param nodeSet The node set its nodes are from
+     * @return The serialized bytes
+     */
+    std::vector<uint8_t> serialize(const NodeSet &nodeSet) const;
+
+    /**
+     * @brief Rebuilds a graph from a blob, a node whose type the set no longer has keeps an invalid type
+     * @param blob The serialized bytes
+     * @param nodeSet The node set its nodes are from
+     * @return The graph, or empty if the blob is damaged or holds more than MAX_GRAPH_NODES nodes
+     */
+    static std::optional<NodeGraph> deserialize(std::span<const uint8_t> blob, const NodeSet &nodeSet);
 };
 
 } // namespace Rapture

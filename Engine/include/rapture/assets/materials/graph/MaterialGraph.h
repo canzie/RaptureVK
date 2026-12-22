@@ -21,7 +21,7 @@ struct MaterialGraph : NodeGraph {
     GraphDomain domain = GD_SURFACE; // which inputs the nodes may read and which passes it compiles to
 
     /**
-     * @brief Serializes this graph into a self-contained blob
+     * @brief Serializes this graph as it stands, whether or not it compiles
      * @return The serialized bytes
      */
     std::vector<uint8_t> serialize() const;

@@ -3,6 +3,7 @@
 
 #include <filesystem>
 #include <memory>
+#include <optional>
 #include <span>
 #include <unordered_map>
 #include <unordered_set>
@@ -69,9 +70,18 @@ class AssetManagerEditor : public AssetManagerBase {
      * @brief Writes a loaded asset back into its file, giving it one if it has none yet
      * @param handle The asset to write
      * @param folder Directory an asset with no file yet is written into
+     * @param toolData Bytes the tool editing the asset keeps in its file, empty optional to keep the ones it has
      * @return True if the asset's file now holds its contents
      */
-    bool saveAsset(AssetHandle handle, const std::filesystem::path &folder);
+    bool saveAsset(AssetHandle handle, const std::filesystem::path &folder,
+                   std::optional<std::span<const uint8_t>> toolData = std::nullopt);
+
+    /**
+     * @brief Reads the bytes the tool editing an asset keeps in its file
+     * @param handle The asset
+     * @return The bytes as they were saved, or empty if the asset has none
+     */
+    std::vector<uint8_t> readToolData(AssetHandle handle) const;
 
     Asset *importDefaultAsset(AssetType assetType);
 
@@ -153,7 +163,7 @@ class AssetManagerEditor : public AssetManagerBase {
      * @param payload The serialized asset bytes
      */
     void writeRaptureAssetFile(AssetHandle handle, const std::filesystem::path &folder, AssetMetadata &metadata,
-                               std::span<const uint8_t> payload);
+                               std::span<const uint8_t> payload, std::optional<std::span<const uint8_t>> toolData = std::nullopt);
 
     /**
      * @brief Registers a built asset and writes its asset file

@@ -18,11 +18,11 @@ struct AssetMetadata;
  * @brief Reads and writes Rapture's binary asset formats
  *
  * Currently handles the loose per-asset file, the one each type is written with its own extension:
- * a self-contained container of a fixed header, the asset's metadata record and the type's cooked
- * payload. It owns the header and metadata encoding; the payload is opaque bytes the owning asset
- * type serializes, and the header's type code is what a file is identified by rather than its
- * extension. A loose asset file never references another file. The packed `.rpack` partition form
- * for the runtime bake is parked (see AssetPack.cpp) until that path is built.
+ * a self-contained container of a fixed header, the asset's metadata record, the type's cooked
+ * payload and the tool data, bytes the tool editing the asset keeps with it and nothing else reads. It owns the header and metadata
+ * encoding; the payload is opaque bytes the owning asset type serializes, and the header's type code is what a file is identified
+ * by rather than its extension. A loose asset file never references another file. The packed `.rpack` partition form for the
+ * runtime bake is parked (see AssetPack.cpp) until that path is built.
  */
 class AssetCodec {
   public:
@@ -37,10 +37,12 @@ class AssetCodec {
      * @param uuid The asset handle stored in the header, the asset's identity
      * @param metadata The metadata record encoded into the file
      * @param payload The cooked asset bytes read back on load
+     * @param toolData The bytes the tool editing the asset keeps with it, empty optional to keep what the asset's file has
      * @return True on success, false on an I/O failure
      */
     static bool writeRaptureAsset(const std::filesystem::path &path, AssetHandle uuid, const AssetMetadata &metadata,
-                                  std::span<const uint8_t> payload);
+                                  std::span<const uint8_t> payload,
+                                  std::optional<std::span<const uint8_t>> toolData = std::nullopt);
 
     /**
      * @brief Reads the header and metadata of an asset file without touching the payload, for the scan
@@ -55,6 +57,13 @@ class AssetCodec {
      * @return The payload bytes, or empty on failure
      */
     static std::vector<uint8_t> readRaptureAssetPayload(const std::filesystem::path &path);
+
+    /**
+     * @brief Reads the bytes the tool editing an asset keeps with it
+     * @param path The file to read
+     * @return The bytes, or empty if it has none or they cannot be read
+     */
+    static std::vector<uint8_t> readRaptureAssetToolData(const std::filesystem::path &path);
 };
 
 } // namespace Rapture

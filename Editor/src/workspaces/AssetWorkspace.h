@@ -5,6 +5,10 @@
 
 #include <rapture/assets/asset_manager/AssetCommon.h>
 
+#include <cstdint>
+#include <optional>
+#include <span>
+
 /**
  * @brief A workspace that exists for one asset, taken as it is opened.
  *
@@ -43,8 +47,9 @@ class AssetWorkspace : public Workspace {
 
     /**
      * @brief Writes the open asset back to its asset file
+     * @param toolData Bytes this workspace keeps in the file, empty optional to keep the ones it has
      */
-    void saveOpenAsset();
+    void saveOpenAsset(std::optional<std::span<const uint8_t>> toolData = std::nullopt);
 
   protected:
     Rapture::AssetHandle m_handle = Rapture::INVALID_ASSET_HANDLE;

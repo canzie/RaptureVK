@@ -25,7 +25,7 @@ namespace Rapture {
 static constexpr uint32_t MATERIAL_BLOB_MAGIC = 0x424D5052; // "RPMB", identifies the blob as a base material
 
 // Version packs major in the high 16 bits and minor in the low 16, matching the other asset blobs.
-static constexpr uint16_t MATERIAL_BLOB_VERSION_MAJOR = 2;
+static constexpr uint16_t MATERIAL_BLOB_VERSION_MAJOR = 3;
 static constexpr uint16_t MATERIAL_BLOB_VERSION_MINOR = 0;
 static constexpr uint32_t MATERIAL_BLOB_VERSION =
     (static_cast<uint32_t>(MATERIAL_BLOB_VERSION_MAJOR) << 16) | MATERIAL_BLOB_VERSION_MINOR;
@@ -69,7 +69,7 @@ std::mutex MaterialManager::s_instancesAwaitingTexturesMutex;
 std::vector<MaterialInstance *> MaterialManager::s_instancesAwaitingTextures;
 
 BaseMaterial::BaseMaterial(std::string name, GraphId graphId, MaterialGraph graph)
-    : m_name(std::move(name)), m_graphId(graphId), m_graph(std::move(graph))
+    : m_name(std::move(name)), m_graphId(graphId), m_graph(std::move(graph)), m_graphCompiled(graphId != INVALID_GRAPH_ID)
 {
     rebuildParameters();
 }
@@ -83,13 +83,28 @@ void BaseMaterial::rebuildParameters()
     }
 }
 
-bool BaseMaterial::setGraph(MaterialGraph graph)
+void BaseMaterial::setGraph(MaterialGraph graph)
 {
-    if (!MaterialManager::getSurfaceGraphManager().updateGraph(m_graphId, graph)) {
+    if (graph.serialize() == m_graph.serialize()) {
+        return;
+    }
+    m_graph = std::move(graph);
+    m_graphCompiled = false;
+}
+
+bool BaseMaterial::compileGraph()
+{
+    SurfaceGraphManager &graphs = MaterialManager::getSurfaceGraphManager();
+    if (m_graphId == INVALID_GRAPH_ID) {
+        m_graphId = graphs.registerGraph(m_graph);
+        m_graphCompiled = m_graphId != INVALID_GRAPH_ID;
+    } else {
+        m_graphCompiled = graphs.updateGraph(m_graphId, m_graph);
+    }
+    if (!m_graphCompiled) {
         return false;
     }
 
-    m_graph = std::move(graph);
     std::vector<CompiledParameter> previousParameters = std::move(m_parameters);
     rebuildParameters();
     MaterialManager::refreshInstancesOfBase(*this, previousParameters);
@@ -193,11 +208,9 @@ std::unique_ptr<BaseMaterial> BaseMaterial::deserialize(std::span<const uint8_t>
         return nullptr;
     }
 
-    // Recompile the graph to obtain a runtime id
     GraphId graphId = MaterialManager::getSurfaceGraphManager().registerGraph(*graph);
     if (graphId == INVALID_GRAPH_ID) {
-        RP_CORE_ERROR("Failed to recompile material graph for '{}'", name);
-        return nullptr;
+        RP_CORE_WARN("The graph of '{}' does not compile, its instances draw with the default material", name);
     }
 
     return std::make_unique<BaseMaterial>(std::move(name), graphId, std::move(*graph));

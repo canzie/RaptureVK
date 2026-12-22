@@ -23,10 +23,10 @@ std::optional<Amethyst::Color4> AssetWorkspace::tabIconColor() const
     return Amethyst::Color4(Asset_colorForType(metadata.assetType), 1.0f);
 }
 
-void AssetWorkspace::saveOpenAsset()
+void AssetWorkspace::saveOpenAsset(std::optional<std::span<const uint8_t>> toolData)
 {
     const Rapture::AssetMetadata &metadata = Rapture::AssetManager::getAssetMetadata(m_handle);
-    if (!Rapture::AssetManager::saveAsset(m_handle, metadata.assetPath.parent_path())) {
+    if (!Rapture::AssetManager::saveAsset(m_handle, metadata.assetPath.parent_path(), toolData)) {
         RP_ERROR("could not save '{}'", metadata.getName());
     }
 }

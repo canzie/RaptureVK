@@ -32,11 +32,13 @@ struct NodeDefinition {
     std::string description;
     std::vector<PinDef> inputs = {};
     std::vector<PinDef> outputs = {};
+    std::vector<PinDef> settings = {}; // values authored on the node that nothing can be wired into
     std::string variantLabel = {}; // what tells this node apart from its other variants
     std::vector<NodeTypeId> variants =
         {};                 // the node types doing this operation on other value types, itself included, empty when there are none
     bool parameter = false; // a named value an instance overrides
     bool constant = false;  // a value authored on the node, its input takes no connection
+    std::string typeName = {}; // what saved graphs call the type, unique in the set and never changed
 };
 
 /**
@@ -62,6 +64,13 @@ class NodeSet {
      * @return The definition, or nullptr if the set has no such type
      */
     const NodeDefinition *findDefinition(NodeTypeId type) const;
+
+    /**
+     * @brief Look up a node definition by the name saved graphs call its type
+     * @param typeName The type name
+     * @return The definition, or nullptr if the set has no such type
+     */
+    const NodeDefinition *findDefinitionByTypeName(std::string_view typeName) const;
 
     /**
      * @brief Every node definition of the set

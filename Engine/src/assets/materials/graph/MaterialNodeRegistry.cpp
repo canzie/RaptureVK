@@ -101,16 +101,28 @@ const MaterialNodeGlsl *MaterialNodeRegistry::findGlsl(NodeTypeId type)
     return it == s_glslByType.end() ? nullptr : &it->second;
 }
 
-void MaterialNodeRegistry::registerNode(NodeDefinition definition, std::vector<std::string> outputExpressions)
+void MaterialNodeRegistry::registerNode(NodeDefinition definition, std::vector<std::string> outputExpressions,
+                                        std::vector<std::string> suppliedInputs)
 {
     RP_ASSERT(definition.parameter || outputExpressions.size() == definition.outputs.size(),
               "material node '{}' needs one GLSL expression per output", definition.name);
+
+    for (size_t i = 0; i < definition.inputs.size(); ++i) {
+        [[maybe_unused]] const bool hasExpression = i < suppliedInputs.size() && !suppliedInputs[i].empty();
+        RP_ASSERT(definition.inputs[i].suppliedByNode == hasExpression,
+                  "material node '{}' needs a GLSL expression for exactly the inputs it supplies", definition.name);
+    }
 
     MaterialNodeGlsl glsl;
     for (const std::string &expression : outputExpressions) {
         Graph_scanRequiredInputs(expression, glsl.requiredInputs);
     }
+    for (const std::string &expression : suppliedInputs) {
+        Graph_scanRequiredInputs(expression, glsl.requiredInputs);
+    }
     glsl.outputExpressions = std::move(outputExpressions);
+    glsl.suppliedInputs = std::move(suppliedInputs);
+    definition.typeName = MaterialNode_typeName(definition.type);
 
     s_glslByType[definition.type] = std::move(glsl);
     s_nodeSet.registerNode(std::move(definition));
@@ -261,8 +273,60 @@ static void s_registerInputNodes()
                                        {"horizontalFacingAngle({$worldNormal})"});
 }
 
+/**
+ * @brief Register a node sampling the texture its settings pick or describe, at the mesh's texture coordinate unless wired
+ */
+static void s_registerOwnTextureNode(MaterialNodeType type, const std::string &name, const std::string &description,
+                                     std::vector<PinDef> settings)
+{
+    MaterialNodeRegistry::registerNode(
+        {.type = type,
+         .name = name,
+         .category = MNC_TEXTURE,
+         .description = description,
+         .inputs = {{.name = "UV", .type = PinType::VEC2, .suppliedByNode = true}},
+         .outputs = {{"Color", PinType::VEC3}, {"Alpha", PinType::FLOAT}},
+         .settings = std::move(settings)},
+        {"texture(u_textures[nonuniformEXT({texture})], {UV}).rgb", "texture(u_textures[nonuniformEXT({texture})], {UV}).a"},
+        {"{$uv}"});
+}
+
+static PinDef s_makeFloatSetting(const std::string &name, float defaultValue, float min, float max)
+{
+    return {.name = name, .type = PinType::FLOAT, .defaultValue = defaultValue, .min = PinValue(min), .max = PinValue(max)};
+}
+
+static PinDef s_makeIntSetting(const std::string &name, int defaultValue, int min, int max)
+{
+    return {.name = name, .type = PinType::INT, .defaultValue = defaultValue, .min = PinValue(min), .max = PinValue(max)};
+}
+
+/**
+ * @brief The settings of layered noise, in the order its generators take them
+ * @param shapeSettings The settings of one noise's own, placed before the seed
+ */
+static std::vector<PinDef> s_makeLayeredNoiseSettings(const std::vector<PinDef> &shapeSettings)
+{
+    std::vector<PinDef> settings = {s_makeIntSetting("Octaves", 4, 1, 8), s_makeFloatSetting("Persistence", 0.5f, 0.1f, 1.0f),
+                                    s_makeFloatSetting("Lacunarity", 2.0f, 1.0f, 4.0f),
+                                    s_makeFloatSetting("Scale", 4.0f, 0.5f, 32.0f)};
+    settings.insert(settings.end(), shapeSettings.begin(), shapeSettings.end());
+    settings.push_back(s_makeIntSetting("Seed", 42, 0, 65535));
+    return settings;
+}
+
 static void s_registerTextureNodes()
 {
+    s_registerOwnTextureNode(MNT_IMAGE, "Image", "A texture asset, read at a coordinate", {{"Texture", PinType::TEXTURE}});
+    s_registerOwnTextureNode(MNT_TEXTURE_WHITE_NOISE, "White Noise", "A random value per texel",
+                             {s_makeIntSetting("Seed", 42, 0, 65535)});
+    s_registerOwnTextureNode(MNT_TEXTURE_PERLIN, "Perlin Noise", "Smooth gradient noise", s_makeLayeredNoiseSettings({}));
+    s_registerOwnTextureNode(MNT_TEXTURE_SIMPLEX, "Simplex Noise", "Smooth noise without a grid's direction",
+                             s_makeLayeredNoiseSettings({}));
+    s_registerOwnTextureNode(MNT_TEXTURE_RIDGED, "Ridged Noise", "Noise folded into sharp ridges",
+                             s_makeLayeredNoiseSettings({s_makeFloatSetting("Ridge Sharpness", 2.0f, 0.1f, 4.0f),
+                                                         s_makeFloatSetting("Amplitude", 1.0f, 0.1f, 5.0f)}));
+
     MaterialNodeRegistry::registerNode({.type = MNT_TEXTURE_SAMPLE,
                                         .name = "Texture Sample",
                                         .category = MNC_TEXTURE,

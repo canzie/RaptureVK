@@ -736,7 +736,8 @@ bool AssetManagerEditor::updateAsset(AssetHandle handle, std::unique_ptr<Asset> 
     return true;
 }
 
-bool AssetManagerEditor::saveAsset(AssetHandle handle, const std::filesystem::path &folder)
+bool AssetManagerEditor::saveAsset(AssetHandle handle, const std::filesystem::path &folder,
+                                   std::optional<std::span<const uint8_t>> toolData)
 {
     AssetSlot *slot = m_assets.find(handle);
     if (slot == nullptr || slot->asset == nullptr) {
@@ -753,25 +754,34 @@ bool AssetManagerEditor::saveAsset(AssetHandle handle, const std::filesystem::pa
 
     if (metadata.assetPath.empty()) {
         metadata.storageType = AssetStorageType::DISK;
-        writeRaptureAssetFile(handle, folder, metadata, payload);
+        writeRaptureAssetFile(handle, folder, metadata, payload, toolData);
         return !metadata.assetPath.empty();
     }
 
-    if (!AssetCodec::writeRaptureAsset(metadata.assetPath, handle, metadata, payload)) {
+    if (!AssetCodec::writeRaptureAsset(metadata.assetPath, handle, metadata, payload, toolData)) {
         RP_CORE_ERROR("Failed to write asset file for '{}'", metadata.getName());
         return false;
     }
     return true;
 }
 
+std::vector<uint8_t> AssetManagerEditor::readToolData(AssetHandle handle) const
+{
+    const AssetSlot *slot = m_assets.find(handle);
+    if (slot == nullptr || slot->metadata->assetPath.empty()) {
+        return {};
+    }
+    return AssetCodec::readRaptureAssetToolData(slot->metadata->assetPath);
+}
+
 void AssetManagerEditor::writeRaptureAssetFile(AssetHandle handle, const std::filesystem::path &folder, AssetMetadata &metadata,
-                                               std::span<const uint8_t> payload)
+                                               std::span<const uint8_t> payload, std::optional<std::span<const uint8_t>> toolData)
 {
     // The display name keeps its spaces, the on-disk file name does not
     std::string fileName = metadata.getName();
     std::replace(fileName.begin(), fileName.end(), ' ', '_');
     std::filesystem::path output = folder / (fileName + std::string(AssetRegistry::fileExtension(metadata.assetType)));
-    if (AssetCodec::writeRaptureAsset(output, handle, metadata, payload)) {
+    if (AssetCodec::writeRaptureAsset(output, handle, metadata, payload, toolData)) {
         metadata.assetPath = output;
         m_pathIndex[s_hashPath(output)] = handle;
     } else {

@@ -633,3 +633,62 @@ TEST_F(MaterialGraphCompilerTest, RejectsAnOutputNodeOfTheWrongType)
     EXPECT_FALSE(result.success);
     EXPECT_TRUE(hasDiagnostic(result, MaterialCompilerDiagnosticLevel::ERROR, 1));
 }
+
+TEST_F(MaterialGraphCompilerTest, SamplesAnImageAtTheMeshCoordinateUntilItsCoordinateIsWired)
+{
+    MaterialGraph graph = makeGraphWithSink("Image");
+    graph.nodes.push_back({.id = 1, .type = Rapture::MNT_IMAGE, .settingValues = {Rapture::PinValue(Rapture::AssetHandle(77))}});
+    graph.connections = {{1, 0, SINK_ID, SINK_PIN_ALBEDO}};
+
+    CompileResult result = compileGraph(graph);
+    ASSERT_TRUE(result.success);
+    ASSERT_EQ(result.textureSlots.size(), 1u);
+    EXPECT_EQ(result.textureSlots[0].texture, Rapture::AssetHandle(77));
+    EXPECT_EQ(result.textureSlots[0].noiseNodeId, Rapture::INVALID_GRAPH_NODE_ID);
+    const std::string unwired = result.functions[0].glslBody;
+    EXPECT_NE(unwired.find("texture(u_textures"), std::string::npos);
+    EXPECT_EQ(unwired.find('{'), std::string::npos);
+
+    graph.nodes.push_back({.id = 2, .type = Rapture::MNT_CONSTANT_VEC2, .inputValues = {Rapture::PinValue(glm::vec2(0.5f))}});
+    graph.connections.push_back({2, 0, 1, 0});
+    CompileResult wired = compileGraph(graph);
+    ASSERT_TRUE(wired.success);
+    EXPECT_NE(wired.functions[0].glslBody, unwired);
+}
+
+TEST_F(MaterialGraphCompilerTest, RejectsALiveImageWithoutATexture)
+{
+    MaterialGraph graph = makeGraphWithSink("EmptyImage");
+    graph.nodes.push_back({.id = 1, .type = Rapture::MNT_IMAGE});
+    EXPECT_TRUE(compileGraph(graph).success);
+
+    graph.connections = {{1, 0, SINK_ID, SINK_PIN_ALBEDO}};
+    CompileResult result = compileGraph(graph);
+    EXPECT_FALSE(result.success);
+    EXPECT_TRUE(hasDiagnostic(result, MaterialCompilerDiagnosticLevel::ERROR, 1));
+}
+
+TEST_F(MaterialGraphCompilerTest, NamesTheNoiseNodeWhoseTextureASlotTakes)
+{
+    MaterialGraph graph = makeGraphWithSink("Noise");
+    graph.nodes.push_back({.id = 5, .type = Rapture::MNT_TEXTURE_RIDGED});
+    graph.nodes.push_back({.id = 6, .type = Rapture::MNT_TEXTURE_PERLIN});
+    graph.connections = {{5, 1, SINK_ID, SINK_PIN_ROUGHNESS}};
+
+    CompileResult result = compileGraph(graph);
+    ASSERT_TRUE(result.success);
+    ASSERT_EQ(result.textureSlots.size(), 1u);
+    EXPECT_EQ(result.textureSlots[0].noiseNodeId, 5u);
+}
+
+TEST_F(MaterialGraphCompilerTest, RejectsMoreNodesThanAGraphMayHold)
+{
+    MaterialGraph graph = makeGraphWithSink("Full");
+    for (uint32_t id = SINK_ID + 1; graph.nodes.size() < Rapture::MAX_GRAPH_NODES; ++id) {
+        graph.nodes.push_back({.id = id, .type = Rapture::MNT_CONSTANT_FLOAT});
+    }
+    EXPECT_TRUE(compileGraph(graph).success);
+
+    graph.nodes.push_back({.id = UINT32_MAX - 1, .type = Rapture::MNT_CONSTANT_FLOAT});
+    EXPECT_FALSE(compileGraph(graph).success);
+}

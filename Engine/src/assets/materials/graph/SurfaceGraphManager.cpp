@@ -10,6 +10,7 @@
 #include "assets/materials/MaterialPipelineManager.h"
 #include <rapture/assets/materials/graph/GraphDomain.h>
 #include <rapture/assets/materials/graph/MaterialGraphTypes.h>
+#include <rapture/assets/materials/graph/NoiseNodeTexture.h>
 #include <rapture/core/utils/Log.h>
 #include <rapture/core/utils/rp_assert.h>
 
@@ -39,6 +40,26 @@ SurfaceGraphManager::SurfaceGraphManager(MaterialPipelineManager &pipelines) : m
     GraphDomainRegistry::registerBuiltins();
 }
 
+std::vector<Ref<ATexture>> SurfaceGraphManager::generateNoiseTextures(const MaterialGraph &graph, CompileResult &result)
+{
+    std::vector<Ref<ATexture>> textures;
+    for (GraphTextureSlot &slot : result.textureSlots) {
+        if (slot.noiseNodeId == INVALID_GRAPH_NODE_ID) {
+            continue;
+        }
+        const GraphNode *node = graph.findNode(slot.noiseNodeId);
+        NoiseNodeTexture noise(node->type);
+        if (!noise.generate(node->settingValues)) {
+            RP_CORE_ERROR("Surface graph '{}' could not generate the noise of node {}", graph.name, node->id);
+            continue;
+        }
+        Ref<ATexture> texture = noise.getTexture();
+        slot.texture = texture.get()->handle();
+        textures.push_back(std::move(texture));
+    }
+    return textures;
+}
+
 GraphId SurfaceGraphManager::registerGraph(const MaterialGraph &graph)
 {
     CompileResult result = m_compiler.compile(graph);
@@ -47,6 +68,7 @@ GraphId SurfaceGraphManager::registerGraph(const MaterialGraph &graph)
     if (!result.success) {
         return INVALID_GRAPH_ID;
     }
+    std::vector<Ref<ATexture>> noiseTextures = generateNoiseTextures(graph, result);
 
     GraphId graphId = 0;
     {
@@ -58,6 +80,7 @@ GraphId SurfaceGraphManager::registerGraph(const MaterialGraph &graph)
         graphId = static_cast<GraphId>(m_graphs.size());
         result.graphId = graphId;
         m_graphs.push_back(std::move(result));
+        m_noiseTextures.push_back(std::move(noiseTextures));
     }
 
     requestPipelines(graphId);
@@ -72,6 +95,7 @@ bool SurfaceGraphManager::updateGraph(GraphId graphId, const MaterialGraph &grap
     if (!result.success) {
         return false;
     }
+    std::vector<Ref<ATexture>> noiseTextures = generateNoiseTextures(graph, result);
 
     {
         std::unique_lock lock(m_mutex);
@@ -81,6 +105,7 @@ bool SurfaceGraphManager::updateGraph(GraphId graphId, const MaterialGraph &grap
         }
         result.graphId = graphId;
         m_graphs[graphId] = std::move(result);
+        std::swap(m_noiseTextures[graphId], noiseTextures);
     }
 
     m_pipelines.retirePipelines(graphId);

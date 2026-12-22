@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <type_traits>
 
 #include <glm/glm.hpp>
@@ -76,6 +77,7 @@ struct PinDef {
     PinValue defaultValue{};                    // the value of an input pin nothing is wired into or authored on
     std::optional<PinValue> min = std::nullopt; // lowest value an authored input takes, component by component
     std::optional<PinValue> max = std::nullopt; // highest value an authored input takes, component by component
+    bool suppliedByNode = false;                // the node has a value of its own for it, so it is wired or left alone
 };
 
 /**
@@ -84,6 +86,20 @@ struct PinDef {
  * @return The component count, 1 to 4
  */
 uint32_t Graph_pinTypeComponents(PinType type);
+
+/**
+ * @brief Stable serialization name of a pin type
+ * @param type The pin type
+ * @return The enum spelling of the type
+ */
+const char *Graph_pinTypeName(PinType type);
+
+/**
+ * @brief Resolve a pin type from its serialization name
+ * @param name The enum spelling to look up
+ * @return The matching type, or empty when the name is unknown
+ */
+std::optional<PinType> Graph_pinTypeFromName(std::string_view name);
 
 /**
  * @brief Whether two values hold the same thing for a pin type, reading only the components that type has

@@ -21,7 +21,7 @@ namespace Rapture {
  *
  * Stamped into the generated file so stale or incompatible output can be detected.
  */
-constexpr uint32_t MATERIAL_GRAPH_COMPILER_VERSION = 6;
+constexpr uint32_t MATERIAL_GRAPH_COMPILER_VERSION = 7;
 
 /**
  * @brief Severity of a compile diagnostic, ordered least to most severe
@@ -91,6 +91,7 @@ struct CompiledParameter {
 struct GraphTextureSlot {
     GraphBufferOffset offset = 0;
     AssetHandle texture = INVALID_ASSET_HANDLE;
+    uint32_t noiseNodeId = INVALID_GRAPH_NODE_ID; // the noise node whose generated texture goes here, if any
 };
 
 /**
