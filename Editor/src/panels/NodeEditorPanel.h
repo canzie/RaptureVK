@@ -193,6 +193,7 @@ class NodeEditorPanel : public Panel {
     struct NodeTexture {
         Rapture::Ref<Rapture::ATexture> texture;
         Amethyst::ImageLabel *preview = nullptr;
+        Amethyst::AmTextureId previewImage = Amethyst::AM_INVALID_TEXTURE; // what the UI draws the texture by
         std::unique_ptr<Rapture::NoiseNodeTexture> noise; // set on a noise node
     };
 
@@ -228,6 +229,13 @@ class NodeEditorPanel : public Panel {
      * @param texture The texture
      */
     void showNodeTexture(uint32_t nodeId, Rapture::Ref<Rapture::ATexture> texture);
+
+    /**
+     * @brief Drops the texture of a node, handing its preview image back to the UI
+     * @param nodeId The node, doing nothing if it samples none
+     */
+    void releaseNodeTexture(uint32_t nodeId);
+    void releaseAllNodeTextures(void);
 
     /**
      * @brief Records which parameter is shown as the selection, leaving the node selection as it is

@@ -44,12 +44,15 @@ NodeEditorPanel::NodeEditorPanel(const WorkspaceContext &context, Rapture::Asset
     Rapture::GraphDomainRegistry::registerBuiltins();
 }
 
-NodeEditorPanel::~NodeEditorPanel() = default;
+NodeEditorPanel::~NodeEditorPanel()
+{
+    releaseAllNodeTextures();
+}
 
 void NodeEditorPanel::onRootDestroyed()
 {
     m_graphEditor.reset();
-    m_nodeTextures.clear();
+    releaseAllNodeTextures();
 }
 
 void NodeEditorPanel::build(Amethyst::UIScope &scope)
@@ -70,7 +73,7 @@ void NodeEditorPanel::build(Amethyst::UIScope &scope)
                                                               });
     m_graphEditor->onBuildNodeContent = [this](uint32_t nodeId) { addTexturePreview(nodeId); };
     m_graphEditor->onNodeValuesSet = [this](uint32_t nodeId) { refreshNodeTexture(nodeId); };
-    m_graphEditor->onNodeRemoved = [this](uint32_t nodeId) { m_nodeTextures.erase(nodeId); };
+    m_graphEditor->onNodeRemoved = [this](uint32_t nodeId) { releaseNodeTexture(nodeId); };
     m_primaryNodeConn = m_graphEditor->onPrimaryNodeChanged().connect([this](uint32_t nodeId) {
         // a parameter node has nothing of its own to show, so selecting one selects the parameter it reads
         setSelectedParameter(m_graphEditor->getNodeParameter(nodeId));
@@ -220,9 +223,29 @@ void NodeEditorPanel::showNodeTexture(uint32_t nodeId, Rapture::Ref<Rapture::ATe
 {
     NodeTexture &nodeTexture = m_nodeTextures.at(nodeId);
     Rapture::Texture *gpuTexture = texture.operator->();
+    // a noise node draws new settings into the texture it already has, so its image is kept
+    if (gpuTexture != nodeTexture.texture.operator->()) {
+        m_context.editor->textures->unregisterTexture(nodeTexture.previewImage);
+        nodeTexture.previewImage = m_context.editor->textures->registerTexture(gpuTexture);
+    }
     nodeTexture.texture = std::move(texture);
-    if (gpuTexture != nullptr) {
-        nodeTexture.preview->setImage(m_context.editor->textures->registerTexture(gpuTexture));
+    nodeTexture.preview->setImage(nodeTexture.previewImage);
+}
+
+void NodeEditorPanel::releaseNodeTexture(uint32_t nodeId)
+{
+    auto it = m_nodeTextures.find(nodeId);
+    if (it == m_nodeTextures.end()) {
+        return;
+    }
+    m_context.editor->textures->unregisterTexture(it->second.previewImage);
+    m_nodeTextures.erase(it);
+}
+
+void NodeEditorPanel::releaseAllNodeTextures()
+{
+    while (!m_nodeTextures.empty()) {
+        releaseNodeTexture(m_nodeTextures.begin()->first);
     }
 }
 
