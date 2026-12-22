@@ -64,15 +64,6 @@ struct SurfaceInputs {
     uint flags;
 };
 
-// Terrain has no vertex attributes, so it carries no tangent frame and no mesh uv
-struct TerrainInputs {
-    vec2 uv;                  // global terrain uv, 0..1 across the whole terrain
-    vec3 worldPos;
-    vec3 worldNormal;         // derived from the heightmap, not normalized
-    float normalizedHeight;   // 0 at the terrain's lowest point, 1 at its highest
-    float curvature;          // heightmap laplacian, positive concave, negative convex
-};
-
 // ============================================================================
 // Helpers
 // ============================================================================
@@ -120,8 +111,7 @@ vec4 triplanarSample(sampler2D tex, vec3 worldPos, vec3 normal, float scale, flo
          + texture(tex, worldPos.xy * scale) * w.z;
 }
 
-// Triplanar tangent-space normal map, whiteout blended into world space. Needs no tangent frame,
-// which is what makes it the only normal mapping terrain can express.
+// Triplanar tangent-space normal map, whiteout blended into world space. Needs no tangent frame.
 vec3 triplanarNormal(sampler2D tex, vec3 worldPos, vec3 normal, float scale, float sharpness) {
     vec3 n = normalize(normal);
     vec3 w = triplanarWeights(n, sharpness);

@@ -33,8 +33,7 @@ class TerrainDrawList {
         glm::vec3 origin{0.0f};
         uint32_t firstPatch = 0;
         uint32_t patchCount = 0;
-        GraphId materialGraphId = INVALID_GRAPH_ID;
-        uint32_t materialIndex = UINT32_MAX;
+        GraphSetId materialGraphSetId = INVALID_GRAPH_SET_ID;
     };
 
   public:

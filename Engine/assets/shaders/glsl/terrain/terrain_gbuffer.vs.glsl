@@ -17,10 +17,6 @@ layout(push_constant) uniform TerrainPushConstants {
     uint cameraSlotIndex;
     uint terrainInfoBufferIndex;
     uint patchBufferIndex;
-    uint materialIndex;
-    uint padding0;
-    uint padding1;
-    uint padding2;
     vec4 origin;
     vec4 lodOrigin;
 } pc;

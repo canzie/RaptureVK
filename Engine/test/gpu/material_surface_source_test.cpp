@@ -14,6 +14,7 @@
 #include <fstream>
 #include <string>
 #include <string_view>
+#include <vector>
 
 class MaterialSurfaceSource : public WindowlessGpuTest {
   protected:
@@ -102,11 +103,6 @@ TEST_F(MaterialSurfaceSource, GridBaseCompilesForEveryPass)
     expectEveryPassCompiles(Rapture::RE_GRID_MATERIAL);
 }
 
-TEST_F(MaterialSurfaceSource, TerrainBaseCompilesForEveryPass)
-{
-    expectEveryPassCompiles(Rapture::RE_TERRAIN_MATERIAL);
-}
-
 TEST_F(MaterialSurfaceSource, NamesTheFunctionByThePassNotTheGraph)
 {
     Rapture::GraphId graphId = graphIdOfBase(Rapture::RE_GLTF_BASE_MATERIAL);
@@ -122,4 +118,36 @@ TEST_F(MaterialSurfaceSource, IsEmptyForAnUnknownGraph)
 {
     Rapture::SurfaceGraphManager &graphs = Rapture::MaterialManager::getSurfaceGraphManager();
     EXPECT_TRUE(graphs.getMaterialSurfaceSource(Rapture::INVALID_GRAPH_ID, Rapture::GP_GBUFFER).empty());
+}
+
+TEST_F(MaterialSurfaceSource, SwitchSourceDispatchesEveryGraphAndRunsTheLastForAnUnknownId)
+{
+    Rapture::GraphId gltf = graphIdOfBase(Rapture::RE_GLTF_BASE_MATERIAL);
+    Rapture::GraphId grid = graphIdOfBase(Rapture::RE_GRID_MATERIAL);
+    ASSERT_NE(gltf, Rapture::INVALID_GRAPH_ID);
+    ASSERT_NE(grid, Rapture::INVALID_GRAPH_ID);
+
+    std::vector<Rapture::GraphId> graphIds{gltf, grid};
+    std::string source =
+        Rapture::MaterialManager::getSurfaceGraphManager().getMaterialSurfaceSwitchSource(graphIds, Rapture::GP_GBUFFER);
+    ASSERT_FALSE(source.empty());
+
+    std::string gltfName = "evalMaterialSurface_" + std::to_string(gltf);
+    std::string gridName = "evalMaterialSurface_" + std::to_string(grid);
+    EXPECT_NE(source.find("SurfaceData " + gltfName + "(SurfaceInputs si, uint base){\n"), std::string::npos) << source;
+    EXPECT_NE(source.find("SurfaceData " + gridName + "(SurfaceInputs si, uint base){\n"), std::string::npos) << source;
+    EXPECT_NE(source.find("SurfaceData evalMaterialSurface(uint graphId, SurfaceInputs si, uint base){\n"), std::string::npos) << source;
+    EXPECT_NE(source.find("case " + std::to_string(gltf) + "u: return " + gltfName + "(si, base);\n"), std::string::npos) << source;
+    EXPECT_NE(source.find("default:\ncase " + std::to_string(grid) + "u: return " + gridName + "(si, base);\n"), std::string::npos)
+        << source;
+    EXPECT_EQ(source.find("struct SurfaceData"), source.rfind("struct SurfaceData")) << source;
+}
+
+TEST_F(MaterialSurfaceSource, SwitchSourceIsEmptyWithoutGraphsOrWithAnUnknownOne)
+{
+    Rapture::SurfaceGraphManager &graphs = Rapture::MaterialManager::getSurfaceGraphManager();
+    EXPECT_TRUE(graphs.getMaterialSurfaceSwitchSource({}, Rapture::GP_GBUFFER).empty());
+
+    std::vector<Rapture::GraphId> graphIds{graphIdOfBase(Rapture::RE_DEFAULT_MATERIAL), Rapture::INVALID_GRAPH_ID};
+    EXPECT_TRUE(graphs.getMaterialSurfaceSwitchSource(graphIds, Rapture::GP_GBUFFER).empty());
 }

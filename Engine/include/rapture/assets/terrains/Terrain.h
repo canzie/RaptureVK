@@ -3,10 +3,12 @@
 
 #include <rapture/assets/asset_manager/AssetCommon.h>
 #include <rapture/assets/materials/AMaterialInstance.h>
+#include <rapture/assets/materials/graph/MaterialGraphTypes.h>
 #include <rapture/core/utils/Ref.h>
 
 #include <glm/glm.hpp>
 
+#include <array>
 #include <cstdint>
 #include <filesystem>
 #include <memory>
@@ -44,12 +46,41 @@ struct TerrainLayout {
 };
 
 /**
- * @brief One tile's height samples, quantised over the tile's own height range
+ * @brief How many surface layers a terrain can have, every layer id is below it
+ */
+constexpr uint32_t TERRAIN_MAX_SURFACE_LAYERS = 256;
+
+/**
+ * @brief How many surface layers one control texel blends
+ */
+constexpr uint32_t TERRAIN_CONTROL_TEXEL_LAYERS = 4;
+
+/**
+ * @brief The surface layers covering one height sample and how much of it each covers
+ */
+struct TerrainControlTexel {
+    std::array<uint8_t, TERRAIN_CONTROL_TEXEL_LAYERS> layerIds{};
+    std::array<uint8_t, TERRAIN_CONTROL_TEXEL_LAYERS> weights{}; ///< sum to 255, strongest first
+
+    bool operator==(const TerrainControlTexel &other) const = default;
+};
+
+/**
+ * @brief One tile's height samples, quantised over the tile's own height range, and its control texel per sample
  */
 struct TerrainTile {
-    std::vector<uint16_t> heights; ///< row major, samples per tile side squared
+    std::vector<uint16_t> heights;            ///< row major, samples per tile side squared
+    std::vector<TerrainControlTexel> control; ///< row major like heights, empty is covered by layer 0
     float minHeight;
     float maxHeight;
+};
+
+/**
+ * @brief One surface type a terrain is painted with
+ */
+struct TerrainSurfaceLayer {
+    AssetHandle materialHandle = INVALID_ASSET_HANDLE;
+    Ref<AMaterialInstance> material;
 };
 
 /**
@@ -62,7 +93,7 @@ struct TerrainHeightmap {
 };
 
 /**
- * @brief A heightfield terrain, its height samples and the material it is shaded with
+ * @brief A heightfield terrain, its height samples and the surface layers painted over it
  *
  * Heights are relative to the terrain's own origin, the ground spans from the origin along +X and +Z.
  */
@@ -72,9 +103,9 @@ class Terrain {
      * @brief Builds a terrain from tiles that are already quantised
      * @param layout How the tiles are laid out, tile count must match it
      * @param tiles The tiles, row major over the tile grid
-     * @param material The material instance the terrain is shaded with
+     * @param surfaceLayers The material instance of every surface layer, the control texels' layer ids index it
      */
-    Terrain(const TerrainLayout &layout, std::vector<TerrainTile> tiles, AssetHandle material);
+    Terrain(const TerrainLayout &layout, std::vector<TerrainTile> tiles, std::vector<AssetHandle> surfaceLayers);
     ~Terrain();
 
     Terrain(const Terrain &) = delete;
@@ -84,7 +115,7 @@ class Terrain {
      * @brief Builds a terrain at one height everywhere
      * @param layout How the terrain is laid out
      * @param height The height of every sample
-     * @param material The material instance the terrain is shaded with
+     * @param material The material instance of the one surface layer covering the terrain
      * @return The terrain
      */
     static std::unique_ptr<Terrain> createFlat(const TerrainLayout &layout, float height, AssetHandle material);
@@ -100,7 +131,7 @@ class Terrain {
      * @param sampleSpacing Distance between neighbouring samples
      * @param minHeight Height a heightmap value of zero maps to
      * @param maxHeight Height a heightmap value of one maps to
-     * @param material The material instance the terrain is shaded with
+     * @param material The material instance of the one surface layer covering the terrain
      * @return The terrain, or nullptr if the heightmap is empty
      */
     static std::unique_ptr<Terrain> createFromHeightmap(const TerrainHeightmap &heightmap, uint32_t tileQuads, float sampleSpacing,
@@ -127,14 +158,43 @@ class Terrain {
     float getMinHeight() const { return m_minHeight; }
     float getMaxHeight() const { return m_maxHeight; }
 
-    AssetHandle getMaterialHandle() const { return m_materialHandle; }
-    const Ref<AMaterialInstance> &getMaterial() const { return m_material; }
+    std::span<const TerrainSurfaceLayer> getSurfaceLayers() const { return m_surfaceLayers; }
+    GraphSetId getMaterialGraphSetId() const { return m_materialGraphSetId; }
 
     /**
-     * @brief Changes the material instance the terrain is shaded with
-     * @param material The material instance asset
+     * @brief Replaces the surface layers, the control texels keep their layer ids
+     * @param surfaceLayers The material instance of every layer, at most TERRAIN_MAX_SURFACE_LAYERS, a handle that is not a
+     * material instance becomes the default material
      */
-    void setMaterial(AssetHandle material);
+    void setSurfaceLayers(std::vector<AssetHandle> surfaceLayers);
+
+    /**
+     * @brief The control texel of one sample of the whole terrain
+     * @param x Sample column, clamped to the terrain
+     * @param z Sample row, clamped to the terrain
+     * @return The control texel
+     */
+    TerrainControlTexel getControlTexelAtSample(uint32_t x, uint32_t z) const;
+
+    /**
+     * @brief Changes the control texel of one sample, shown once uploadControlChanges runs
+     * @param x Sample column, clamped to the terrain
+     * @param z Sample row, clamped to the terrain
+     * @param texel The new control texel
+     */
+    void setControlTexelAtSample(uint32_t x, uint32_t z, const TerrainControlTexel &texel);
+
+    /**
+     * @brief Uploads every tile whose control texels changed since the last upload
+     */
+    void uploadControlChanges();
+
+    /**
+     * @brief Reduces per layer weights to a control texel, keeping the strongest layers
+     * @param layerWeights The weight of every surface layer at one sample, indexed by layer id
+     * @return The control texel, covered by layer 0 when every weight is zero
+     */
+    static TerrainControlTexel cookControlTexel(std::span<const float> layerWeights);
 
     const TerrainLodTree &getLodTree() const { return *m_lodTree; }
     TerrainGpuResources &getGpuResources() { return *m_gpuResources; }
@@ -158,8 +218,9 @@ class Terrain {
     float m_minHeight = 0.0f;
     float m_maxHeight = 0.0f;
 
-    AssetHandle m_materialHandle = INVALID_ASSET_HANDLE;
-    Ref<AMaterialInstance> m_material;
+    std::vector<TerrainSurfaceLayer> m_surfaceLayers;
+    GraphSetId m_materialGraphSetId = INVALID_GRAPH_SET_ID;
+    std::vector<bool> m_controlChangedOfTile;
 
     std::unique_ptr<TerrainLodTree> m_lodTree;
     std::unique_ptr<TerrainGpuResources> m_gpuResources;

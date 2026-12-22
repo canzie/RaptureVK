@@ -99,6 +99,7 @@ TEST_F(MaterialGraphCompilerTest, EmitsTheExpectedFunctionForEveryPass)
                                         "surf.specular=0.04;\n"
                                         "surf.emission=vec4(1.0, 1.0, 1.0, 1.0);\n"
                                         "surf.emissiveStrength=0.0;\n"
+                                        "surf.height=0.5;\n"
                                         "surf.shadingModelId=SM_OPENPBR_STANDARD;\n"
                                         "return surf;\n";
     EXPECT_EQ(result.functions[Rapture::GP_GBUFFER].glslBody, expectedGbuffer);
@@ -510,34 +511,6 @@ TEST_F(MaterialGraphCompilerTest, EmitsTheSameGlslForGraphsThatDifferOnlyInName)
         EXPECT_EQ(namedResult.functions[pass].glslBody.find("my"), std::string::npos);
         EXPECT_EQ(namedResult.functions[pass].glslBody.find("userTyped"), std::string::npos);
     }
-}
-
-TEST_F(MaterialGraphCompilerTest, CompilesATerrainGraphAgainstTheTerrainInputs)
-{
-    MaterialGraph graph = makeGraphWithSink("Terrain");
-    graph.domain = Rapture::GD_TERRAIN;
-    graph.nodes.push_back({.id = 1, .type = GN::TERRAIN_CURVATURE});
-    graph.connections = {{1, 0, SINK_ID, SINK_PIN_ROUGHNESS}};
-
-    CompileResult result = compileGraph(graph);
-    ASSERT_TRUE(result.success);
-    EXPECT_EQ(result.domain, Rapture::GD_TERRAIN);
-
-    const std::string &glsl = result.functions[Rapture::GP_GBUFFER].glslBody;
-    EXPECT_EQ(glsl.rfind("TerrainSurfaceData surf;\n", 0), 0u) << glsl;
-    EXPECT_NE(glsl.find("float _n0=si.curvature;"), std::string::npos) << glsl;
-    EXPECT_NE(glsl.find("surf.roughness=_n0;"), std::string::npos) << glsl;
-}
-
-TEST_F(MaterialGraphCompilerTest, RejectsANodeReadingAnInputItsDomainDoesNotProvide)
-{
-    MaterialGraph graph = makeGraphWithSink("WrongDomain");
-    graph.nodes.push_back({.id = 1, .type = GN::TERRAIN_HEIGHT});
-    graph.connections = {{1, 0, SINK_ID, SINK_PIN_ROUGHNESS}};
-
-    CompileResult result = compileGraph(graph);
-    EXPECT_FALSE(result.success);
-    EXPECT_TRUE(hasDiagnostic(result, MaterialCompilerDiagnosticLevel::ERROR, 1));
 }
 
 TEST_F(MaterialGraphCompilerTest, RejectsATexturePinWithNoTextureWiredOrSet)

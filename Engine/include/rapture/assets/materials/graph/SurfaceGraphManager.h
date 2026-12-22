@@ -3,6 +3,7 @@
 
 #include <cstdint>
 #include <shared_mutex>
+#include <span>
 #include <string>
 #include <string_view>
 #include <rapture/assets/asset_manager/Asset.h>
@@ -26,7 +27,7 @@ constexpr std::string_view MATERIAL_SURFACE_INCLUDE = "MaterialSurface.glsl";
 constexpr uint32_t MAX_GRAPHS = 4096;
 
 /**
- * @brief Owns compiled surface graphs and requests their pipelines
+ * @brief Owns compiled surface graphs and the graph sets one pipeline switches between, and requests their pipelines
  */
 class SurfaceGraphManager {
   public:
@@ -66,6 +67,34 @@ class SurfaceGraphManager {
     std::string getMaterialSurfaceSource(GraphId graphId, GraphPass pass) const;
 
     /**
+     * @brief The GLSL of one pass switching between several graphs: the pass output struct, every graph's function, and
+     * the pass function taking the graph id to run
+     * @param graphIds The graphs to emit, an id outside them runs the last one
+     * @param pass The pass to emit
+     * @return The source, or empty if any id is unknown or there are none
+     */
+    std::string getMaterialSurfaceSwitchSource(std::span<const GraphId> graphIds, GraphPass pass) const;
+
+    /**
+     * @brief Create an empty graph set, which has no pipelines until it has graphs
+     * @return The graph set id
+     */
+    GraphSetId createGraphSet();
+
+    /**
+     * @brief Change the graphs of a set and request its pipelines when they differ
+     * @param graphSetId The graph set to change
+     * @param graphIds The graphs, all of one domain, in any order and with repeats
+     */
+    void setGraphSetMembers(GraphSetId graphSetId, std::vector<GraphId> graphIds);
+
+    /**
+     * @brief Destroy a graph set and its pipelines, its id can be handed out again
+     * @param graphSetId The graph set to destroy
+     */
+    void destroyGraphSet(GraphSetId graphSetId);
+
+    /**
      * @brief Default instance pool a graph expects, for seeding a MaterialInstance
      * @param graphId The graph to query
      * @return The compiled defaults, or a zeroed pool if the id is unknown
@@ -94,11 +123,19 @@ class SurfaceGraphManager {
     std::vector<GraphTextureSlot> getTextureSlots(GraphId graphId) const;
 
   private:
+    struct GraphSet {
+        std::vector<GraphId> graphIds; // sorted, no repeats
+        bool alive = false;
+    };
+
     void requestPipelines(GraphId graphId);
+    void requestGraphSetPipelines(GraphSetId graphSetId, std::vector<GraphId> graphIds);
 
   private:
     mutable std::shared_mutex m_mutex;
     std::vector<CompileResult> m_graphs;
+    std::vector<GraphSet> m_graphSets;
+    std::vector<GraphSetId> m_freeGraphSetIds;
     MaterialGraphCompiler m_compiler;
     MaterialPipelineManager &m_pipelines;
 };

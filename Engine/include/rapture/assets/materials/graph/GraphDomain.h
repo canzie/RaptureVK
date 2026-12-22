@@ -18,7 +18,6 @@ namespace Rapture {
  */
 enum GraphDomain {
     GD_SURFACE,
-    GD_TERRAIN,
     GD_COUNT
 };
 
@@ -31,7 +30,7 @@ enum GraphPass {
     GP_COUNT
 };
 
-#define RP_GRAPH_DOMAINS(X) X(GD_SURFACE) X(GD_TERRAIN)
+#define RP_GRAPH_DOMAINS(X) X(GD_SURFACE)
 
 /**
  * @brief Stable serialization name for a domain

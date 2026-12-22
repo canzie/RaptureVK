@@ -155,6 +155,7 @@ void DynamicDiffuseGI::registerMaterialPipelines(MaterialPipelineManager &pipeli
     s_probeHitShadingPipelineKind = pipelines.registerPipelineKind({
         .domain = GD_SURFACE,
         .graphPass = GP_DIFFUSE,
+        .source = MPS_GRAPH,
         .buildPipeline = s_buildProbeHitShadingPipeline,
     });
 }

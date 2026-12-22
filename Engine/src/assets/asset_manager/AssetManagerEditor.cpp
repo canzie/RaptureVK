@@ -585,15 +585,6 @@ void AssetManagerEditor::registerBuiltinAssets()
     } else {
         RP_CORE_ERROR("grid material was not created at startup, so it has no instance to draw with");
     }
-
-    auto terrainMaterial = MaterialManager::getMaterial("Terrain Base Material");
-    if (terrainMaterial) {
-        registerReservedAsset(RE_TERRAIN_MATERIAL_INSTANCE,
-                              std::make_unique<AMaterialInstance>(std::make_unique<MaterialInstance>(terrainMaterial, "Terrain")),
-                              "<terrain>", ASSET_MATERIAL_INSTANCE);
-    } else {
-        RP_CORE_ERROR("terrain material was not created at startup, so terrains have no default to draw with");
-    }
 }
 
 Asset *AssetManagerEditor::getVirtualAssetByName(const std::string &virtualName)

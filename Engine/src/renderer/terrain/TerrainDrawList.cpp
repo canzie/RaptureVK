@@ -57,8 +57,7 @@ void TerrainDrawList::collect(Scene &scene, const Frustum *frustum, const glm::v
         }
 
         Terrain &terrain = terrainComp.terrain.get()->terrain();
-        const Ref<AMaterialInstance> &material = terrain.getMaterial();
-        if (!material) {
+        if (terrain.getSurfaceLayers().empty()) {
             continue;
         }
 
@@ -87,8 +86,7 @@ void TerrainDrawList::collect(Scene &scene, const Frustum *frustum, const glm::v
             .origin = selection.origin,
             .firstPatch = firstPatch,
             .patchCount = patchCount,
-            .materialGraphId = material->getData().graphId,
-            .materialIndex = material->getBindlessIndex(),
+            .materialGraphSetId = terrain.getMaterialGraphSetId(),
         });
     }
 

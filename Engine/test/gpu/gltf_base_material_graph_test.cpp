@@ -69,6 +69,7 @@ TEST_F(GltfBaseMaterialGraph, CompilesToTheExpectedGbufferFunction)
         "surf.specular=0.04;\n"
         "surf.emission=vec4(_n23, 1.0);\n"
         "surf.emissiveStrength=_n24;\n"
+        "surf.height=0.5;\n"
         "surf.shadingModelId=SM_OPENPBR_STANDARD;\n"
         "return surf;\n";
     EXPECT_EQ(result.functions[Rapture::GP_GBUFFER].glslBody, expected);

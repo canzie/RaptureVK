@@ -564,11 +564,6 @@ void NodeRegistry::registerBuiltins()
                   .outputs = {{"out", PinType::FLOAT}},
                   .glslTemplate = "heightBlendWeight({heightA}, {heightB}, {t}, {sharpness})"});
 
-    // Terrain readers, each unavailable anywhere the domain does not provide the input it names
-    registerNode(
-        {.type = GraphNodeType::TERRAIN_HEIGHT, .outputs = {{"out", PinType::FLOAT}}, .glslTemplate = "{$normalizedHeight}"});
-    registerNode({.type = GraphNodeType::TERRAIN_CURVATURE, .outputs = {{"out", PinType::FLOAT}}, .glslTemplate = "{$curvature}"});
-
     // Sink
     registerNode({.type = GraphNodeType::SURFACE_OUTPUT,
                   .inputs = {{.name = "albedo",
@@ -584,7 +579,9 @@ void NodeRegistry::registerBuiltins()
                              {.name = "emissiveStrength", .type = PinType::FLOAT, .defaultValue = PinValue(0.0f), .min = PinValue(0.0f)},
                              // Graph connections address pins by index, so a new channel is appended, never inserted
                              // Dielectric F0, already folded from OpenPBR's specular_weight and specular_ior. 0.04 is ior 1.5
-                             {.name = "specular", .type = PinType::FLOAT, .defaultValue = PinValue(0.04f), .min = PinValue(0.0f), .max = PinValue(1.0f)}}});
+                             {.name = "specular", .type = PinType::FLOAT, .defaultValue = PinValue(0.04f), .min = PinValue(0.0f), .max = PinValue(1.0f)},
+                             // Surface height in 0..1, what layers blending into each other compare
+                             {.name = "height", .type = PinType::FLOAT, .defaultValue = PinValue(0.5f), .min = PinValue(0.0f), .max = PinValue(1.0f)}}});
 }
 
 } // namespace Rapture

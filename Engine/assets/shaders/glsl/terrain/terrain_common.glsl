@@ -13,7 +13,11 @@ struct TerrainTile {
     uint heightTexture;
     float minHeight;
     float heightRange;
-    uint padding;
+    uint controlLayerTexture;
+    uint controlWeightTexture;
+    uint padding0;
+    uint padding1;
+    uint padding2;
 };
 
 // Must match TerrainInfoGpuHeader followed by its tiles, in TerrainGpuResources.h
@@ -25,10 +29,20 @@ layout(set = 3, binding = 1) readonly buffer TerrainInfoBuffer {
     float sampleSpacing;
     float minHeight;
     float maxHeight;
-    float padding;
+    uint surfaceLayerBuffer;
     vec4 lodMorph[TERRAIN_MAX_LOD_LEVELS]; // x = morph start, y = morph end
     TerrainTile tiles[];
 } u_terrainInfo[];
+
+// Must match TerrainSurfaceLayerGpuData in TerrainGpuResources.h
+struct TerrainSurfaceLayer {
+    uint graphId;
+    uint materialIndex;
+};
+
+layout(set = 3, binding = 1) readonly buffer TerrainSurfaceLayerBuffer {
+    TerrainSurfaceLayer layers[];
+} u_terrainSurfaceLayers[];
 
 // Must match TerrainDrawList::PatchGpuData
 struct TerrainPatch {
@@ -67,6 +81,28 @@ float Terrain_heightAt(uint _infoIndex, vec2 _local) {
     TerrainTile t = u_terrainInfo[_infoIndex].tiles[tile.y * tileCount.x + tile.x];
     float normalized = textureLod(u_textures[nonuniformEXT(t.heightTexture)], uv, 0.0).r;
     return t.minHeight + t.heightRange * normalized;
+}
+
+// The surface layers covering one height sample, weights sum to 1
+struct TerrainControlTexel {
+    uvec4 layerIds;
+    vec4 weights;
+};
+
+// The control texel of one sample of the whole terrain, clamped to the terrain
+TerrainControlTexel Terrain_controlTexelAt(uint _infoIndex, uvec2 _sample) {
+    uint tileQuads = u_terrainInfo[_infoIndex].tileQuads;
+    uvec2 tileCount = uvec2(u_terrainInfo[_infoIndex].tileCountX, u_terrainInfo[_infoIndex].tileCountZ);
+
+    uvec2 sampleCoord = min(_sample, tileCount * tileQuads);
+    uvec2 tile = min(sampleCoord / tileQuads, tileCount - 1u);
+    ivec2 inTile = ivec2(sampleCoord - tile * tileQuads);
+
+    TerrainTile t = u_terrainInfo[_infoIndex].tiles[tile.y * tileCount.x + tile.x];
+    TerrainControlTexel texel;
+    texel.layerIds = uvec4(round(texelFetch(u_textures[nonuniformEXT(t.controlLayerTexture)], inTile, 0) * 255.0));
+    texel.weights = texelFetch(u_textures[nonuniformEXT(t.controlWeightTexture)], inTile, 0);
+    return texel;
 }
 
 // Every patch is the same grid of quads drawn as a triangle list, two triangles per quad

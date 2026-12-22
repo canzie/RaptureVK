@@ -1091,7 +1091,7 @@ void ContentBrowserPanel::createTerrain(std::string_view name)
 
     Rapture::AssetImportDataRequest request;
     request.data =
-        Rapture::TerrainImportData{Rapture::Terrain::createFlat(FLAT_TERRAIN_LAYOUT, 0.0f, Rapture::RE_TERRAIN_MATERIAL_INSTANCE)};
+        Rapture::TerrainImportData{Rapture::Terrain::createFlat(FLAT_TERRAIN_LAYOUT, 0.0f, Rapture::RE_DEFAULT_MATERIAL_INSTANCE)};
     request.output = m_currentDirectory;
     request.name = std::string(name);
 

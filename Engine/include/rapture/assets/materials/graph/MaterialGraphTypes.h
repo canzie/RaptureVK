@@ -24,6 +24,16 @@ using GraphId = uint32_t;
  */
 constexpr GraphId INVALID_GRAPH_ID = UINT32_MAX;
 
+/**
+ * @brief Identifies a set of compiled graphs that one pipeline switches between
+ */
+using GraphSetId = uint32_t;
+
+/**
+ * @brief A graph set id that names no graph set
+ */
+constexpr GraphSetId INVALID_GRAPH_SET_ID = UINT32_MAX;
+
 enum class PinType {
     FLOAT,
     INT,
@@ -145,9 +155,6 @@ enum class GraphNodeType {
     TRIPLANAR_NORMAL,
     HEIGHT_BLEND_WEIGHT,
 
-    TERRAIN_HEIGHT,
-    TERRAIN_CURVATURE,
-
     SURFACE_OUTPUT,
 };
 
@@ -167,7 +174,7 @@ enum class GraphNodeType {
                                     X(NORMALIZE_VEC3) X(LENGTH_VEC3) X(DISTANCE_VEC3) X(COMBINE_VEC2) X(COMBINE_VEC3)             \
                                         X(COMBINE_VEC4) X(SPLIT_VEC2) X(SPLIT_VEC3) X(SPLIT_VEC4) X(NORMAL_MAP) X(NORMAL_MAP_RG)  \
                                             X(LUMINANCE) X(REMAP_FLOAT) X(SLOPE) X(FACING_ANGLE) X(TRIPLANAR_SAMPLE)              \
-                                                X(TRIPLANAR_NORMAL) X(HEIGHT_BLEND_WEIGHT) X(TERRAIN_HEIGHT) X(TERRAIN_CURVATURE) \
+                                                X(TRIPLANAR_NORMAL) X(HEIGHT_BLEND_WEIGHT) \
                                                     X(SURFACE_OUTPUT)
 
 /**

@@ -346,7 +346,7 @@ TEST_F(SceneObjectRoundTrip, Terrain3D)
     static constexpr Rapture::TerrainLayout LAYOUT{.tileCountX = 2, .tileCountZ = 1, .tileQuads = 32, .sampleSpacing = 2.0f};
 
     Rapture::AssetRef asset = Rapture::AssetManager::registerVirtualAsset(
-        std::make_unique<Rapture::ATerrain>(Rapture::Terrain::createFlat(LAYOUT, 5.0f, Rapture::RE_TERRAIN_MATERIAL_INSTANCE)),
+        std::make_unique<Rapture::ATerrain>(Rapture::Terrain::createFlat(LAYOUT, 5.0f, Rapture::RE_DEFAULT_MATERIAL_INSTANCE)),
         "SceneObjectRoundTrip.Terrain3D", Rapture::ASSET_TERRAIN);
     ASSERT_TRUE(asset);
     const Rapture::AssetHandle terrainAsset = asset->handle();

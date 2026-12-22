@@ -24,6 +24,7 @@
 #include <filesystem>
 #include <fstream>
 #include <functional>
+#include <initializer_list>
 #include <memory>
 #include <string>
 #include <vector>
@@ -246,6 +247,25 @@ class ShaderStackUsage : public WindowlessGpuTest {
         return compileInfo;
     }
 
+    static Rapture::ShaderCompileInfo materialSwitchCompileInfo(std::initializer_list<Rapture::ReservedAsset> bases)
+    {
+        Rapture::ShaderCompileInfo compileInfo;
+        compileInfo.includePath = glslDirectory();
+
+        std::vector<Rapture::GraphId> graphIds;
+        for (Rapture::ReservedAsset base : bases) {
+            Rapture::Ref<Rapture::AMaterial> material = Rapture::AssetManager::getAsset<Rapture::AMaterial>(base);
+            EXPECT_TRUE(static_cast<bool>(material));
+            if (material) {
+                graphIds.push_back(material->getGraphId());
+            }
+        }
+        std::string source = Rapture::MaterialManager::getSurfaceGraphManager().getMaterialSurfaceSwitchSource(graphIds, Rapture::GP_GBUFFER);
+        EXPECT_FALSE(source.empty());
+        compileInfo.inMemoryIncludes.emplace(std::string(Rapture::MATERIAL_SURFACE_INCLUDE), std::move(source));
+        return compileInfo;
+    }
+
     static void expectGlslangCompileFitsLargeFiber(const std::filesystem::path &path)
     {
         Rapture::ShaderCompileInfo compileInfo;
@@ -285,8 +305,9 @@ TEST_F(ShaderStackUsage, GlslangCompilesEngineShadersWithinALargeFiberStack)
 {
     expectGlslangCompileFitsLargeFiber(glslDirectory() / "GBuffer.vs.glsl");
     expectGlslangCompileFitsLargeFiber(glslDirectory() / "GBuffer.fs.glsl", materialCompileInfo(Rapture::RE_GLTF_BASE_MATERIAL));
-    expectGlslangCompileFitsLargeFiber(glslDirectory() / "terrain/terrain_gbuffer.fs.glsl",
-                                       materialCompileInfo(Rapture::RE_TERRAIN_MATERIAL));
+    expectGlslangCompileFitsLargeFiber(
+        glslDirectory() / "terrain/terrain_gbuffer.fs.glsl",
+        materialSwitchCompileInfo({Rapture::RE_DEFAULT_MATERIAL, Rapture::RE_GLTF_BASE_MATERIAL, Rapture::RE_GRID_MATERIAL}));
     expectGlslangCompileFitsLargeFiber(glslDirectory() / "DeferredLighting.fs.glsl");
     expectGlslangCompileFitsLargeFiber(glslDirectory() / "ddgi/ProbeTrace.cs.glsl");
 }

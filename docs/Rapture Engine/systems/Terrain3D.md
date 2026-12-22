@@ -14,7 +14,9 @@ Shaders reach the terrain through `terrain/terrain_common.glsl`: `Terrain_height
 
 ### Shading
 
-The terrain is shaded with the material instance its asset names, a base in the terrain graph domain (`GD_TERRAIN`). Its inputs are `uv` (0..1 across the terrain), `worldPos`, `worldNormal`, `normalizedHeight` (0 at the terrain's lowest point, 1 at its highest) and `curvature`. The default is `RE_TERRAIN_MATERIAL_INSTANCE`.
+The terrain is shaded with the [[Terrain Asset#Surface layers and the control map|surface layers]] of its asset, each an ordinary Surface material instance. The terrain fills the same inputs a mesh does: `uv` is world XZ in meters, the normal comes from the heights, and the tangent runs along +X with the bitangent as `cross(normal, tangent)`. So any material works on a mesh and on the terrain alike.
+
+Per pixel the fragment shader reads the four control texels around it, sums each layer's weight scaled by its bilinear weight, and keeps the strongest four. It runs each of them through the terrain's [[Material Graph Compiler#Graph sets|graph set]] switch, then height blends them: a layer shows where its height output plus its weight comes within 0.2 of the highest, so rock pokes through sand instead of crossfading.
 
 ### Editor
 

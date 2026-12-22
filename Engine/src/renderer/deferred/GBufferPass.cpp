@@ -33,8 +33,6 @@ struct TerrainGBufferPushConstants {
     uint32_t cameraSlotIndex;
     uint32_t terrainInfoBufferIndex;
     uint32_t patchBufferIndex;
-    uint32_t materialIndex;
-    uint32_t padding[3];
     glm::vec4 origin;
     glm::vec4 lodOrigin;
 };
@@ -174,6 +172,7 @@ void GBufferPass::registerMaterialPipelines(MaterialPipelineManager &pipelines)
     s_meshPipelineKind = pipelines.registerPipelineKind({
         .domain = GD_SURFACE,
         .graphPass = GP_GBUFFER,
+        .source = MPS_GRAPH,
         .buildPipeline =
             [](ShaderCompileInfo compileInfo) {
                 return s_buildGBufferMaterialPipeline(std::move(compileInfo), MESH_VERTEX_SHADER, MESH_FRAGMENT_SHADER, false);
@@ -182,6 +181,7 @@ void GBufferPass::registerMaterialPipelines(MaterialPipelineManager &pipelines)
     s_skinnedMeshPipelineKind = pipelines.registerPipelineKind({
         .domain = GD_SURFACE,
         .graphPass = GP_GBUFFER,
+        .source = MPS_GRAPH,
         .buildPipeline =
             [](ShaderCompileInfo compileInfo) {
                 compileInfo.macros.emplace_back(std::string(SKINNED_MESH_MACRO));
@@ -189,8 +189,9 @@ void GBufferPass::registerMaterialPipelines(MaterialPipelineManager &pipelines)
             },
     });
     s_terrainPipelineKind = pipelines.registerPipelineKind({
-        .domain = GD_TERRAIN,
+        .domain = GD_SURFACE,
         .graphPass = GP_GBUFFER,
+        .source = MPS_GRAPH_SET,
         .buildPipeline =
             [](ShaderCompileInfo compileInfo) {
                 return s_buildGBufferMaterialPipeline(std::move(compileInfo), TERRAIN_VERTEX_SHADER, TERRAIN_FRAGMENT_SHADER, true);
@@ -507,7 +508,7 @@ void GBufferPass::recordTerrainCommands(CommandBuffer *commandBuffer, const Rend
         GraphicsPipeline *pipeline = nullptr;
         {
             RAPTURE_PROFILE_SCOPE("Terrain Pipeline Lookup");
-            pipeline = materialPipelines.getPipeline<GraphicsPipeline>(draw.materialGraphId, s_terrainPipelineKind);
+            pipeline = materialPipelines.getGraphSetPipeline<GraphicsPipeline>(draw.materialGraphSetId, s_terrainPipelineKind);
         }
         if (pipeline == nullptr) {
             continue;
@@ -523,7 +524,6 @@ void GBufferPass::recordTerrainCommands(CommandBuffer *commandBuffer, const Rend
         m_rc->descriptorManager->bindSet(3, commandBuffer, *pipeline);
 
         pushConstants.terrainInfoBufferIndex = draw.terrainInfoBufferIndex;
-        pushConstants.materialIndex = draw.materialIndex;
         pushConstants.origin = glm::vec4(draw.origin, 1.0f);
         vkCmdPushConstants(cmd, pipeline->getPipelineLayoutVk(), pipeline->getPushConstantStages(), 0,
                            sizeof(TerrainGBufferPushConstants), &pushConstants);

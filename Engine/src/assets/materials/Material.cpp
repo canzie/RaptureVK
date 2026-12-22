@@ -481,17 +481,9 @@ void MaterialManager::createDefaultMaterials()
     createBuiltinMaterial("Default Material", graphId, std::move(graph), RE_DEFAULT_MATERIAL);
     s_pipelineManager->setDomainFallback(GD_SURFACE, graphId);
 
-    // The same bare output in the terrain domain, so terrain starts white and is authored from there
-    MaterialGraph terrainGraph = s_makeOutputOnlyGraph("Terrain", GD_TERRAIN);
-
-    GraphId terrainGraphId = s_surfaceGraphManager->registerGraph(terrainGraph);
-    if (terrainGraphId == INVALID_GRAPH_ID) {
-        RP_CORE_ERROR("Failed to compile the terrain material graph");
-        return;
-    }
-
-    createBuiltinMaterial("Terrain Base Material", terrainGraphId, std::move(terrainGraph), RE_TERRAIN_MATERIAL);
-    s_pipelineManager->setDomainFallback(GD_TERRAIN, terrainGraphId);
+    GraphSetId fallbackGraphSetId = s_surfaceGraphManager->createGraphSet();
+    s_surfaceGraphManager->setGraphSetMembers(fallbackGraphSetId, {graphId});
+    s_pipelineManager->setDomainGraphSetFallback(GD_SURFACE, fallbackGraphSetId);
 
     s_createGltfBaseMaterial();
     s_createGridMaterial();

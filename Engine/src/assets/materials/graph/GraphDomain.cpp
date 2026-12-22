@@ -184,6 +184,7 @@ static std::vector<GraphOutputField> s_surfaceOutputFields()
         {.name = "specular", .type = PinType::FLOAT},
         {.name = "emission", .type = PinType::VEC4},
         {.name = "emissiveStrength", .type = PinType::FLOAT},
+        {.name = "height", .type = PinType::FLOAT},
         {.name = "shadingModelId", .fallback = "SM_OPENPBR_STANDARD", .constant = true, .glslTypeOverride = "uint"},
     };
 }
@@ -236,41 +237,6 @@ static void s_registerSurfaceDomain()
     GraphDomainRegistry::registerDomain(std::move(surface));
 }
 
-/**
- * @brief The Terrain domain: heightmap chunks with no vertex attributes
- *
- * An input costs nothing unless a node reads it, since an input is an expression substituted into
- * the node that names it, not a field computed ahead of the call.
- */
-static void s_registerTerrainDomain()
-{
-    GraphPassDefinition gbuffer;
-    gbuffer.structName = "TerrainSurfaceData";
-    gbuffer.materialFunctionName = "evalMaterialTerrainSurface";
-    gbuffer.fields = s_surfaceOutputFields();
-
-    GraphPassDefinition diffuse;
-    diffuse.structName = "TerrainSurfaceDataDiffuse";
-    diffuse.materialFunctionName = "evalMaterialTerrainSurfaceDiffuse";
-    diffuse.fields = s_diffuseOutputFields();
-
-    GraphDomainDefinition terrain;
-    terrain.id = GD_TERRAIN;
-    terrain.sinkType = GraphNodeType::SURFACE_OUTPUT;
-    terrain.inputStructName = "TerrainInputs";
-    terrain.inputs = {
-        {.name = "uv", .type = PinType::VEC2, .glslExpr = "si.uv"},
-        {.name = "worldPos", .type = PinType::VEC3, .glslExpr = "si.worldPos"},
-        {.name = "worldNormal", .type = PinType::VEC3, .glslExpr = "si.worldNormal"},
-        {.name = "normalizedHeight", .type = PinType::FLOAT, .glslExpr = "si.normalizedHeight"},
-        {.name = "curvature", .type = PinType::FLOAT, .glslExpr = "si.curvature"},
-    };
-    terrain.passes[GP_GBUFFER] = std::move(gbuffer);
-    terrain.passes[GP_DIFFUSE] = std::move(diffuse);
-
-    GraphDomainRegistry::registerDomain(std::move(terrain));
-}
-
 void GraphDomainRegistry::registerBuiltins()
 {
     NodeRegistry::registerBuiltins();
@@ -280,7 +246,6 @@ void GraphDomainRegistry::registerBuiltins()
     s_builtinsRegistered = true;
 
     s_registerSurfaceDomain();
-    s_registerTerrainDomain();
 }
 
 } // namespace Rapture

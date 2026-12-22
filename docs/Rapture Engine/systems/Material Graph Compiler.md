@@ -8,25 +8,17 @@ hardcoded surface sink with two bolted-on variants.
 
 ## The domain abstraction
 
-A **graph domain** is a self-contained material family. It owns:
+A **graph domain** is what a material describes and the output node it feeds, the way Blender has a Material Output, a World Output and a Light Output. It owns a **sink node type** (`SURFACE_OUTPUT`), the **input struct** its generated functions take (`SurfaceInputs`), and a list of **passes**.
 
-- a **sink node type** (`SURFACE_OUTPUT`, later `TERRAIN_OUTPUT`),
-- the name of the **input struct** its generated functions take (`SurfaceInputs`, later
-  `TerrainInputs` with tilt/altitude), and
-- a list of **passes**.
+Where a material gets used is not a domain. Meshes, skinned meshes and the terrain all shade a surface into the G-buffer, so they are all consumers of the **Surface** domain, and the terrain fills `SurfaceInputs` like a mesh does (uv as world XZ, a tangent frame derived from the heights). Values like slope are nodes computed from the inputs, so they work on every consumer. The only domain is Surface until volumetrics needs a different output.
 
-A **pass** is one generated GLSL function per graph: its output struct (`SurfaceData`), its
-dispatcher (`evalSurfaceGraph`), and the target file/guard. A pass declares its **output fields**
-(name + type + fallback, plus constant fields like `shadingModelId`); the struct definition, the
-per-field assignments, and the dispatcher fallback all derive from that one list.
+A **pass** is one generated GLSL function per graph, a reduced view of the same material for a consumer that needs less. Its output struct (`SurfaceData`) and function name (`evalMaterialSurface`) come from the pass definition, which declares its **output fields** (name, type, fallback, plus constant fields like `shadingModelId`). The G-buffer pass and the diffuse pass DDGI hit shading uses are the two passes of the Surface domain.
 
-Every material is one domain's graph. The G-buffer pass and the reduced diffuse pass are two passes
-of the **Surface** domain. Terrain becomes a **new domain** registered next to it — its own sink,
-its own inputs, its own generated files — with zero compiler edits. That is the whole point of the
-overhaul: adding a variation is a data registration, not surgery on `compile()`.
+`GraphDomainRegistry` holds domains keyed by id. A graph names its domain, and `SurfaceGraphManager` emits the source of every pass.
 
-`GraphDomainRegistry` holds domains keyed by sink type. `MaterialGraphCompiler` looks the domain up
-from the graph's output-node type; `SurfaceGraphManager` enumerates domains x passes to emit files.
+## Graph sets
+
+Consumers register **pipeline kinds** with `MaterialPipelineManager`, each built either around one graph (`MPS_GRAPH`, meshes and DDGI) or around a **graph set** (`MPS_GRAPH_SET`, the terrain). A graph set is a list of graphs one pipeline switches between, because a terrain pixel blends several materials. Its source holds every member's function under its own name (`evalMaterialSurface_<graphId>`) and a pass function taking the graph id to run, with the last member as the default case. The set rebuilds when its members change or any member recompiles, and draws with the domain's fallback set (the default material alone) while a build that has to replace it compiles.
 
 ## Codegen phases (one indexed pass over the graph)
 

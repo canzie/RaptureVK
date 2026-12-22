@@ -365,7 +365,7 @@ bool ImportPanel::importTerrain(const std::filesystem::path &output, const std::
     float maxHeight = s_parseFloatOr(m_maxHeightInput, DEFAULT_MAX_HEIGHT);
 
     std::unique_ptr<Rapture::Terrain> terrain = Rapture::Terrain::createFromHeightmap(
-        heightmap, HEIGHTMAP_TILE_QUADS, sampleSpacing, minHeight, maxHeight, Rapture::RE_TERRAIN_MATERIAL_INSTANCE);
+        heightmap, HEIGHTMAP_TILE_QUADS, sampleSpacing, minHeight, maxHeight, Rapture::RE_DEFAULT_MATERIAL_INSTANCE);
     if (terrain == nullptr) {
         return false;
     }
