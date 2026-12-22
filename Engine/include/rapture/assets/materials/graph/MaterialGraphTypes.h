@@ -233,18 +233,37 @@ struct PinDef {
 };
 
 /**
- * @brief Data-driven description of a node type: pins plus a GLSL expression template
+ * @brief The family a graph node belongs to
+ */
+enum GraphCategory {
+    GRAPH_CATEGORY_INPUT,
+    GRAPH_CATEGORY_TEXTURE,
+    GRAPH_CATEGORY_MATH,
+    GRAPH_CATEGORY_VECTOR,
+    GRAPH_CATEGORY_COLOR,
+    GRAPH_CATEGORY_OUTPUT,
+    GRAPH_CATEGORY_COUNT
+};
+
+/**
+ * @brief Data-driven description of a node type: what it is called, its pins and a GLSL expression template
  *
  * The compiler substitutes placeholders into glslTemplate rather than switching on the
  * type, so adding a node type is a data entry, not a compiler edit. A template references an
  * input pin as {pinName} and a domain input as {$inputName}.
  */
 struct NodeDefinition {
-    GraphNodeType type = GraphNodeType::NONE;
+    GraphNodeType type;
+    std::string name;
+    GraphCategory category;
+    std::string description;
     std::vector<PinDef> inputs = {};
     std::vector<PinDef> outputs = {};
     std::string glslTemplate = {}; // single output nodes: the RHS expression
-    bool parameter = false;        // a named value an instance overrides
+    std::string variantLabel = {}; // what tells this node apart from its other variants
+    std::vector<GraphNodeType> variants = {}; // the node types doing this operation on other value types, itself included, empty when there are none
+    bool parameter = false; // a named value an instance overrides
+    bool constant = false;  // a value authored on the node, its input takes no connection
 
     // Domain inputs the templates reference, scanned from them by NodeRegistry::registerNode.
     // A node is usable in a domain only if the domain provides every name here.

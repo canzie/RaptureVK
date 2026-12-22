@@ -221,7 +221,7 @@ class NodeEditorPanel : public Panel {
      * @param nodeId The node
      * @return The node's category
      */
-    GraphCategory getNodeCategory(uint32_t nodeId) const;
+    Rapture::GraphCategory getNodeCategory(uint32_t nodeId) const;
 
     /**
      * @brief The typed variants a node can switch between
@@ -326,7 +326,7 @@ class NodeEditorPanel : public Panel {
         Amethyst::Frame *frame = nullptr;
         Amethyst::Frame *body = nullptr;
         std::string title;
-        GraphCategory category = GRAPH_CATEGORY_INPUT;
+        Rapture::GraphCategory category = Rapture::GRAPH_CATEGORY_INPUT;
         Rapture::GraphNodeType type = Rapture::GraphNodeType::NONE;
         std::vector<uint32_t> pinIds;
         std::vector<Amethyst::UIObject *> rows;
@@ -348,9 +348,25 @@ class NodeEditorPanel : public Panel {
         Amethyst::Spline *spline = nullptr;
     };
 
+    /**
+     * @brief A node the add node menu offers
+     */
+    struct AddNodeEntry {
+        std::string_view name;
+        Rapture::GraphCategory category;
+        std::string_view description;
+        Rapture::GraphNodeType type;
+        TextureNodeKind textureKind;
+    };
+
     void setupCanvas(void);
     void setupCanvasOverlays(void);
     void setupAddNodeMenu(void);
+
+    /**
+     * @brief Lists every node the add node menu offers, one entry per operation
+     */
+    void collectAddNodeEntries(void);
     void setupNodeMenu(void);
 
     /**
@@ -438,10 +454,10 @@ class NodeEditorPanel : public Panel {
     void fillAddNodeResults(std::string_view search);
 
     /**
-     * @brief Adds the node a catalog entry describes at the add node menu's point and closes the menu
-     * @param catalogIndex Index of the entry in the node catalog
+     * @brief Adds the node an add node menu entry describes at the menu's point and closes the menu
+     * @param entryIndex Index of the entry among those the menu offers
      */
-    void addNodeFromCatalog(size_t catalogIndex);
+    void addNodeFromEntry(size_t entryIndex);
 
     /**
      * @brief Builds a node's frame, header and the body its rows stack in
@@ -450,7 +466,7 @@ class NodeEditorPanel : public Panel {
      * @param category The category tinting the header
      * @return The new node's id
      */
-    uint32_t createNodeShell(Amethyst::vec2 canvasPos, std::string_view title, GraphCategory category);
+    uint32_t createNodeShell(Amethyst::vec2 canvasPos, std::string_view title, Rapture::GraphCategory category);
 
     /**
      * @brief Spawns a graph node at a content space position
@@ -657,6 +673,7 @@ class NodeEditorPanel : public Panel {
     Amethyst::Popup *m_addNodeMenu = nullptr;
     SearchField *m_addNodeSearch = nullptr;
     Amethyst::ScrollingFrame *m_addNodeResults = nullptr;
+    std::vector<AddNodeEntry> m_addNodeEntries;
     std::vector<size_t> m_addNodeMatches;
     Amethyst::vec2 m_addNodeScreenPos{0.0f};
 

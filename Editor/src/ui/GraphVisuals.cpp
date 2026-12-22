@@ -14,7 +14,7 @@ struct GraphCategoryVisual {
     Amethyst::Color3 color;
 };
 
-static const std::array<GraphCategoryVisual, GRAPH_CATEGORY_COUNT> CATEGORY_VISUALS = {{
+static const std::array<GraphCategoryVisual, Rapture::GRAPH_CATEGORY_COUNT> CATEGORY_VISUALS = {{
     {"Input", Icons::SVG_GRID, Amethyst::Color3::fromRgb(192, 121, 74)},
     {"Texture", Icons::SVG_LAYERS, Amethyst::Color3::fromRgb(78, 125, 191)},
     {"Math", Icons::SVG_X, Amethyst::Color3::fromRgb(122, 122, 122)},
@@ -32,9 +32,9 @@ static Amethyst::Color3 s_blendOverHeaderBase(Amethyst::Color3 color, float stre
                             HEADER_BASE.b + (color.b - HEADER_BASE.b) * strength);
 }
 
-static std::array<Amethyst::Color3, GRAPH_CATEGORY_COUNT> s_buildHeaderFills()
+static std::array<Amethyst::Color3, Rapture::GRAPH_CATEGORY_COUNT> s_buildHeaderFills()
 {
-    std::array<Amethyst::Color3, GRAPH_CATEGORY_COUNT> fills;
+    std::array<Amethyst::Color3, Rapture::GRAPH_CATEGORY_COUNT> fills;
     for (size_t i = 0; i < fills.size(); ++i) {
         const Amethyst::Color3 color = CATEGORY_VISUALS[i].color;
         fills[i] = Amethyst::Color3::fromGradient(Amethyst::Gradient::linear(
@@ -44,24 +44,24 @@ static std::array<Amethyst::Color3, GRAPH_CATEGORY_COUNT> s_buildHeaderFills()
     return fills;
 }
 
-std::string_view GraphCategory_name(GraphCategory category)
+std::string_view GraphCategory_name(Rapture::GraphCategory category)
 {
     return CATEGORY_VISUALS[category].name;
 }
 
-const char *GraphCategory_icon(GraphCategory category)
+const char *GraphCategory_icon(Rapture::GraphCategory category)
 {
     return CATEGORY_VISUALS[category].iconSvg;
 }
 
-Amethyst::Color3 GraphCategory_color(GraphCategory category)
+Amethyst::Color3 GraphCategory_color(Rapture::GraphCategory category)
 {
     return CATEGORY_VISUALS[category].color;
 }
 
-Amethyst::Color3 GraphCategory_headerFill(GraphCategory category)
+Amethyst::Color3 GraphCategory_headerFill(Rapture::GraphCategory category)
 {
-    static const std::array<Amethyst::Color3, GRAPH_CATEGORY_COUNT> fills = s_buildHeaderFills();
+    static const std::array<Amethyst::Color3, Rapture::GRAPH_CATEGORY_COUNT> fills = s_buildHeaderFills();
     return fills[category];
 }
 

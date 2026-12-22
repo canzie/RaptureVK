@@ -3,6 +3,8 @@
 
 #include <rapture/assets/materials/graph/MaterialGraphTypes.h>
 
+#include <deque>
+
 namespace Rapture {
 
 /**
@@ -19,6 +21,12 @@ class NodeRegistry {
      * @return Pointer to the definition, or nullptr if the type is unknown
      */
     static const NodeDefinition *get(GraphNodeType type);
+
+    /**
+     * @brief Every registered node definition
+     * @return The definitions, in the order they were registered
+     */
+    static const std::deque<NodeDefinition> &all();
 
     /**
      * @brief Add or replace a node definition

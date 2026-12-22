@@ -111,200 +111,6 @@ static constexpr ControlTooltip FRAME_ALL_TOOLTIP = {.name = "Frame All", .descr
 using GNT = Rapture::GraphNodeType;
 using TextureNodeKind = NodeEditorPanel::TextureNodeKind;
 
-/**
- * @brief A node the add node menu offers
- */
-struct NodeCatalogEntry {
-    std::string_view name;
-    GraphCategory category;
-    Rapture::GraphNodeType type;
-    TextureNodeKind textureKind;
-    std::string_view description;
-};
-
-static constexpr NodeCatalogEntry NODE_CATALOG[] = {
-    {"Float", GRAPH_CATEGORY_INPUT, GNT::CONSTANT_FLOAT, TextureNodeKind::NONE, "A single number"},
-    {"Integer", GRAPH_CATEGORY_INPUT, GNT::CONSTANT_INT, TextureNodeKind::NONE, "A single whole number"},
-    {"Vector 2", GRAPH_CATEGORY_INPUT, GNT::CONSTANT_VEC2, TextureNodeKind::NONE, "Two numbers"},
-    {"Vector 3", GRAPH_CATEGORY_INPUT, GNT::CONSTANT_VEC3, TextureNodeKind::NONE, "Three numbers"},
-    {"Vector 4", GRAPH_CATEGORY_INPUT, GNT::CONSTANT_VEC4, TextureNodeKind::NONE, "Four numbers"},
-    {"Position", GRAPH_CATEGORY_INPUT, GNT::POSITION, TextureNodeKind::NONE, "The position of the shaded point"},
-    {"Normal", GRAPH_CATEGORY_INPUT, GNT::NORMAL, TextureNodeKind::NONE, "The surface normal at the shaded point"},
-    {"Tangent", GRAPH_CATEGORY_INPUT, GNT::TANGENT, TextureNodeKind::NONE, "The surface tangent at the shaded point"},
-    {"Bitangent", GRAPH_CATEGORY_INPUT, GNT::BITANGENT, TextureNodeKind::NONE, "The surface bitangent at the shaded point"},
-    {"Texture Coordinate", GRAPH_CATEGORY_INPUT, GNT::TEXCOORD, TextureNodeKind::NONE, "The mesh's texture coordinate at the shaded point"},
-    {"Texture Sample", GRAPH_CATEGORY_TEXTURE, GNT::TEXTURE_SAMPLE, TextureNodeKind::NONE, "Reads a texture at a coordinate"},
-    {"Image", GRAPH_CATEGORY_TEXTURE, GNT::NONE, TextureNodeKind::ASSET, "A texture asset, read at a coordinate"},
-    {"White Noise", GRAPH_CATEGORY_TEXTURE, GNT::NONE, TextureNodeKind::WHITE_NOISE, "A random value per texel"},
-    {"Perlin Noise", GRAPH_CATEGORY_TEXTURE, GNT::NONE, TextureNodeKind::PERLIN_NOISE, "Smooth gradient noise"},
-    {"Simplex Noise", GRAPH_CATEGORY_TEXTURE, GNT::NONE, TextureNodeKind::SIMPLEX_NOISE, "Smooth noise without a grid's direction"},
-    {"Ridged Noise", GRAPH_CATEGORY_TEXTURE, GNT::NONE, TextureNodeKind::RIDGED_NOISE, "Noise folded into sharp ridges"},
-    {"Add", GRAPH_CATEGORY_MATH, GNT::ADD_FLOAT, TextureNodeKind::NONE, "Adds two values"},
-    {"Subtract", GRAPH_CATEGORY_MATH, GNT::SUBTRACT_FLOAT, TextureNodeKind::NONE, "Subtracts the second value from the first"},
-    {"Multiply", GRAPH_CATEGORY_MATH, GNT::MULTIPLY_FLOAT, TextureNodeKind::NONE, "Multiplies two values"},
-    {"Divide", GRAPH_CATEGORY_MATH, GNT::DIVIDE_FLOAT, TextureNodeKind::NONE, "Divides the first value by the second"},
-    {"Absolute", GRAPH_CATEGORY_MATH, GNT::ABS_FLOAT, TextureNodeKind::NONE, "A value without its sign"},
-    {"Minimum", GRAPH_CATEGORY_MATH, GNT::MIN_FLOAT, TextureNodeKind::NONE, "The smaller of two values"},
-    {"Maximum", GRAPH_CATEGORY_MATH, GNT::MAX_FLOAT, TextureNodeKind::NONE, "The larger of two values"},
-    {"Clamp", GRAPH_CATEGORY_MATH, GNT::CLAMP_FLOAT, TextureNodeKind::NONE, "Keeps a value between two bounds"},
-    {"Saturate", GRAPH_CATEGORY_MATH, GNT::SATURATE_FLOAT, TextureNodeKind::NONE, "Keeps a value between zero and one"},
-    {"Mix", GRAPH_CATEGORY_MATH, GNT::MIX_FLOAT, TextureNodeKind::NONE, "Blends between two values by a factor"},
-    {"Step", GRAPH_CATEGORY_MATH, GNT::STEP_FLOAT, TextureNodeKind::NONE, "Zero below an edge, one from it on"},
-    {"Smoothstep", GRAPH_CATEGORY_MATH, GNT::SMOOTHSTEP_FLOAT, TextureNodeKind::NONE, "Eases from zero to one between two edges"},
-    {"Fract", GRAPH_CATEGORY_MATH, GNT::FRACT_FLOAT, TextureNodeKind::NONE, "The part of a value after the decimal point"},
-    {"Power", GRAPH_CATEGORY_MATH, GNT::POWER_FLOAT, TextureNodeKind::NONE, "Raises a value to a power"},
-    {"Square Root", GRAPH_CATEGORY_MATH, GNT::SQRT_FLOAT, TextureNodeKind::NONE, "The square root of a value"},
-    {"Sine", GRAPH_CATEGORY_MATH, GNT::SIN_FLOAT, TextureNodeKind::NONE, "The sine of an angle in radians"},
-    {"Cosine", GRAPH_CATEGORY_MATH, GNT::COS_FLOAT, TextureNodeKind::NONE, "The cosine of an angle in radians"},
-    {"Remap", GRAPH_CATEGORY_MATH, GNT::REMAP_FLOAT, TextureNodeKind::NONE, "Maps a value from one range onto another"},
-    {"Dot Product", GRAPH_CATEGORY_MATH, GNT::DOT_VEC3, TextureNodeKind::NONE, "How far two vectors point the same way"},
-    {"Cross Product", GRAPH_CATEGORY_MATH, GNT::CROSS_VEC3, TextureNodeKind::NONE, "The vector at right angles to two vectors"},
-    {"Normalize", GRAPH_CATEGORY_MATH, GNT::NORMALIZE_VEC3, TextureNodeKind::NONE, "Scales a vector to length one"},
-    {"Length", GRAPH_CATEGORY_MATH, GNT::LENGTH_VEC3, TextureNodeKind::NONE, "The length of a vector"},
-    {"Distance", GRAPH_CATEGORY_MATH, GNT::DISTANCE_VEC3, TextureNodeKind::NONE, "The distance between two points"},
-    {"Combine 2", GRAPH_CATEGORY_VECTOR, GNT::COMBINE_VEC2, TextureNodeKind::NONE, "Builds a vector from two numbers"},
-    {"Combine 3", GRAPH_CATEGORY_VECTOR, GNT::COMBINE_VEC3, TextureNodeKind::NONE, "Builds a vector from three numbers"},
-    {"Combine 4", GRAPH_CATEGORY_VECTOR, GNT::COMBINE_VEC4, TextureNodeKind::NONE, "Builds a vector from four numbers"},
-    {"Split 2", GRAPH_CATEGORY_VECTOR, GNT::SPLIT_VEC2, TextureNodeKind::NONE, "Breaks a vector into its two numbers"},
-    {"Split 3", GRAPH_CATEGORY_VECTOR, GNT::SPLIT_VEC3, TextureNodeKind::NONE, "Breaks a vector into its three numbers"},
-    {"Split 4", GRAPH_CATEGORY_VECTOR, GNT::SPLIT_VEC4, TextureNodeKind::NONE, "Breaks a vector into its four numbers"},
-    {"Normal Map", GRAPH_CATEGORY_VECTOR, GNT::NORMAL_MAP, TextureNodeKind::NONE, "Turns a sampled normal map into a normal"},
-    {"Luminance", GRAPH_CATEGORY_COLOR, GNT::LUMINANCE, TextureNodeKind::NONE, "The perceived brightness of a color"},
-    {"PBR Surface", GRAPH_CATEGORY_OUTPUT, GNT::SURFACE_OUTPUT, TextureNodeKind::NONE, "The surface the material renders"},
-};
-
-/**
- * @brief One typed variant of an operation, paired with its dropdown label
- */
-struct NodeVariant {
-    const char *label;
-    Rapture::GraphNodeType type;
-};
-
-/**
- * @brief An operation and its typed variants, swapped in place with a node's dropdown
- */
-struct NodeVariantGroup {
-    const char *groupLabel;
-    std::vector<NodeVariant> variants;
-};
-
-static const std::vector<NodeVariantGroup> &s_variantGroups()
-{
-    static const std::vector<NodeVariantGroup> groups = {
-        {"Add", {{"Float", GNT::ADD_FLOAT}, {"Integer", GNT::ADD_INT}, {"Vector", GNT::ADD_VEC3}}},
-        {"Subtract", {{"Float", GNT::SUBTRACT_FLOAT}, {"Integer", GNT::SUBTRACT_INT}, {"Vector", GNT::SUBTRACT_VEC3}}},
-        {"Multiply", {{"Float", GNT::MULTIPLY_FLOAT}, {"Integer", GNT::MULTIPLY_INT}, {"Vector", GNT::MULTIPLY_VEC3}}},
-        {"Divide", {{"Float", GNT::DIVIDE_FLOAT}, {"Integer", GNT::DIVIDE_INT}, {"Vector", GNT::DIVIDE_VEC3}}},
-        {"Absolute", {{"Float", GNT::ABS_FLOAT}, {"Integer", GNT::ABS_INT}, {"Vector", GNT::ABS_VEC3}}},
-        {"Minimum", {{"Float", GNT::MIN_FLOAT}, {"Integer", GNT::MIN_INT}, {"Vector", GNT::MIN_VEC3}}},
-        {"Maximum", {{"Float", GNT::MAX_FLOAT}, {"Integer", GNT::MAX_INT}, {"Vector", GNT::MAX_VEC3}}},
-        {"Clamp", {{"Float", GNT::CLAMP_FLOAT}, {"Integer", GNT::CLAMP_INT}, {"Vector", GNT::CLAMP_VEC3}}},
-        {"Saturate", {{"Float", GNT::SATURATE_FLOAT}, {"Vector", GNT::SATURATE_VEC3}}},
-        {"Mix", {{"Float", GNT::MIX_FLOAT}, {"Vector", GNT::MIX_VEC3}}},
-        {"Step", {{"Float", GNT::STEP_FLOAT}, {"Vector", GNT::STEP_VEC3}}},
-        {"Smoothstep", {{"Float", GNT::SMOOTHSTEP_FLOAT}, {"Vector", GNT::SMOOTHSTEP_VEC3}}},
-        {"Fract", {{"Float", GNT::FRACT_FLOAT}, {"Vector", GNT::FRACT_VEC3}}},
-        {"Power", {{"Float", GNT::POWER_FLOAT}, {"Vector", GNT::POWER_VEC3}}},
-        {"Square Root", {{"Float", GNT::SQRT_FLOAT}, {"Vector", GNT::SQRT_VEC3}}},
-        {"Sine", {{"Float", GNT::SIN_FLOAT}, {"Vector", GNT::SIN_VEC3}}},
-        {"Cosine", {{"Float", GNT::COS_FLOAT}, {"Vector", GNT::COS_VEC3}}},
-    };
-    return groups;
-}
-
-/**
- * @brief The variant group a node type belongs to
- * @param type The node type
- * @return The owning group, or nullptr if the type has no typed siblings
- */
-static const NodeVariantGroup *s_variantGroupFor(Rapture::GraphNodeType type)
-{
-    for (const auto &group : s_variantGroups()) {
-        for (const auto &variant : group.variants) {
-            if (variant.type == type) {
-                return &group;
-            }
-        }
-    }
-    return nullptr;
-}
-
-static bool s_isConstantType(Rapture::GraphNodeType type)
-{
-    switch (type) {
-    case GNT::CONSTANT_FLOAT:
-    case GNT::CONSTANT_INT:
-    case GNT::CONSTANT_VEC2:
-    case GNT::CONSTANT_VEC3:
-    case GNT::CONSTANT_VEC4:
-        return true;
-    default:
-        return false;
-    }
-}
-
-static GraphCategory s_categoryForType(Rapture::GraphNodeType type)
-{
-    if (s_variantGroupFor(type) != nullptr) {
-        return GRAPH_CATEGORY_MATH;
-    }
-    for (const NodeCatalogEntry &entry : NODE_CATALOG) {
-        if (entry.textureKind == TextureNodeKind::NONE && entry.type == type) {
-            return entry.category;
-        }
-    }
-    switch (type) {
-    case GNT::TEXTURE_WHITE_NOISE:
-    case GNT::TEXTURE_PERLIN:
-    case GNT::TEXTURE_SIMPLEX:
-    case GNT::TEXTURE_RIDGED:
-        return GRAPH_CATEGORY_TEXTURE;
-    case GNT::NORMAL_MAP_RG:
-        return GRAPH_CATEGORY_VECTOR;
-    default:
-        return GRAPH_CATEGORY_INPUT;
-    }
-}
-
-static std::string s_nodeTitle(Rapture::GraphNodeType type)
-{
-    if (const NodeVariantGroup *group = s_variantGroupFor(type)) {
-        return group->groupLabel;
-    }
-    for (const NodeCatalogEntry &entry : NODE_CATALOG) {
-        if (entry.textureKind == TextureNodeKind::NONE && entry.type == type) {
-            return std::string(entry.name);
-        }
-    }
-    switch (type) {
-    case GNT::TEXTURE_WHITE_NOISE:
-        return "White Noise";
-    case GNT::TEXTURE_PERLIN:
-        return "Perlin Noise";
-    case GNT::TEXTURE_SIMPLEX:
-        return "Simplex Noise";
-    case GNT::TEXTURE_RIDGED:
-        return "Ridged Noise";
-    case GNT::NORMAL_MAP_RG:
-        return "Normal Map (RG)";
-    case GNT::PARAMETER_FLOAT:
-        return "Float Parameter";
-    case GNT::PARAMETER_INT:
-        return "Integer Parameter";
-    case GNT::PARAMETER_VEC2:
-        return "Vector 2 Parameter";
-    case GNT::PARAMETER_VEC3:
-        return "Vector 3 Parameter";
-    case GNT::PARAMETER_VEC4:
-        return "Vector 4 Parameter";
-    case GNT::PARAMETER_TEXTURE:
-        return "Texture Parameter";
-    default:
-        return Rapture::Graph_nodeTypeName(type);
-    }
-}
-
 static bool s_containsIgnoringCase(std::string_view text, std::string_view search)
 {
     if (search.empty()) {
@@ -563,8 +369,32 @@ void NodeEditorPanel::setupCanvasOverlays()
     ControlTooltip_attach(*frameAll, FRAME_ALL_TOOLTIP);
 }
 
+void NodeEditorPanel::collectAddNodeEntries()
+{
+    for (const Rapture::NodeDefinition &def : Rapture::NodeRegistry::all()) {
+        if (def.parameter) {
+            continue;
+        }
+        if (!def.variants.empty() && def.variants.front() != def.type) {
+            continue;
+        }
+        m_addNodeEntries.push_back({def.name, def.category, def.description, def.type, TextureNodeKind::NONE});
+    }
+
+    const auto addTextureEntry = [this](std::string_view name, std::string_view description, TextureNodeKind kind) {
+        m_addNodeEntries.push_back({name, Rapture::GRAPH_CATEGORY_TEXTURE, description, GNT::NONE, kind});
+    };
+    addTextureEntry("Image", "A texture asset, read at a coordinate", TextureNodeKind::ASSET);
+    addTextureEntry("White Noise", "A random value per texel", TextureNodeKind::WHITE_NOISE);
+    addTextureEntry("Perlin Noise", "Smooth gradient noise", TextureNodeKind::PERLIN_NOISE);
+    addTextureEntry("Simplex Noise", "Smooth noise without a grid's direction", TextureNodeKind::SIMPLEX_NOISE);
+    addTextureEntry("Ridged Noise", "Noise folded into sharp ridges", TextureNodeKind::RIDGED_NOISE);
+}
+
 void NodeEditorPanel::setupAddNodeMenu()
 {
+    collectAddNodeEntries();
+
     Amethyst::UIScope(*m_root).popup(
         {
             .classes = {"graph-add-menu"},
@@ -585,7 +415,7 @@ void NodeEditorPanel::setupAddNodeMenu()
     m_addNodeSearch->setOnTextChanged([this](const std::string &text) { fillAddNodeResults(text); });
     m_addNodeSearch->setOnEnterPressed([this]() {
         if (!m_addNodeMatches.empty()) {
-            addNodeFromCatalog(m_addNodeMatches.front());
+            addNodeFromEntry(m_addNodeMatches.front());
         }
     });
 
@@ -848,12 +678,12 @@ void NodeEditorPanel::fillAddNodeResults(std::string_view search)
     m_addNodeMatches.clear();
 
     uint32_t order = 0;
-    for (int category = 0; category < GRAPH_CATEGORY_COUNT; ++category) {
-        const GraphCategory graphCategory = static_cast<GraphCategory>(category);
+    for (int category = 0; category < Rapture::GRAPH_CATEGORY_COUNT; ++category) {
+        const Rapture::GraphCategory graphCategory = static_cast<Rapture::GraphCategory>(category);
         bool sectionAdded = false;
 
-        for (size_t index = 0; index < std::size(NODE_CATALOG); ++index) {
-            const NodeCatalogEntry &entry = NODE_CATALOG[index];
+        for (size_t index = 0; index < m_addNodeEntries.size(); ++index) {
+            const AddNodeEntry &entry = m_addNodeEntries[index];
             if (entry.category != graphCategory || !s_containsIgnoringCase(entry.name, search)) {
                 continue;
             }
@@ -941,15 +771,15 @@ void NodeEditorPanel::fillAddNodeResults(std::string_view search)
                         }
                     }
 
-                    button.component.track(button.component.onMouseButton1ClickCb.connect([this, index]() { addNodeFromCatalog(index); }));
+                    button.component.track(button.component.onMouseButton1ClickCb.connect([this, index]() { addNodeFromEntry(index); }));
                 });
         }
     }
 }
 
-void NodeEditorPanel::addNodeFromCatalog(size_t catalogIndex)
+void NodeEditorPanel::addNodeFromEntry(size_t entryIndex)
 {
-    const NodeCatalogEntry &entry = NODE_CATALOG[catalogIndex];
+    const AddNodeEntry &entry = m_addNodeEntries[entryIndex];
     const Amethyst::vec2 canvasPos = m_content->toLayout(m_addNodeScreenPos) - m_content->absolutePosition;
 
     const uint32_t nodeId = entry.textureKind == TextureNodeKind::NONE ? spawnNode(entry.type, canvasPos)
@@ -959,7 +789,7 @@ void NodeEditorPanel::addNodeFromCatalog(size_t catalogIndex)
     m_onNodeEdited.fire(nodeId);
 }
 
-uint32_t NodeEditorPanel::createNodeShell(Amethyst::vec2 canvasPos, std::string_view title, GraphCategory category)
+uint32_t NodeEditorPanel::createNodeShell(Amethyst::vec2 canvasPos, std::string_view title, Rapture::GraphCategory category)
 {
     const uint32_t nodeId = m_nextNodeId++;
     NodeView &view = m_nodes[nodeId];
@@ -1060,9 +890,11 @@ uint32_t NodeEditorPanel::createNodeShell(Amethyst::vec2 canvasPos, std::string_
 
 uint32_t NodeEditorPanel::spawnNode(Rapture::GraphNodeType type, Amethyst::vec2 canvasPos)
 {
-    const uint32_t nodeId = createNodeShell(canvasPos, s_nodeTitle(type), s_categoryForType(type));
+    const Rapture::NodeDefinition *def = Rapture::NodeRegistry::get(type);
+    const uint32_t nodeId = def != nullptr ? createNodeShell(canvasPos, def->name, def->category)
+                                           : createNodeShell(canvasPos, Rapture::Graph_nodeTypeName(type), Rapture::GRAPH_CATEGORY_INPUT);
     m_nodes[nodeId].type = type;
-    if (s_variantGroupFor(type) != nullptr) {
+    if (def != nullptr && !def->variants.empty()) {
         addVariantRow(nodeId);
     }
     buildNodeRows(nodeId);
@@ -1071,7 +903,7 @@ uint32_t NodeEditorPanel::spawnNode(Rapture::GraphNodeType type, Amethyst::vec2 
 
 uint32_t NodeEditorPanel::spawnTextureNode(TextureNodeKind kind, std::string_view title, Amethyst::vec2 canvasPos)
 {
-    const uint32_t nodeId = createNodeShell(canvasPos, title, GRAPH_CATEGORY_TEXTURE);
+    const uint32_t nodeId = createNodeShell(canvasPos, title, Rapture::GRAPH_CATEGORY_TEXTURE);
 
     NodeView &view = m_nodes[nodeId];
     view.textureData = std::make_unique<TextureNodeData>();
@@ -1122,7 +954,7 @@ void NodeEditorPanel::buildNodeRows(uint32_t nodeId)
     }
 
     slot = 0;
-    if (s_isConstantType(view.type)) {
+    if (def->constant) {
         // a constant edits its value through its own fields, so its input has no socket
         for (const auto &pin : def->inputs) {
             PinView value;
@@ -1191,7 +1023,7 @@ void NodeEditorPanel::buildTextureNodeRows(uint32_t nodeId)
 void NodeEditorPanel::addVariantRow(uint32_t nodeId)
 {
     NodeView &view = m_nodes[nodeId];
-    const NodeVariantGroup *group = s_variantGroupFor(view.type);
+    const std::vector<std::string> variantLabels = getNodeVariantLabels(nodeId);
 
     Amethyst::UIScope(*view.body).frame(
         {
@@ -1216,8 +1048,8 @@ void NodeEditorPanel::addVariantRow(uint32_t nodeId)
             [&view](Amethyst::DropdownScope &d) { view.variantDropdown = &d.component; });
 
     std::vector<std::unique_ptr<Amethyst::ContextMenu::ItemData>> items;
-    for (size_t index = 0; index < group->variants.size(); ++index) {
-        items.push_back(Amethyst::makeActionItem(group->variants[index].label, [this, nodeId, index]() { setNodeVariant(nodeId, index); }));
+    for (size_t index = 0; index < variantLabels.size(); ++index) {
+        items.push_back(Amethyst::makeActionItem(variantLabels[index], [this, nodeId, index]() { setNodeVariant(nodeId, index); }));
     }
     view.variantDropdown->setItems(std::move(items));
     view.variantDropdown->setText(std::string(getNodeVariantLabel(nodeId)));
@@ -1933,7 +1765,7 @@ std::string_view NodeEditorPanel::getNodeTitle(uint32_t nodeId) const
     return m_nodes.at(nodeId).title;
 }
 
-GraphCategory NodeEditorPanel::getNodeCategory(uint32_t nodeId) const
+Rapture::GraphCategory NodeEditorPanel::getNodeCategory(uint32_t nodeId) const
 {
     return m_nodes.at(nodeId).category;
 }
@@ -1941,25 +1773,20 @@ GraphCategory NodeEditorPanel::getNodeCategory(uint32_t nodeId) const
 std::vector<std::string> NodeEditorPanel::getNodeVariantLabels(uint32_t nodeId) const
 {
     std::vector<std::string> labels;
-    if (const NodeVariantGroup *group = s_variantGroupFor(m_nodes.at(nodeId).type)) {
-        for (const NodeVariant &variant : group->variants) {
-            labels.emplace_back(variant.label);
-        }
+    const Rapture::NodeDefinition *def = Rapture::NodeRegistry::get(m_nodes.at(nodeId).type);
+    if (def == nullptr) {
+        return labels;
+    }
+    for (Rapture::GraphNodeType variant : def->variants) {
+        labels.push_back(Rapture::NodeRegistry::get(variant)->variantLabel);
     }
     return labels;
 }
 
 std::string_view NodeEditorPanel::getNodeVariantLabel(uint32_t nodeId) const
 {
-    const Rapture::GraphNodeType type = m_nodes.at(nodeId).type;
-    if (const NodeVariantGroup *group = s_variantGroupFor(type)) {
-        for (const NodeVariant &variant : group->variants) {
-            if (variant.type == type) {
-                return variant.label;
-            }
-        }
-    }
-    return {};
+    const Rapture::NodeDefinition *def = Rapture::NodeRegistry::get(m_nodes.at(nodeId).type);
+    return def != nullptr ? std::string_view(def->variantLabel) : std::string_view();
 }
 
 void NodeEditorPanel::setNodeVariant(uint32_t nodeId, size_t variantIndex)
@@ -1967,12 +1794,13 @@ void NodeEditorPanel::setNodeVariant(uint32_t nodeId, size_t variantIndex)
     if (m_readOnly) {
         return;
     }
-    const NodeVariantGroup *group = s_variantGroupFor(m_nodes.at(nodeId).type);
-    if (group == nullptr || variantIndex >= group->variants.size()) {
+    const Rapture::NodeDefinition *def = Rapture::NodeRegistry::get(m_nodes.at(nodeId).type);
+    if (def == nullptr || variantIndex >= def->variants.size()) {
         return;
     }
-    changeNodeType(nodeId, group->variants[variantIndex].type);
-    m_nodes[nodeId].variantDropdown->setText(group->variants[variantIndex].label);
+    const Rapture::GraphNodeType variant = def->variants[variantIndex];
+    changeNodeType(nodeId, variant);
+    m_nodes[nodeId].variantDropdown->setText(Rapture::NodeRegistry::get(variant)->variantLabel);
 }
 
 bool NodeEditorPanel::samplesTextureAsset(uint32_t nodeId) const
@@ -2012,8 +1840,8 @@ std::vector<NodeEditorPanel::NodeValueRow> NodeEditorPanel::getNodeValueRows(uin
         return rows;
     }
 
-    const bool constant = s_isConstantType(view.type);
     const Rapture::NodeDefinition *def = Rapture::NodeRegistry::get(view.type);
+    const bool constant = def != nullptr && def->constant;
     for (uint32_t pinId : view.pinIds) {
         PinView &pin = m_pins[pinId];
         if (pin.isOutput || pin.value == nullptr || pin.type == Rapture::PinType::TEXTURE) {

@@ -1,6 +1,7 @@
 #include <rapture/assets/materials/graph/NodeRegistry.h>
 
 #include <algorithm>
+#include <deque>
 #include <unordered_map>
 #include <unordered_set>
 
@@ -8,7 +9,8 @@
 
 namespace Rapture {
 
-static std::unordered_map<GraphNodeType, NodeDefinition> s_definitions;
+static std::deque<NodeDefinition> s_definitions;
+static std::unordered_map<GraphNodeType, size_t> s_definitionIndices;
 static bool s_builtinsRegistered = false;
 
 /**
@@ -175,9 +177,16 @@ GraphNodeType Graph_nodeTypeFromName(std::string_view name)
 
 const NodeDefinition *NodeRegistry::get(GraphNodeType type)
 {
-    auto it = s_definitions.find(type);
-    if (it == s_definitions.end()) return nullptr;
-    return &it->second;
+    auto it = s_definitionIndices.find(type);
+    if (it == s_definitionIndices.end()) {
+        return nullptr;
+    }
+    return &s_definitions[it->second];
+}
+
+const std::deque<NodeDefinition> &NodeRegistry::all()
+{
+    return s_definitions;
 }
 
 void NodeRegistry::registerNode(NodeDefinition def)
@@ -190,398 +199,460 @@ void NodeRegistry::registerNode(NodeDefinition def)
         Graph_scanRequiredInputs(output.glslTemplate, def.requiredInputs);
     }
 
-    GraphNodeType key = def.type;
-    s_definitions[key] = std::move(def);
+    auto [it, added] = s_definitionIndices.try_emplace(def.type, s_definitions.size());
+    if (added) {
+        s_definitions.push_back(std::move(def));
+    } else {
+        s_definitions[it->second] = std::move(def);
+    }
+}
+
+/**
+ * @brief An input of a math node, holding the type of whichever variant it is on
+ */
+struct MathOperand {
+    std::string name;
+    float defaultValue = 0.0f;
+};
+
+/**
+ * @brief The node type a math operation has for one value type
+ */
+struct MathVariant {
+    GraphNodeType type;
+    PinType pinType;
+};
+
+static std::string s_getVariantLabel(PinType type)
+{
+    switch (type) {
+    case PinType::FLOAT:
+        return "Float";
+    case PinType::INT:
+        return "Integer";
+    case PinType::VEC2:
+        return "Vector 2";
+    case PinType::VEC3:
+        return "Vector";
+    case PinType::VEC4:
+        return "Vector 4";
+    case PinType::TEXTURE:
+        return "Texture";
+    }
+    return "Float";
+}
+
+static void s_registerMathNode(const std::string &name, const std::string &description, const std::string &glslTemplate,
+                               const std::vector<MathOperand> &operands, const std::vector<MathVariant> &variants)
+{
+    std::vector<GraphNodeType> variantTypes;
+    if (variants.size() > 1) {
+        for (const MathVariant &variant : variants) {
+            variantTypes.push_back(variant.type);
+        }
+    }
+
+    for (const MathVariant &variant : variants) {
+        NodeDefinition def{.type = variant.type,
+                           .name = name,
+                           .category = GRAPH_CATEGORY_MATH,
+                           .description = description,
+                           .outputs = {{"out", variant.pinType}},
+                           .glslTemplate = glslTemplate,
+                           .variantLabel = s_getVariantLabel(variant.pinType),
+                           .variants = variantTypes};
+        for (const MathOperand &operand : operands) {
+            const PinValue defaultValue =
+                variant.pinType == PinType::INT ? PinValue(static_cast<int>(operand.defaultValue)) : PinValue(operand.defaultValue);
+            def.inputs.push_back({.name = operand.name, .type = variant.pinType, .defaultValue = defaultValue});
+        }
+        NodeRegistry::registerNode(std::move(def));
+    }
+}
+
+static void s_registerConstantNode(GraphNodeType type, PinType pinType, const std::string &name, const std::string &description)
+{
+    NodeRegistry::registerNode({.type = type,
+                                .name = name,
+                                .category = GRAPH_CATEGORY_INPUT,
+                                .description = description,
+                                .inputs = {{"value", pinType}},
+                                .outputs = {{"out", pinType}},
+                                .glslTemplate = "{value}",
+                                .constant = true});
+}
+
+static void s_registerParameterNode(GraphNodeType type, PinType pinType, const std::string &name)
+{
+    NodeRegistry::registerNode({.type = type,
+                                .name = name,
+                                .category = GRAPH_CATEGORY_INPUT,
+                                .description = "The value of one of the graph's parameters",
+                                .outputs = {{"out", pinType}},
+                                .parameter = true});
+}
+
+static void s_registerInputNodes()
+{
+    s_registerConstantNode(GraphNodeType::CONSTANT_FLOAT, PinType::FLOAT, "Float", "A single number");
+    s_registerConstantNode(GraphNodeType::CONSTANT_INT, PinType::INT, "Integer", "A single whole number");
+    s_registerConstantNode(GraphNodeType::CONSTANT_VEC2, PinType::VEC2, "Vector 2", "Two numbers");
+    s_registerConstantNode(GraphNodeType::CONSTANT_VEC3, PinType::VEC3, "Vector 3", "Three numbers");
+    s_registerConstantNode(GraphNodeType::CONSTANT_VEC4, PinType::VEC4, "Vector 4", "Four numbers");
+
+    s_registerParameterNode(GraphNodeType::PARAMETER_FLOAT, PinType::FLOAT, "Float Parameter");
+    s_registerParameterNode(GraphNodeType::PARAMETER_INT, PinType::INT, "Integer Parameter");
+    s_registerParameterNode(GraphNodeType::PARAMETER_VEC2, PinType::VEC2, "Vector 2 Parameter");
+    s_registerParameterNode(GraphNodeType::PARAMETER_VEC3, PinType::VEC3, "Vector 3 Parameter");
+    s_registerParameterNode(GraphNodeType::PARAMETER_VEC4, PinType::VEC4, "Vector 4 Parameter");
+    s_registerParameterNode(GraphNodeType::PARAMETER_TEXTURE, PinType::TEXTURE, "Texture Parameter");
+
+    NodeRegistry::registerNode({.type = GraphNodeType::POSITION,
+                                .name = "Position",
+                                .category = GRAPH_CATEGORY_INPUT,
+                                .description = "The position of the shaded point",
+                                .outputs = {{"out", PinType::VEC3}},
+                                .glslTemplate = "{$worldPos}"});
+    NodeRegistry::registerNode({.type = GraphNodeType::NORMAL,
+                                .name = "Normal",
+                                .category = GRAPH_CATEGORY_INPUT,
+                                .description = "The surface normal at the shaded point",
+                                .outputs = {{"out", PinType::VEC3}},
+                                .glslTemplate = "{$worldNormal}"});
+    NodeRegistry::registerNode({.type = GraphNodeType::TANGENT,
+                                .name = "Tangent",
+                                .category = GRAPH_CATEGORY_INPUT,
+                                .description = "The surface tangent at the shaded point",
+                                .outputs = {{"out", PinType::VEC3}},
+                                .glslTemplate = "{$tangent}"});
+    NodeRegistry::registerNode({.type = GraphNodeType::BITANGENT,
+                                .name = "Bitangent",
+                                .category = GRAPH_CATEGORY_INPUT,
+                                .description = "The surface bitangent at the shaded point",
+                                .outputs = {{"out", PinType::VEC3}},
+                                .glslTemplate = "{$bitangent}"});
+    NodeRegistry::registerNode({.type = GraphNodeType::TEXCOORD,
+                                .name = "Texture Coordinate",
+                                .category = GRAPH_CATEGORY_INPUT,
+                                .description = "The mesh's texture coordinate at the shaded point",
+                                .outputs = {{"UV", PinType::VEC2}},
+                                .glslTemplate = "{$uv}"});
+
+    // Steepness and heading, pure functions of the normal, so any domain providing one supports them
+    NodeRegistry::registerNode({.type = GraphNodeType::SLOPE,
+                                .name = "Slope",
+                                .category = GRAPH_CATEGORY_INPUT,
+                                .description = "Zero where the surface faces up, one where it is vertical",
+                                .outputs = {{"out", PinType::FLOAT}},
+                                .glslTemplate = "(1.0 - normalize({$worldNormal}).y)"});
+    NodeRegistry::registerNode({.type = GraphNodeType::FACING_ANGLE,
+                                .name = "Facing Angle",
+                                .category = GRAPH_CATEGORY_INPUT,
+                                .description = "The compass direction the surface faces, zero to one around",
+                                .outputs = {{"out", PinType::FLOAT}},
+                                .glslTemplate = "horizontalFacingAngle({$worldNormal})"});
+}
+
+static void s_registerTextureNodes()
+{
+    NodeRegistry::registerNode({.type = GraphNodeType::TEXTURE_SAMPLE,
+                                .name = "Texture Sample",
+                                .category = GRAPH_CATEGORY_TEXTURE,
+                                .description = "Reads a texture at a coordinate",
+                                .inputs = {{"tex", PinType::TEXTURE}, {"uv", PinType::VEC2}},
+                                .outputs = {{"out", PinType::VEC4}},
+                                .glslTemplate = "texture(u_textures[nonuniformEXT({tex})], {uv})"});
+
+    // Triplanar projection, reads world position instead of a uv and needs no tangent frame
+    NodeRegistry::registerNode(
+        {.type = GraphNodeType::TRIPLANAR_SAMPLE,
+         .name = "Triplanar Sample",
+         .category = GRAPH_CATEGORY_TEXTURE,
+         .description = "Projects a texture along the three world axes",
+         .inputs = {{"tex", PinType::TEXTURE}, {"scale", PinType::FLOAT, 1.0f}, {"sharpness", PinType::FLOAT, 4.0f}},
+         .outputs = {{"out", PinType::VEC4}},
+         .glslTemplate = "triplanarSample(u_textures[nonuniformEXT({tex})], {$worldPos}, {$worldNormal}, {scale}, "
+                         "{sharpness})"});
+    NodeRegistry::registerNode(
+        {.type = GraphNodeType::TRIPLANAR_NORMAL,
+         .name = "Triplanar Normal",
+         .category = GRAPH_CATEGORY_TEXTURE,
+         .description = "Projects a normal map along the three world axes",
+         .inputs = {{"tex", PinType::TEXTURE}, {"scale", PinType::FLOAT, 1.0f}, {"sharpness", PinType::FLOAT, 4.0f}},
+         .outputs = {{"out", PinType::VEC3}},
+         .glslTemplate = "triplanarNormal(u_textures[nonuniformEXT({tex})], {$worldPos}, {$worldNormal}, {scale}, "
+                         "{sharpness})"});
+}
+
+static void s_registerMathNodes()
+{
+    s_registerMathNode("Add", "Adds two values", "{a} + {b}", {{"a"}, {"b"}},
+                       {{GraphNodeType::ADD_FLOAT, PinType::FLOAT}, {GraphNodeType::ADD_INT, PinType::INT}, {GraphNodeType::ADD_VEC3, PinType::VEC3}});
+    s_registerMathNode("Subtract", "Subtracts the second value from the first", "{a} - {b}", {{"a"}, {"b"}},
+                       {{GraphNodeType::SUBTRACT_FLOAT, PinType::FLOAT},
+                        {GraphNodeType::SUBTRACT_INT, PinType::INT},
+                        {GraphNodeType::SUBTRACT_VEC3, PinType::VEC3}});
+    s_registerMathNode("Multiply", "Multiplies two values", "{a} * {b}", {{"a", 1.0f}, {"b", 1.0f}},
+                       {{GraphNodeType::MULTIPLY_FLOAT, PinType::FLOAT},
+                        {GraphNodeType::MULTIPLY_INT, PinType::INT},
+                        {GraphNodeType::MULTIPLY_VEC3, PinType::VEC3}});
+    s_registerMathNode("Divide", "Divides the first value by the second", "{a} / {b}", {{"a", 1.0f}, {"b", 1.0f}},
+                       {{GraphNodeType::DIVIDE_FLOAT, PinType::FLOAT},
+                        {GraphNodeType::DIVIDE_INT, PinType::INT},
+                        {GraphNodeType::DIVIDE_VEC3, PinType::VEC3}});
+    s_registerMathNode("Absolute", "A value without its sign", "abs({a})", {{"a"}},
+                       {{GraphNodeType::ABS_FLOAT, PinType::FLOAT}, {GraphNodeType::ABS_INT, PinType::INT}, {GraphNodeType::ABS_VEC3, PinType::VEC3}});
+    s_registerMathNode("Minimum", "The smaller of two values", "min({a}, {b})", {{"a"}, {"b"}},
+                       {{GraphNodeType::MIN_FLOAT, PinType::FLOAT}, {GraphNodeType::MIN_INT, PinType::INT}, {GraphNodeType::MIN_VEC3, PinType::VEC3}});
+    s_registerMathNode("Maximum", "The larger of two values", "max({a}, {b})", {{"a"}, {"b"}},
+                       {{GraphNodeType::MAX_FLOAT, PinType::FLOAT}, {GraphNodeType::MAX_INT, PinType::INT}, {GraphNodeType::MAX_VEC3, PinType::VEC3}});
+    s_registerMathNode("Clamp", "Keeps a value between two bounds", "clamp({x}, {min}, {max})", {{"x"}, {"min"}, {"max", 1.0f}},
+                       {{GraphNodeType::CLAMP_FLOAT, PinType::FLOAT},
+                        {GraphNodeType::CLAMP_INT, PinType::INT},
+                        {GraphNodeType::CLAMP_VEC3, PinType::VEC3}});
+
+    // Saturate, clamp to 0..1 with bounds built at the pin type
+    const std::vector<GraphNodeType> saturateVariants = {GraphNodeType::SATURATE_FLOAT, GraphNodeType::SATURATE_VEC3};
+    NodeRegistry::registerNode({.type = GraphNodeType::SATURATE_FLOAT,
+                                .name = "Saturate",
+                                .category = GRAPH_CATEGORY_MATH,
+                                .description = "Keeps a value between zero and one",
+                                .inputs = {{"a", PinType::FLOAT}},
+                                .outputs = {{"out", PinType::FLOAT}},
+                                .glslTemplate = "clamp({a}, float(0.0), float(1.0))",
+                                .variantLabel = s_getVariantLabel(PinType::FLOAT),
+                                .variants = saturateVariants});
+    NodeRegistry::registerNode({.type = GraphNodeType::SATURATE_VEC3,
+                                .name = "Saturate",
+                                .category = GRAPH_CATEGORY_MATH,
+                                .description = "Keeps a value between zero and one",
+                                .inputs = {{"a", PinType::VEC3}},
+                                .outputs = {{"out", PinType::VEC3}},
+                                .glslTemplate = "clamp({a}, vec3(0.0), vec3(1.0))",
+                                .variantLabel = s_getVariantLabel(PinType::VEC3),
+                                .variants = saturateVariants});
+
+    // Mix, t is always scalar
+    const std::vector<GraphNodeType> mixVariants = {GraphNodeType::MIX_FLOAT, GraphNodeType::MIX_VEC3};
+    NodeRegistry::registerNode({.type = GraphNodeType::MIX_FLOAT,
+                                .name = "Mix",
+                                .category = GRAPH_CATEGORY_MATH,
+                                .description = "Blends between two values by a factor",
+                                .inputs = {{"a", PinType::FLOAT}, {"b", PinType::FLOAT, 1.0f}, {"t", PinType::FLOAT, 0.5f}},
+                                .outputs = {{"out", PinType::FLOAT}},
+                                .glslTemplate = "mix({a}, {b}, {t})",
+                                .variantLabel = s_getVariantLabel(PinType::FLOAT),
+                                .variants = mixVariants});
+    NodeRegistry::registerNode({.type = GraphNodeType::MIX_VEC3,
+                                .name = "Mix",
+                                .category = GRAPH_CATEGORY_MATH,
+                                .description = "Blends between two values by a factor",
+                                .inputs = {{"a", PinType::VEC3}, {"b", PinType::VEC3, 1.0f}, {"t", PinType::FLOAT, 0.5f}},
+                                .outputs = {{"out", PinType::VEC3}},
+                                .glslTemplate = "mix({a}, {b}, {t})",
+                                .variantLabel = s_getVariantLabel(PinType::VEC3),
+                                .variants = mixVariants});
+
+    s_registerMathNode("Step", "Zero below an edge, one from it on", "step({edge}, {x})", {{"edge", 0.5f}, {"x"}},
+                       {{GraphNodeType::STEP_FLOAT, PinType::FLOAT}, {GraphNodeType::STEP_VEC3, PinType::VEC3}});
+    s_registerMathNode("Smoothstep", "Eases from zero to one between two edges", "smoothstep({edge0}, {edge1}, {x})",
+                       {{"edge0"}, {"edge1", 1.0f}, {"x"}},
+                       {{GraphNodeType::SMOOTHSTEP_FLOAT, PinType::FLOAT}, {GraphNodeType::SMOOTHSTEP_VEC3, PinType::VEC3}});
+    s_registerMathNode("Fract", "The part of a value after the decimal point", "fract({a})", {{"a"}},
+                       {{GraphNodeType::FRACT_FLOAT, PinType::FLOAT}, {GraphNodeType::FRACT_VEC3, PinType::VEC3}});
+    s_registerMathNode("Power", "Raises a value to a power", "pow({a}, {b})", {{"a", 1.0f}, {"b", 1.0f}},
+                       {{GraphNodeType::POWER_FLOAT, PinType::FLOAT}, {GraphNodeType::POWER_VEC3, PinType::VEC3}});
+    s_registerMathNode("Square Root", "The square root of a value", "sqrt({a})", {{"a", 1.0f}},
+                       {{GraphNodeType::SQRT_FLOAT, PinType::FLOAT}, {GraphNodeType::SQRT_VEC3, PinType::VEC3}});
+    s_registerMathNode("Sine", "The sine of an angle in radians", "sin({a})", {{"a"}},
+                       {{GraphNodeType::SIN_FLOAT, PinType::FLOAT}, {GraphNodeType::SIN_VEC3, PinType::VEC3}});
+    s_registerMathNode("Cosine", "The cosine of an angle in radians", "cos({a})", {{"a"}},
+                       {{GraphNodeType::COS_FLOAT, PinType::FLOAT}, {GraphNodeType::COS_VEC3, PinType::VEC3}});
+
+    NodeRegistry::registerNode(
+        {.type = GraphNodeType::REMAP_FLOAT,
+         .name = "Remap",
+         .category = GRAPH_CATEGORY_MATH,
+         .description = "Maps a value from one range onto another",
+         .inputs = {{"x", PinType::FLOAT},
+                    {"inMin", PinType::FLOAT},
+                    {"inMax", PinType::FLOAT, 1.0f},
+                    {"outMin", PinType::FLOAT},
+                    {"outMax", PinType::FLOAT, 1.0f}},
+         .outputs = {{"out", PinType::FLOAT}},
+         .glslTemplate = "({outMin} + ({outMax} - {outMin}) * (({x} - {inMin}) / ({inMax} - {inMin})))"});
+    NodeRegistry::registerNode({.type = GraphNodeType::DOT_VEC3,
+                                .name = "Dot Product",
+                                .category = GRAPH_CATEGORY_MATH,
+                                .description = "How far two vectors point the same way",
+                                .inputs = {{"a", PinType::VEC3}, {"b", PinType::VEC3}},
+                                .outputs = {{"out", PinType::FLOAT}},
+                                .glslTemplate = "dot({a}, {b})"});
+    NodeRegistry::registerNode({.type = GraphNodeType::CROSS_VEC3,
+                                .name = "Cross Product",
+                                .category = GRAPH_CATEGORY_MATH,
+                                .description = "The vector at right angles to two vectors",
+                                .inputs = {{"a", PinType::VEC3}, {"b", PinType::VEC3}},
+                                .outputs = {{"out", PinType::VEC3}},
+                                .glslTemplate = "cross({a}, {b})"});
+    NodeRegistry::registerNode({.type = GraphNodeType::NORMALIZE_VEC3,
+                                .name = "Normalize",
+                                .category = GRAPH_CATEGORY_MATH,
+                                .description = "Scales a vector to length one",
+                                .inputs = {{"a", PinType::VEC3, glm::vec3(0.0f, 0.0f, 1.0f)}},
+                                .outputs = {{"out", PinType::VEC3}},
+                                .glslTemplate = "normalize({a})"});
+    NodeRegistry::registerNode({.type = GraphNodeType::LENGTH_VEC3,
+                                .name = "Length",
+                                .category = GRAPH_CATEGORY_MATH,
+                                .description = "The length of a vector",
+                                .inputs = {{"a", PinType::VEC3}},
+                                .outputs = {{"out", PinType::FLOAT}},
+                                .glslTemplate = "length({a})"});
+    NodeRegistry::registerNode({.type = GraphNodeType::DISTANCE_VEC3,
+                                .name = "Distance",
+                                .category = GRAPH_CATEGORY_MATH,
+                                .description = "The distance between two points",
+                                .inputs = {{"a", PinType::VEC3}, {"b", PinType::VEC3}},
+                                .outputs = {{"out", PinType::FLOAT}},
+                                .glslTemplate = "distance({a}, {b})"});
+
+    // Weight for mixing two layers by their own height maps, drives a MIX rather than blending itself
+    NodeRegistry::registerNode({.type = GraphNodeType::HEIGHT_BLEND_WEIGHT,
+                                .name = "Height Blend Weight",
+                                .category = GRAPH_CATEGORY_MATH,
+                                .description = "A mix factor that lets the higher of two surfaces show through",
+                                .inputs = {{"heightA", PinType::FLOAT, 0.5f},
+                                           {"heightB", PinType::FLOAT, 0.5f},
+                                           {"t", PinType::FLOAT, 0.5f},
+                                           {"sharpness", PinType::FLOAT, 0.1f}},
+                                .outputs = {{"out", PinType::FLOAT}},
+                                .glslTemplate = "heightBlendWeight({heightA}, {heightB}, {t}, {sharpness})"});
+}
+
+static void s_registerVectorNodes()
+{
+    // Combine, scalars packed into a vector
+    NodeRegistry::registerNode({.type = GraphNodeType::COMBINE_VEC2,
+                                .name = "Combine 2",
+                                .category = GRAPH_CATEGORY_VECTOR,
+                                .description = "Builds a vector from two numbers",
+                                .inputs = {{"x", PinType::FLOAT}, {"y", PinType::FLOAT}},
+                                .outputs = {{"out", PinType::VEC2}},
+                                .glslTemplate = "vec2({x}, {y})"});
+    NodeRegistry::registerNode({.type = GraphNodeType::COMBINE_VEC3,
+                                .name = "Combine 3",
+                                .category = GRAPH_CATEGORY_VECTOR,
+                                .description = "Builds a vector from three numbers",
+                                .inputs = {{"x", PinType::FLOAT}, {"y", PinType::FLOAT}, {"z", PinType::FLOAT}},
+                                .outputs = {{"out", PinType::VEC3}},
+                                .glslTemplate = "vec3({x}, {y}, {z})"});
+    NodeRegistry::registerNode({.type = GraphNodeType::COMBINE_VEC4,
+                                .name = "Combine 4",
+                                .category = GRAPH_CATEGORY_VECTOR,
+                                .description = "Builds a vector from four numbers",
+                                .inputs = {{"x", PinType::FLOAT}, {"y", PinType::FLOAT}, {"z", PinType::FLOAT}, {"w", PinType::FLOAT}},
+                                .outputs = {{"out", PinType::VEC4}},
+                                .glslTemplate = "vec4({x}, {y}, {z}, {w})"});
+
+    // Split, one output per component, each carries its own expression
+    NodeRegistry::registerNode({.type = GraphNodeType::SPLIT_VEC2,
+                                .name = "Split 2",
+                                .category = GRAPH_CATEGORY_VECTOR,
+                                .description = "Breaks a vector into its two numbers",
+                                .inputs = {{"in", PinType::VEC2}},
+                                .outputs = {{.name = "x", .type = PinType::FLOAT, .glslTemplate = "({in}).x"},
+                                            {.name = "y", .type = PinType::FLOAT, .glslTemplate = "({in}).y"}}});
+    NodeRegistry::registerNode({.type = GraphNodeType::SPLIT_VEC3,
+                                .name = "Split 3",
+                                .category = GRAPH_CATEGORY_VECTOR,
+                                .description = "Breaks a vector into its three numbers",
+                                .inputs = {{"in", PinType::VEC3}},
+                                .outputs = {{.name = "x", .type = PinType::FLOAT, .glslTemplate = "({in}).x"},
+                                            {.name = "y", .type = PinType::FLOAT, .glslTemplate = "({in}).y"},
+                                            {.name = "z", .type = PinType::FLOAT, .glslTemplate = "({in}).z"}}});
+    NodeRegistry::registerNode({.type = GraphNodeType::SPLIT_VEC4,
+                                .name = "Split 4",
+                                .category = GRAPH_CATEGORY_VECTOR,
+                                .description = "Breaks a vector into its four numbers",
+                                .inputs = {{"in", PinType::VEC4}},
+                                .outputs = {{.name = "x", .type = PinType::FLOAT, .glslTemplate = "({in}).x"},
+                                            {.name = "y", .type = PinType::FLOAT, .glslTemplate = "({in}).y"},
+                                            {.name = "z", .type = PinType::FLOAT, .glslTemplate = "({in}).z"},
+                                            {.name = "w", .type = PinType::FLOAT, .glslTemplate = "({in}).w"}}});
+
+    // Normal map, unpacks a tangent space sample and rotates it into world space
+    NodeRegistry::registerNode(
+        {.type = GraphNodeType::NORMAL_MAP,
+         .name = "Normal Map",
+         .category = GRAPH_CATEGORY_VECTOR,
+         .description = "Turns a sampled normal map into a normal",
+         .inputs = {{"sample", PinType::VEC3, glm::vec3(0.5f, 0.5f, 1.0f)}},
+         .outputs = {{"out", PinType::VEC3}},
+         .glslTemplate = "normalize(mat3(normalize({$tangent}), normalize({$bitangent}), normalize({$worldNormal})) * "
+                         "({sample} * 2.0 - 1.0))"});
+
+    // Normal map reading only RG and reconstructing Z, valid for BC5 and plain tangent normal maps
+    NodeRegistry::registerNode(
+        {.type = GraphNodeType::NORMAL_MAP_RG,
+         .name = "Normal Map (RG)",
+         .category = GRAPH_CATEGORY_VECTOR,
+         .description = "Turns the red and green of a sampled normal map into a normal",
+         .inputs = {{"sample", PinType::VEC3, glm::vec3(0.5f, 0.5f, 1.0f)}},
+         .outputs = {{"out", PinType::VEC3}},
+         .glslTemplate = "normalize(mat3(normalize({$tangent}), normalize({$bitangent}), normalize({$worldNormal})) * "
+                         "reconstructNormalZ(({sample}).xy))"});
+}
+
+static void s_registerColorNodes()
+{
+    NodeRegistry::registerNode({.type = GraphNodeType::LUMINANCE,
+                                .name = "Luminance",
+                                .category = GRAPH_CATEGORY_COLOR,
+                                .description = "The perceived brightness of a color",
+                                .inputs = {{"color", PinType::VEC3, 1.0f}},
+                                .outputs = {{"out", PinType::FLOAT}},
+                                .glslTemplate = "dot({color}, vec3(0.2126, 0.7152, 0.0722))"});
+}
+
+static void s_registerOutputNodes()
+{
+    NodeRegistry::registerNode(
+        {.type = GraphNodeType::SURFACE_OUTPUT,
+         .name = "PBR Surface",
+         .category = GRAPH_CATEGORY_OUTPUT,
+         .description = "The surface the material renders",
+         .inputs = {{.name = "albedo",
+                     .type = PinType::VEC3,
+                     .defaultValue = PinValue(glm::vec3(1.0f)),
+                     .min = PinValue(glm::vec3(0.0f)),
+                     .max = PinValue(glm::vec3(1.0f))},
+                    {.name = "normal", .type = PinType::VEC3},
+                    {.name = "roughness", .type = PinType::FLOAT, .defaultValue = PinValue(0.5f), .min = PinValue(0.0f), .max = PinValue(1.0f)},
+                    {.name = "metallic", .type = PinType::FLOAT, .defaultValue = PinValue(0.0f), .min = PinValue(0.0f), .max = PinValue(1.0f)},
+                    {.name = "ao", .type = PinType::FLOAT, .defaultValue = PinValue(1.0f), .min = PinValue(0.0f), .max = PinValue(1.0f)},
+                    {.name = "emission", .type = PinType::VEC4, .defaultValue = PinValue(glm::vec4(1.0f)), .min = PinValue(glm::vec4(0.0f))},
+                    {.name = "emissiveStrength", .type = PinType::FLOAT, .defaultValue = PinValue(0.0f), .min = PinValue(0.0f)},
+                    // Graph connections address pins by index, so a new channel is appended, never inserted
+                    // Dielectric F0, already folded from OpenPBR's specular_weight and specular_ior. 0.04 is ior 1.5
+                    {.name = "specular", .type = PinType::FLOAT, .defaultValue = PinValue(0.04f), .min = PinValue(0.0f), .max = PinValue(1.0f)},
+                    // Surface height in 0..1, what layers blending into each other compare
+                    {.name = "height", .type = PinType::FLOAT, .defaultValue = PinValue(0.5f), .min = PinValue(0.0f), .max = PinValue(1.0f)}}});
 }
 
 void NodeRegistry::registerBuiltins()
 {
-    if (s_builtinsRegistered) return;
+    if (s_builtinsRegistered) {
+        return;
+    }
     s_builtinsRegistered = true;
 
-    // Input readers
-    registerNode({.type = GraphNodeType::TEXCOORD, .outputs = {{"UV", PinType::VEC2}}, .glslTemplate = "{$uv}"});
-    registerNode({.type = GraphNodeType::POSITION, .outputs = {{"out", PinType::VEC3}}, .glslTemplate = "{$worldPos}"});
-    registerNode({.type = GraphNodeType::NORMAL, .outputs = {{"out", PinType::VEC3}}, .glslTemplate = "{$worldNormal}"});
-    registerNode({.type = GraphNodeType::TANGENT, .outputs = {{"out", PinType::VEC3}}, .glslTemplate = "{$tangent}"});
-    registerNode({.type = GraphNodeType::BITANGENT, .outputs = {{"out", PinType::VEC3}}, .glslTemplate = "{$bitangent}"});
-
-    // Slot-backed values, {const} expands to the packed slice value read at the node's type
-    registerNode({.type = GraphNodeType::CONSTANT_FLOAT,
-                  .inputs = {{"value", PinType::FLOAT}},
-                  .outputs = {{"out", PinType::FLOAT}},
-                  .glslTemplate = "{value}"});
-    registerNode({.type = GraphNodeType::CONSTANT_INT,
-                  .inputs = {{"value", PinType::INT}},
-                  .outputs = {{"out", PinType::INT}},
-                  .glslTemplate = "{value}"});
-    registerNode({.type = GraphNodeType::CONSTANT_VEC2,
-                  .inputs = {{"value", PinType::VEC2}},
-                  .outputs = {{"out", PinType::VEC2}},
-                  .glslTemplate = "{value}"});
-    registerNode({.type = GraphNodeType::CONSTANT_VEC3,
-                  .inputs = {{"value", PinType::VEC3}},
-                  .outputs = {{"out", PinType::VEC3}},
-                  .glslTemplate = "{value}"});
-    registerNode({.type = GraphNodeType::CONSTANT_VEC4,
-                  .inputs = {{"value", PinType::VEC4}},
-                  .outputs = {{"out", PinType::VEC4}},
-                  .glslTemplate = "{value}"});
-
-    // Parameters, named values an instance overrides
-    registerNode({.type = GraphNodeType::PARAMETER_FLOAT, .outputs = {{"out", PinType::FLOAT}}, .parameter = true});
-    registerNode({.type = GraphNodeType::PARAMETER_INT, .outputs = {{"out", PinType::INT}}, .parameter = true});
-    registerNode({.type = GraphNodeType::PARAMETER_VEC2, .outputs = {{"out", PinType::VEC2}}, .parameter = true});
-    registerNode({.type = GraphNodeType::PARAMETER_VEC3, .outputs = {{"out", PinType::VEC3}}, .parameter = true});
-    registerNode({.type = GraphNodeType::PARAMETER_VEC4, .outputs = {{"out", PinType::VEC4}}, .parameter = true});
-    registerNode({.type = GraphNodeType::PARAMETER_TEXTURE, .outputs = {{"out", PinType::TEXTURE}}, .parameter = true});
-
-    // Texture sample
-    registerNode({.type = GraphNodeType::TEXTURE_SAMPLE,
-                  .inputs = {{"tex", PinType::TEXTURE}, {"uv", PinType::VEC2}},
-                  .outputs = {{"out", PinType::VEC4}},
-                  .glslTemplate = "texture(u_textures[nonuniformEXT({tex})], {uv})"});
-
-    // Add
-    registerNode({.type = GraphNodeType::ADD_FLOAT,
-                  .inputs = {{"a", PinType::FLOAT}, {"b", PinType::FLOAT}},
-                  .outputs = {{"out", PinType::FLOAT}},
-                  .glslTemplate = "{a} + {b}"});
-    registerNode({.type = GraphNodeType::ADD_VEC3,
-                  .inputs = {{"a", PinType::VEC3}, {"b", PinType::VEC3}},
-                  .outputs = {{"out", PinType::VEC3}},
-                  .glslTemplate = "{a} + {b}"});
-    registerNode({.type = GraphNodeType::ADD_INT,
-                  .inputs = {{"a", PinType::INT}, {"b", PinType::INT}},
-                  .outputs = {{"out", PinType::INT}},
-                  .glslTemplate = "{a} + {b}"});
-
-    // Subtract
-    registerNode({.type = GraphNodeType::SUBTRACT_FLOAT,
-                  .inputs = {{"a", PinType::FLOAT}, {"b", PinType::FLOAT}},
-                  .outputs = {{"out", PinType::FLOAT}},
-                  .glslTemplate = "{a} - {b}"});
-    registerNode({.type = GraphNodeType::SUBTRACT_VEC3,
-                  .inputs = {{"a", PinType::VEC3}, {"b", PinType::VEC3}},
-                  .outputs = {{"out", PinType::VEC3}},
-                  .glslTemplate = "{a} - {b}"});
-    registerNode({.type = GraphNodeType::SUBTRACT_INT,
-                  .inputs = {{"a", PinType::INT}, {"b", PinType::INT}},
-                  .outputs = {{"out", PinType::INT}},
-                  .glslTemplate = "{a} - {b}"});
-
-    // Multiply
-    registerNode({.type = GraphNodeType::MULTIPLY_FLOAT,
-                  .inputs = {{"a", PinType::FLOAT, 1.0f}, {"b", PinType::FLOAT, 1.0f}},
-                  .outputs = {{"out", PinType::FLOAT}},
-                  .glslTemplate = "{a} * {b}"});
-    registerNode({.type = GraphNodeType::MULTIPLY_VEC3,
-                  .inputs = {{"a", PinType::VEC3, 1.0f}, {"b", PinType::VEC3, 1.0f}},
-                  .outputs = {{"out", PinType::VEC3}},
-                  .glslTemplate = "{a} * {b}"});
-    registerNode({.type = GraphNodeType::MULTIPLY_INT,
-                  .inputs = {{"a", PinType::INT, 1}, {"b", PinType::INT, 1}},
-                  .outputs = {{"out", PinType::INT}},
-                  .glslTemplate = "{a} * {b}"});
-
-    // Divide
-    registerNode({.type = GraphNodeType::DIVIDE_FLOAT,
-                  .inputs = {{"a", PinType::FLOAT, 1.0f}, {"b", PinType::FLOAT, 1.0f}},
-                  .outputs = {{"out", PinType::FLOAT}},
-                  .glslTemplate = "{a} / {b}"});
-    registerNode({.type = GraphNodeType::DIVIDE_VEC3,
-                  .inputs = {{"a", PinType::VEC3, 1.0f}, {"b", PinType::VEC3, 1.0f}},
-                  .outputs = {{"out", PinType::VEC3}},
-                  .glslTemplate = "{a} / {b}"});
-    registerNode({.type = GraphNodeType::DIVIDE_INT,
-                  .inputs = {{"a", PinType::INT, 1}, {"b", PinType::INT, 1}},
-                  .outputs = {{"out", PinType::INT}},
-                  .glslTemplate = "{a} / {b}"});
-
-    // Abs
-    registerNode({.type = GraphNodeType::ABS_FLOAT,
-                  .inputs = {{"a", PinType::FLOAT}},
-                  .outputs = {{"out", PinType::FLOAT}},
-                  .glslTemplate = "abs({a})"});
-    registerNode({.type = GraphNodeType::ABS_VEC3,
-                  .inputs = {{"a", PinType::VEC3}},
-                  .outputs = {{"out", PinType::VEC3}},
-                  .glslTemplate = "abs({a})"});
-    registerNode({.type = GraphNodeType::ABS_INT,
-                  .inputs = {{"a", PinType::INT}},
-                  .outputs = {{"out", PinType::INT}},
-                  .glslTemplate = "abs({a})"});
-
-    // Min
-    registerNode({.type = GraphNodeType::MIN_FLOAT,
-                  .inputs = {{"a", PinType::FLOAT}, {"b", PinType::FLOAT}},
-                  .outputs = {{"out", PinType::FLOAT}},
-                  .glslTemplate = "min({a}, {b})"});
-    registerNode({.type = GraphNodeType::MIN_VEC3,
-                  .inputs = {{"a", PinType::VEC3}, {"b", PinType::VEC3}},
-                  .outputs = {{"out", PinType::VEC3}},
-                  .glslTemplate = "min({a}, {b})"});
-    registerNode({.type = GraphNodeType::MIN_INT,
-                  .inputs = {{"a", PinType::INT}, {"b", PinType::INT}},
-                  .outputs = {{"out", PinType::INT}},
-                  .glslTemplate = "min({a}, {b})"});
-
-    // Max
-    registerNode({.type = GraphNodeType::MAX_FLOAT,
-                  .inputs = {{"a", PinType::FLOAT}, {"b", PinType::FLOAT}},
-                  .outputs = {{"out", PinType::FLOAT}},
-                  .glslTemplate = "max({a}, {b})"});
-    registerNode({.type = GraphNodeType::MAX_VEC3,
-                  .inputs = {{"a", PinType::VEC3}, {"b", PinType::VEC3}},
-                  .outputs = {{"out", PinType::VEC3}},
-                  .glslTemplate = "max({a}, {b})"});
-    registerNode({.type = GraphNodeType::MAX_INT,
-                  .inputs = {{"a", PinType::INT}, {"b", PinType::INT}},
-                  .outputs = {{"out", PinType::INT}},
-                  .glslTemplate = "max({a}, {b})"});
-
-    // Clamp, min and max default to the 0..1 range
-    registerNode({.type = GraphNodeType::CLAMP_FLOAT,
-                  .inputs = {{"x", PinType::FLOAT}, {"min", PinType::FLOAT}, {"max", PinType::FLOAT, 1.0f}},
-                  .outputs = {{"out", PinType::FLOAT}},
-                  .glslTemplate = "clamp({x}, {min}, {max})"});
-    registerNode({.type = GraphNodeType::CLAMP_VEC3,
-                  .inputs = {{"x", PinType::VEC3}, {"min", PinType::VEC3}, {"max", PinType::VEC3, 1.0f}},
-                  .outputs = {{"out", PinType::VEC3}},
-                  .glslTemplate = "clamp({x}, {min}, {max})"});
-    registerNode({.type = GraphNodeType::CLAMP_INT,
-                  .inputs = {{"x", PinType::INT}, {"min", PinType::INT}, {"max", PinType::INT, 1}},
-                  .outputs = {{"out", PinType::INT}},
-                  .glslTemplate = "clamp({x}, {min}, {max})"});
-
-    // Saturate, clamp to 0..1 with bounds built at the pin type
-    registerNode({.type = GraphNodeType::SATURATE_FLOAT,
-                  .inputs = {{"a", PinType::FLOAT}},
-                  .outputs = {{"out", PinType::FLOAT}},
-                  .glslTemplate = "clamp({a}, float(0.0), float(1.0))"});
-    registerNode({.type = GraphNodeType::SATURATE_VEC3,
-                  .inputs = {{"a", PinType::VEC3}},
-                  .outputs = {{"out", PinType::VEC3}},
-                  .glslTemplate = "clamp({a}, vec3(0.0), vec3(1.0))"});
-
-    // Mix, t is always scalar
-    registerNode({.type = GraphNodeType::MIX_FLOAT,
-                  .inputs = {{"a", PinType::FLOAT}, {"b", PinType::FLOAT, 1.0f}, {"t", PinType::FLOAT, 0.5f}},
-                  .outputs = {{"out", PinType::FLOAT}},
-                  .glslTemplate = "mix({a}, {b}, {t})"});
-    registerNode({.type = GraphNodeType::MIX_VEC3,
-                  .inputs = {{"a", PinType::VEC3}, {"b", PinType::VEC3, 1.0f}, {"t", PinType::FLOAT, 0.5f}},
-                  .outputs = {{"out", PinType::VEC3}},
-                  .glslTemplate = "mix({a}, {b}, {t})"});
-
-    // Step
-    registerNode({.type = GraphNodeType::STEP_FLOAT,
-                  .inputs = {{"edge", PinType::FLOAT, 0.5f}, {"x", PinType::FLOAT}},
-                  .outputs = {{"out", PinType::FLOAT}},
-                  .glslTemplate = "step({edge}, {x})"});
-    registerNode({.type = GraphNodeType::STEP_VEC3,
-                  .inputs = {{"edge", PinType::VEC3, 0.5f}, {"x", PinType::VEC3}},
-                  .outputs = {{"out", PinType::VEC3}},
-                  .glslTemplate = "step({edge}, {x})"});
-
-    // Smoothstep
-    registerNode({.type = GraphNodeType::SMOOTHSTEP_FLOAT,
-                  .inputs = {{"edge0", PinType::FLOAT}, {"edge1", PinType::FLOAT, 1.0f}, {"x", PinType::FLOAT}},
-                  .outputs = {{"out", PinType::FLOAT}},
-                  .glslTemplate = "smoothstep({edge0}, {edge1}, {x})"});
-    registerNode({.type = GraphNodeType::SMOOTHSTEP_VEC3,
-                  .inputs = {{"edge0", PinType::VEC3}, {"edge1", PinType::VEC3, 1.0f}, {"x", PinType::VEC3}},
-                  .outputs = {{"out", PinType::VEC3}},
-                  .glslTemplate = "smoothstep({edge0}, {edge1}, {x})"});
-
-    // Fract
-    registerNode({.type = GraphNodeType::FRACT_FLOAT,
-                  .inputs = {{"a", PinType::FLOAT}},
-                  .outputs = {{"out", PinType::FLOAT}},
-                  .glslTemplate = "fract({a})"});
-    registerNode({.type = GraphNodeType::FRACT_VEC3,
-                  .inputs = {{"a", PinType::VEC3}},
-                  .outputs = {{"out", PinType::VEC3}},
-                  .glslTemplate = "fract({a})"});
-
-    // Power
-    registerNode({.type = GraphNodeType::POWER_FLOAT,
-                  .inputs = {{"a", PinType::FLOAT, 1.0f}, {"b", PinType::FLOAT, 1.0f}},
-                  .outputs = {{"out", PinType::FLOAT}},
-                  .glslTemplate = "pow({a}, {b})"});
-    registerNode({.type = GraphNodeType::POWER_VEC3,
-                  .inputs = {{"a", PinType::VEC3, 1.0f}, {"b", PinType::VEC3, 1.0f}},
-                  .outputs = {{"out", PinType::VEC3}},
-                  .glslTemplate = "pow({a}, {b})"});
-
-    // Sqrt
-    registerNode({.type = GraphNodeType::SQRT_FLOAT,
-                  .inputs = {{"a", PinType::FLOAT, 1.0f}},
-                  .outputs = {{"out", PinType::FLOAT}},
-                  .glslTemplate = "sqrt({a})"});
-    registerNode({.type = GraphNodeType::SQRT_VEC3,
-                  .inputs = {{"a", PinType::VEC3, 1.0f}},
-                  .outputs = {{"out", PinType::VEC3}},
-                  .glslTemplate = "sqrt({a})"});
-
-    // Sin
-    registerNode({.type = GraphNodeType::SIN_FLOAT,
-                  .inputs = {{"a", PinType::FLOAT}},
-                  .outputs = {{"out", PinType::FLOAT}},
-                  .glslTemplate = "sin({a})"});
-    registerNode({.type = GraphNodeType::SIN_VEC3,
-                  .inputs = {{"a", PinType::VEC3}},
-                  .outputs = {{"out", PinType::VEC3}},
-                  .glslTemplate = "sin({a})"});
-
-    // Cos
-    registerNode({.type = GraphNodeType::COS_FLOAT,
-                  .inputs = {{"a", PinType::FLOAT}},
-                  .outputs = {{"out", PinType::FLOAT}},
-                  .glslTemplate = "cos({a})"});
-    registerNode({.type = GraphNodeType::COS_VEC3,
-                  .inputs = {{"a", PinType::VEC3}},
-                  .outputs = {{"out", PinType::VEC3}},
-                  .glslTemplate = "cos({a})"});
-
-    // Dot
-    registerNode({.type = GraphNodeType::DOT_VEC3,
-                  .inputs = {{"a", PinType::VEC3}, {"b", PinType::VEC3}},
-                  .outputs = {{"out", PinType::FLOAT}},
-                  .glslTemplate = "dot({a}, {b})"});
-
-    // Cross
-    registerNode({.type = GraphNodeType::CROSS_VEC3,
-                  .inputs = {{"a", PinType::VEC3}, {"b", PinType::VEC3}},
-                  .outputs = {{"out", PinType::VEC3}},
-                  .glslTemplate = "cross({a}, {b})"});
-
-    // Normalize
-    registerNode({.type = GraphNodeType::NORMALIZE_VEC3,
-                  .inputs = {{"a", PinType::VEC3, glm::vec3(0.0f, 0.0f, 1.0f)}},
-                  .outputs = {{"out", PinType::VEC3}},
-                  .glslTemplate = "normalize({a})"});
-
-    // Length
-    registerNode({.type = GraphNodeType::LENGTH_VEC3,
-                  .inputs = {{"a", PinType::VEC3}},
-                  .outputs = {{"out", PinType::FLOAT}},
-                  .glslTemplate = "length({a})"});
-
-    // Distance
-    registerNode({.type = GraphNodeType::DISTANCE_VEC3,
-                  .inputs = {{"a", PinType::VEC3}, {"b", PinType::VEC3}},
-                  .outputs = {{"out", PinType::FLOAT}},
-                  .glslTemplate = "distance({a}, {b})"});
-
-    // Combine, scalars packed into a vector
-    registerNode({.type = GraphNodeType::COMBINE_VEC2,
-                  .inputs = {{"x", PinType::FLOAT}, {"y", PinType::FLOAT}},
-                  .outputs = {{"out", PinType::VEC2}},
-                  .glslTemplate = "vec2({x}, {y})"});
-    registerNode({.type = GraphNodeType::COMBINE_VEC3,
-                  .inputs = {{"x", PinType::FLOAT}, {"y", PinType::FLOAT}, {"z", PinType::FLOAT}},
-                  .outputs = {{"out", PinType::VEC3}},
-                  .glslTemplate = "vec3({x}, {y}, {z})"});
-    registerNode({.type = GraphNodeType::COMBINE_VEC4,
-                  .inputs = {{"x", PinType::FLOAT}, {"y", PinType::FLOAT}, {"z", PinType::FLOAT}, {"w", PinType::FLOAT}},
-                  .outputs = {{"out", PinType::VEC4}},
-                  .glslTemplate = "vec4({x}, {y}, {z}, {w})"});
-
-    // Split, one output per component, each carries its own expression
-    registerNode({.type = GraphNodeType::SPLIT_VEC2,
-                  .inputs = {{"in", PinType::VEC2}},
-                  .outputs = {{.name = "x", .type = PinType::FLOAT, .glslTemplate = "({in}).x"},
-                              {.name = "y", .type = PinType::FLOAT, .glslTemplate = "({in}).y"}}});
-    registerNode({.type = GraphNodeType::SPLIT_VEC3,
-                  .inputs = {{"in", PinType::VEC3}},
-                  .outputs = {{.name = "x", .type = PinType::FLOAT, .glslTemplate = "({in}).x"},
-                              {.name = "y", .type = PinType::FLOAT, .glslTemplate = "({in}).y"},
-                              {.name = "z", .type = PinType::FLOAT, .glslTemplate = "({in}).z"}}});
-    registerNode({.type = GraphNodeType::SPLIT_VEC4,
-                  .inputs = {{"in", PinType::VEC4}},
-                  .outputs = {{.name = "x", .type = PinType::FLOAT, .glslTemplate = "({in}).x"},
-                              {.name = "y", .type = PinType::FLOAT, .glslTemplate = "({in}).y"},
-                              {.name = "z", .type = PinType::FLOAT, .glslTemplate = "({in}).z"},
-                              {.name = "w", .type = PinType::FLOAT, .glslTemplate = "({in}).w"}}});
-
-    // Normal map, unpacks a tangent space sample and rotates it into world space
-    registerNode({.type = GraphNodeType::NORMAL_MAP,
-                  .inputs = {{"sample", PinType::VEC3, glm::vec3(0.5f, 0.5f, 1.0f)}},
-                  .outputs = {{"out", PinType::VEC3}},
-                  .glslTemplate = "normalize(mat3(normalize({$tangent}), normalize({$bitangent}), normalize({$worldNormal})) * "
-                                  "({sample} * 2.0 - 1.0))"});
-
-    // Normal map reading only RG and reconstructing Z, valid for BC5 and plain tangent normal maps
-    registerNode({.type = GraphNodeType::NORMAL_MAP_RG,
-                  .inputs = {{"sample", PinType::VEC3, glm::vec3(0.5f, 0.5f, 1.0f)}},
-                  .outputs = {{"out", PinType::VEC3}},
-                  .glslTemplate = "normalize(mat3(normalize({$tangent}), normalize({$bitangent}), normalize({$worldNormal})) * "
-                                  "reconstructNormalZ(({sample}).xy))"});
-
-    // Luminance
-    registerNode({.type = GraphNodeType::LUMINANCE,
-                  .inputs = {{"color", PinType::VEC3, 1.0f}},
-                  .outputs = {{"out", PinType::FLOAT}},
-                  .glslTemplate = "dot({color}, vec3(0.2126, 0.7152, 0.0722))"});
-
-    // Remap from an input range to an output range
-    registerNode({.type = GraphNodeType::REMAP_FLOAT,
-                  .inputs = {{"x", PinType::FLOAT},
-                             {"inMin", PinType::FLOAT},
-                             {"inMax", PinType::FLOAT, 1.0f},
-                             {"outMin", PinType::FLOAT},
-                             {"outMax", PinType::FLOAT, 1.0f}},
-                  .outputs = {{"out", PinType::FLOAT}},
-                  .glslTemplate = "({outMin} + ({outMax} - {outMin}) * (({x} - {inMin}) / ({inMax} - {inMin})))"});
-
-    // Steepness and heading, pure functions of the normal, so any domain providing one supports them
-    registerNode({.type = GraphNodeType::SLOPE,
-                  .outputs = {{"out", PinType::FLOAT}},
-                  .glslTemplate = "(1.0 - normalize({$worldNormal}).y)"});
-    registerNode({.type = GraphNodeType::FACING_ANGLE,
-                  .outputs = {{"out", PinType::FLOAT}},
-                  .glslTemplate = "horizontalFacingAngle({$worldNormal})"});
-
-    // Triplanar projection, reads world position instead of a uv and needs no tangent frame
-    registerNode({.type = GraphNodeType::TRIPLANAR_SAMPLE,
-                  .inputs = {{"tex", PinType::TEXTURE}, {"scale", PinType::FLOAT, 1.0f}, {"sharpness", PinType::FLOAT, 4.0f}},
-                  .outputs = {{"out", PinType::VEC4}},
-                  .glslTemplate = "triplanarSample(u_textures[nonuniformEXT({tex})], {$worldPos}, {$worldNormal}, {scale}, "
-                                  "{sharpness})"});
-    registerNode({.type = GraphNodeType::TRIPLANAR_NORMAL,
-                  .inputs = {{"tex", PinType::TEXTURE}, {"scale", PinType::FLOAT, 1.0f}, {"sharpness", PinType::FLOAT, 4.0f}},
-                  .outputs = {{"out", PinType::VEC3}},
-                  .glslTemplate = "triplanarNormal(u_textures[nonuniformEXT({tex})], {$worldPos}, {$worldNormal}, {scale}, "
-                                  "{sharpness})"});
-
-    // Weight for mixing two layers by their own height maps, drives a MIX rather than blending itself
-    registerNode({.type = GraphNodeType::HEIGHT_BLEND_WEIGHT,
-                  .inputs = {{"heightA", PinType::FLOAT, 0.5f},
-                             {"heightB", PinType::FLOAT, 0.5f},
-                             {"t", PinType::FLOAT, 0.5f},
-                             {"sharpness", PinType::FLOAT, 0.1f}},
-                  .outputs = {{"out", PinType::FLOAT}},
-                  .glslTemplate = "heightBlendWeight({heightA}, {heightB}, {t}, {sharpness})"});
-
-    // Sink
-    registerNode({.type = GraphNodeType::SURFACE_OUTPUT,
-                  .inputs = {{.name = "albedo",
-                              .type = PinType::VEC3,
-                              .defaultValue = PinValue(glm::vec3(1.0f)),
-                              .min = PinValue(glm::vec3(0.0f)),
-                              .max = PinValue(glm::vec3(1.0f))},
-                             {.name = "normal", .type = PinType::VEC3},
-                             {.name = "roughness", .type = PinType::FLOAT, .defaultValue = PinValue(0.5f), .min = PinValue(0.0f), .max = PinValue(1.0f)},
-                             {.name = "metallic", .type = PinType::FLOAT, .defaultValue = PinValue(0.0f), .min = PinValue(0.0f), .max = PinValue(1.0f)},
-                             {.name = "ao", .type = PinType::FLOAT, .defaultValue = PinValue(1.0f), .min = PinValue(0.0f), .max = PinValue(1.0f)},
-                             {.name = "emission", .type = PinType::VEC4, .defaultValue = PinValue(glm::vec4(1.0f)), .min = PinValue(glm::vec4(0.0f))},
-                             {.name = "emissiveStrength", .type = PinType::FLOAT, .defaultValue = PinValue(0.0f), .min = PinValue(0.0f)},
-                             // Graph connections address pins by index, so a new channel is appended, never inserted
-                             // Dielectric F0, already folded from OpenPBR's specular_weight and specular_ior. 0.04 is ior 1.5
-                             {.name = "specular", .type = PinType::FLOAT, .defaultValue = PinValue(0.04f), .min = PinValue(0.0f), .max = PinValue(1.0f)},
-                             // Surface height in 0..1, what layers blending into each other compare
-                             {.name = "height", .type = PinType::FLOAT, .defaultValue = PinValue(0.5f), .min = PinValue(0.0f), .max = PinValue(1.0f)}}});
+    s_registerInputNodes();
+    s_registerTextureNodes();
+    s_registerMathNodes();
+    s_registerVectorNodes();
+    s_registerColorNodes();
+    s_registerOutputNodes();
 }
 
 } // namespace Rapture
