@@ -1,3 +1,4 @@
+#include "scripting/lua/LuaStateContext.h"
 #include "scripting/lua/bindings/LuaBindings.h"
 #include "scripting/lua/bindings/LuaInstanceMembers.h"
 
@@ -15,12 +16,15 @@ void registerInstanceBindings(sol::state_view lua)
 
     instance["new"] = [](const std::string &className, sol::optional<sol::object> parentValue, sol::this_state state) {
         sol::state_view lua(state);
-        Scene *scene = luaScene(lua);
-        if (scene == nullptr) {
-            luaL_error(state, "this state reaches no scene");
+        if (!InstanceRegistry::containsObject(className)) {
+            luaL_error(state, "no scene object class is registered under that name");
+        }
+        if (!classHasLuaSide(lua, className)) {
+            return sol::make_object(lua, sol::lua_nil);
         }
 
-        SceneObject *parent = scene->root();
+        Scene &scene = LuaStateContext::of(lua).scene();
+        SceneObject *parent = scene.root();
         if (parentValue.has_value() && parentValue->valid()) {
             parent = resolveInstanceArgument(*parentValue, state)->as<SceneObject>();
             if (parent == nullptr) {
@@ -28,12 +32,7 @@ void registerInstanceBindings(sol::state_view lua)
             }
         }
 
-        std::unique_ptr<SceneObject> created = InstanceRegistry::createObject(className, *scene, className);
-        if (created == nullptr) {
-            luaL_error(state, "no scene object class is registered under that name");
-        }
-
-        SceneObject *raw = parent->addChild(std::move(created));
+        SceneObject *raw = parent->addChild(InstanceRegistry::createObject(className, scene, className));
         if (raw == nullptr) {
             luaL_error(state, "the parent is being destroyed");
         }

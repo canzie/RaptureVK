@@ -65,10 +65,10 @@ class Scene {
     void onUpdate(float dt);
 
     /**
-     * @brief Advances the rigid body simulation and writes the result back onto the transforms
-     * @param dt Seconds to advance by
+     * @brief Plays this scene for one frame, updating its instances and moving its physics bodies
+     * @param dt Seconds since the last frame
      */
-    void stepPhysics(float dt);
+    void simulate(float dt);
 
     ecs::Registry &getRegistry() { return m_registry; }
     const ecs::Registry &getRegistry() const { return m_registry; }
@@ -124,7 +124,8 @@ class Scene {
     SceneObject *findObjectById(InstanceId id) const;
 
     /**
-     * @brief Destroys an instance along with its subtree, once the running tick phase has finished if one is running
+     * @brief Destroys an instance along with its subtree, or once the frame has been simulated when called while the scene
+     *        is simulating or from a script
      * @param instance The instance to destroy, ignored if it is the root
      */
     void destroyInstance(SceneObject *instance);
@@ -148,13 +149,6 @@ class Scene {
      * @param phase The phase the slot was taken in
      */
     void unregisterTick(uint32_t slot, TickPhase phase);
-
-    /**
-     * @brief Updates every instance registered in one phase
-     * @param phase The phase to run
-     * @param dt Seconds since the last update
-     */
-    void runTickPhase(TickPhase phase, float dt);
 
     /**
      * @brief Writes the scene's settings and its whole instance tree
@@ -252,6 +246,19 @@ class Scene {
 
   private:
     /**
+     * @brief Updates every instance registered in one phase
+     * @param phase The phase to run
+     * @param dt Seconds since the last update
+     */
+    void runTickPhase(TickPhase phase, float dt);
+
+    /**
+     * @brief Advances the rigid body simulation and writes the result back onto the transforms
+     * @param dt Seconds to advance by
+     */
+    void stepPhysics(float dt);
+
+    /**
      * @brief Re-aims the shadow maps whose light or transform changed since this scene last looked
      */
     void updateShadowViews();
@@ -272,7 +279,7 @@ class Scene {
     void clearInstances();
 
     /**
-     * @brief Destroys every instance whose destruction was requested while a tick phase ran
+     * @brief Destroys every instance whose destruction was put off
      */
     void destroyPendingInstances();
 
@@ -298,7 +305,7 @@ class Scene {
     std::atomic<uint64_t> m_globalIlluminationUpdatedFrame{UINT64_MAX};
 
     std::array<FreeList<Instance *>, TICK_COUNT> m_ticking;
-    bool m_runningTickPhase = false;
+    bool m_isSimulating = false;
 
     struct PendingDestroy {
         SceneObject *instance;

@@ -2,16 +2,15 @@
 
 ## Storage
 
-A script is a plain `.lua` file in the project's content folder, with a `.rscript` beside it that holds only the asset's identity and the path to its Lua, stored relative to the `.rscript`. Nothing is kept inside the asset file, so any external editor, diff or merge works on the script itself. New Script writes an empty `.lua` beside its asset file and imports it. The same shape as Godot's `.gd` with its `.uid`, or Unity's `.cs` with its `.meta`.
+A script is a plain `.lua` file in the project's content folder, with a `.rscript` beside it that holds only the asset's identity and the path to its Lua, stored relative to the `.rscript`. Nothing is kept inside the asset file, so any external editor, diff or merge works on the script itself. New Script writes an empty `.lua` beside its asset file and imports it. The content browser shows only the asset, and renaming it renames the `.lua` beside it too. The same shape as Godot's `.gd` with its `.uid`, or Unity's `.cs` with its `.meta`.
 
 ## Instance
 
 ```
-Instance.new(class, parent)   -> SceneObject, parented to the scene root when no parent is given
+Instance.new(class, parent)   -> SceneObject, parented to the scene root when no parent is given, nil for a class with no Lua side
 .id            string        read-only
 .name          string        read/write
 :isA(name)     -> bool
-:destroy()
 .onDestroy    EventSignal()
 ```
 
@@ -27,6 +26,7 @@ Instance.new(class, parent)   -> SceneObject, parented to the scene root when no
 :getComponent(class)                 -> SceneComponent or nil
 :addComponent(class)                 -> SceneComponent
 :removeComponent(component)
+:destroy()                           once the update has ended, the object stays usable until then
 ```
 
 ## Node3D : SceneObject
@@ -41,6 +41,23 @@ Instance.new(class, parent)   -> SceneObject, parented to the scene root when no
 :forward()       -> Vector3   local -Z in world space
 :right()         -> Vector3   local +X in world space
 :up()            -> Vector3   local +Y in world space
+```
+
+## Mesh3D : Node3D
+
+```
+.visible         bool      read/write
+```
+
+`Box3D`, `Sphere3D`, `Plane3D` and `Capsule3D` are the built-in shapes. A capsule is two units tall and one across.
+
+## Light3D : Node3D
+
+```
+.color           Vector3   read/write
+.intensity       number    read/write
+.active          bool      read/write
+.range           number    read/write, PointLight3D and SpotLight3D only
 ```
 
 ## SpringArm3D : Node3D
@@ -61,6 +78,8 @@ Concrete components are bound one at a time as they are needed. So far:
 ```
 PhysicsBody3D : SceneComponent
   .velocity        Vector3   read/write
+
+RigidBody3D : PhysicsBody3D
 
 CharacterBody3D : PhysicsBody3D
   .walkSpeed       number    read/write
@@ -95,7 +114,8 @@ The aim lives on the controller so a script never accumulates or clamps its own 
 ## ScriptComponent : SceneComponent
 
 ```
-.owner           SceneObject   read-only
+.owner           SceneObject       read-only
+.onUpdate        EventSignal(dt)   every frame while playing, before physics
 ```
 
 Reached as the global `script`. The body runs once, when the owner is ready, and that run is where a script does its connecting. There is no lifecycle method to fill in and nothing is wired by name.

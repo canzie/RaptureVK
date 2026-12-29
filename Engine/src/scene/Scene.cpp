@@ -296,12 +296,20 @@ void Scene::runTickPhase(TickPhase phase, float dt)
 {
     RAPTURE_PROFILE_SCOPE("Scene::runTickPhase");
 
-    m_runningTickPhase = true;
     m_ticking[phase].forEach([dt](uint32_t slot, Instance *instance) {
         (void)slot;
         instance->onUpdate(dt);
     });
-    m_runningTickPhase = false;
+}
+
+void Scene::simulate(float dt)
+{
+    m_isSimulating = true;
+    runTickPhase(TICK_INPUT, dt);
+    runTickPhase(TICK_PRE_PHYSICS, dt);
+    stepPhysics(dt);
+    runTickPhase(TICK_POST_PHYSICS, dt);
+    m_isSimulating = false;
 
     destroyPendingInstances();
 }
@@ -372,8 +380,9 @@ void Scene::destroyInstance(SceneObject *instance)
         return;
     }
 
-    // the instance being updated, or one it reaches, must outlive the update that asked for it
-    if (m_runningTickPhase) {
+    // whatever is running right now may still be using the instance
+    const bool scriptIsRunning = m_scriptRuntime != nullptr && m_scriptRuntime->isRunningScript();
+    if (m_isSimulating || scriptIsRunning) {
         m_pendingDestroys.push_back({instance, instance->aliveFlag()});
         return;
     }
@@ -406,21 +415,32 @@ void Scene::beginSimulation()
 {
     m_scriptRuntime = std::make_unique<scripting::LuaRuntime>(*this);
 
+    // collected first, since a script's body may create objects while the registry is being walked
+    std::vector<ScriptComponent *> scripts;
     for (auto [entity, ref] : m_registry.read<InstanceComponent>().with<ScriptedComponent>()) {
         if (ref.instance == nullptr) {
             continue;
         }
 
         if (ScriptComponent *script = ref.instance->component<ScriptComponent>()) {
-            AssetManager::reimportIfSourceChanged(script->script());
-            m_scriptRuntime->runScript(*script);
+            scripts.push_back(script);
         }
     }
+
+    for (ScriptComponent *script : scripts) {
+        AssetManager::reimportIfSourceChanged(script->script());
+        m_scriptRuntime->runScript(*script);
+    }
+
+    destroyPendingInstances();
 }
 
 void Scene::endSimulation()
 {
     m_scriptRuntime.reset();
+
+    // the rewind keeps the instances it can, so a request left over from the run would take one of them out
+    m_pendingDestroys.clear();
 
     if (m_physics != nullptr) {
         m_physics->stopAllMotion();

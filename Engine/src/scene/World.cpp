@@ -58,10 +58,7 @@ void World::onUpdate(float dt)
             m_playController->setIntent(m_intent);
         }
 
-        m_scene->runTickPhase(TICK_INPUT, dt);
-        m_scene->runTickPhase(TICK_PRE_PHYSICS, dt);
-        m_scene->stepPhysics(dt);
-        m_scene->runTickPhase(TICK_POST_PHYSICS, dt);
+        m_scene->simulate(dt);
     }
 
     m_scene->onUpdate(dt);

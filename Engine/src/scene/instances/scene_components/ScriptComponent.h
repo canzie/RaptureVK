@@ -3,6 +3,7 @@
 
 #include <rapture/assets/asset_manager/AssetCommon.h>
 #include <rapture/assets/scripts/AScript.h>
+#include <rapture/core/events/EventSignal.h>
 #include <rapture/core/utils/Ref.h>
 #include <rapture/scene/instances/SceneComponent.h>
 
@@ -39,6 +40,13 @@ class ScriptComponent : public SceneComponent {
      * @return The Lua, empty while this has no script
      */
     std::string_view source() const;
+
+    void onUpdate(float dt) override;
+
+    /**
+     * @brief Fires on every update this is ticked in, with the seconds since the last one
+     */
+    EventSignal<void(float)> onUpdateEvent;
 
   protected:
     void onAttach() override;

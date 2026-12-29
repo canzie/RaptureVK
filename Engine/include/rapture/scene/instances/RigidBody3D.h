@@ -30,6 +30,12 @@ class RigidBody3D : public PhysicsBody3D {
     void setVelocity(const glm::vec3 &velocity) override;
 
     /**
+     * @brief The velocity the body is moving at
+     * @return World space velocity, zero while there is no body
+     */
+    glm::vec3 velocity() const;
+
+    /**
      * @brief Recreates the body from the current settings, at the transform its object sits at now
      */
     void rebuild();

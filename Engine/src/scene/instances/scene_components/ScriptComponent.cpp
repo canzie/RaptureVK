@@ -11,7 +11,10 @@ namespace Rapture {
 
 static constexpr std::string_view KEY_SCRIPT = "script";
 
-ScriptComponent::ScriptComponent(Scene &scene, std::string_view name) : SceneComponent(scene, name) {}
+ScriptComponent::ScriptComponent(Scene &scene, std::string_view name) : SceneComponent(scene, name)
+{
+    setTickPhase(TICK_INPUT);
+}
 
 const TypeInfo &ScriptComponent::staticType()
 {
@@ -45,6 +48,15 @@ std::string_view ScriptComponent::source() const
     return m_scriptAsset ? m_scriptAsset->source() : std::string_view{};
 }
 
+void ScriptComponent::onUpdate(float dt)
+{
+    onUpdateEvent.fire(dt);
+
+    if (onUpdateEvent.connectionCount() == 0) {
+        setTickEnabled(false);
+    }
+}
+
 void ScriptComponent::onAttach()
 {
     ownerEntity().set<ScriptedComponent>();
@@ -53,6 +65,10 @@ void ScriptComponent::onAttach()
 void ScriptComponent::onDetach()
 {
     ownerEntity().tryRemove<ScriptedComponent>();
+
+    if (scripting::LuaRuntime *runtime = scene()->scriptRuntime()) {
+        runtime->endScript(*this);
+    }
 }
 
 void ScriptComponent::onReady()

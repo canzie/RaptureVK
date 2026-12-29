@@ -117,7 +117,7 @@ void RigidBody3D::rebuild()
 
     // a rebuild is a new body standing where the old one did, so the motion it had is carried over
     // rather than dropping back to rest
-    const glm::vec3 carriedVelocity = m_body != nullptr ? m_body->linearVelocity() : glm::vec3(0.0f);
+    const glm::vec3 carriedVelocity = velocity();
 
     releaseBody();
 
@@ -141,6 +141,11 @@ void RigidBody3D::rebuild()
     }
 
     m_body->setLinearVelocity(carriedVelocity);
+}
+
+glm::vec3 RigidBody3D::velocity() const
+{
+    return m_body != nullptr ? m_body->linearVelocity() : glm::vec3(0.0f);
 }
 
 void RigidBody3D::setVelocity(const glm::vec3 &velocity)

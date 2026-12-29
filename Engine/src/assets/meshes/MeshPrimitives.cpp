@@ -103,11 +103,28 @@ StaticMesh Primitives::CreateCube()
     return StaticMesh(params);
 }
 
-StaticMesh Primitives::CreateSphere(float radius, uint32_t segments)
+/**
+ * @brief One horizontal ring of a round mesh
+ */
+struct MeshRing {
+    float theta;
+    float centerY;
+    float v;
+};
+
+/**
+ * @brief Builds a closed round mesh out of rings, from the top one down
+ * @param rings The rings, each the same number of vertices around
+ * @param radius The radius of the sphere every ring lies on
+ * @param boundsHalfHeight Half the height of the whole mesh
+ * @param segments How many steps each ring takes around
+ * @return The mesh
+ */
+static StaticMesh s_createFromRings(const std::vector<MeshRing> &rings, float radius, float boundsHalfHeight, uint32_t segments)
 {
     MeshAllocatorParams params;
 
-    // Setup buffer layout for sphere (position, normal, UV)
+    // Setup buffer layout (position, normal, UV)
     BufferLayout bufferLayout;
     BufferAttribute positionAttribute;
     positionAttribute.name = BufferAttributeID::POSITION;
@@ -132,17 +149,16 @@ StaticMesh Primitives::CreateSphere(float radius, uint32_t segments)
 
     bufferLayout.calculateVertexSize();
     params.bufferLayout = bufferLayout;
-    params.boundsMin = glm::vec3(-radius);
-    params.boundsMax = glm::vec3(radius);
+    params.boundsMin = glm::vec3(-radius, -boundsHalfHeight, -radius);
+    params.boundsMax = glm::vec3(radius, boundsHalfHeight, radius);
 
     std::vector<float> vertices;
     std::vector<uint16_t> indices;
 
-    // Generate sphere vertices using spherical coordinates
-    for (uint32_t lat = 0; lat <= segments; ++lat) {
-        float theta = lat * M_PI / segments; // Latitude angle
-        float sinTheta = sin(theta);
-        float cosTheta = cos(theta);
+    // Generate vertices using spherical coordinates
+    for (const MeshRing &ring : rings) {
+        float sinTheta = sin(ring.theta);
+        float cosTheta = cos(ring.theta);
 
         for (uint32_t lon = 0; lon <= segments; ++lon) {
             float phi = lon * 2 * M_PI / segments; // Longitude angle
@@ -151,7 +167,7 @@ StaticMesh Primitives::CreateSphere(float radius, uint32_t segments)
 
             // Position
             float x = radius * sinTheta * cosPhi;
-            float y = radius * cosTheta;
+            float y = ring.centerY + radius * cosTheta;
             float z = radius * sinTheta * sinPhi;
 
             // Normal (normalized position for unit sphere)
@@ -161,14 +177,14 @@ StaticMesh Primitives::CreateSphere(float radius, uint32_t segments)
 
             // UV coordinates
             float u = (float)lon / segments;
-            float v = (float)lat / segments;
+            float v = ring.v;
 
             vertices.insert(vertices.end(), {x, y, z, nx, ny, nz, u, v});
         }
     }
 
     // Generate indices with correct winding order (counter-clockwise)
-    for (uint16_t lat = 0; lat < segments; ++lat) {
+    for (uint16_t lat = 0; lat + 1u < rings.size(); ++lat) {
         for (uint16_t lon = 0; lon < segments; ++lon) {
             uint16_t first = lat * (segments + 1) + lon;
             uint16_t second = first + segments + 1;
@@ -193,6 +209,36 @@ StaticMesh Primitives::CreateSphere(float radius, uint32_t segments)
     params.indexType = VK_INDEX_TYPE_UINT16;
 
     return StaticMesh(params);
+}
+
+StaticMesh Primitives::CreateSphere(float radius, uint32_t segments)
+{
+    std::vector<MeshRing> rings;
+    for (uint32_t lat = 0; lat <= segments; ++lat) {
+        rings.push_back({static_cast<float>(lat * M_PI / segments), 0.0f, static_cast<float>(lat) / segments});
+    }
+
+    return s_createFromRings(rings, radius, radius, segments);
+}
+
+StaticMesh Primitives::CreateCapsule(float radius, float halfHeight, uint32_t segments)
+{
+    const float capLength = static_cast<float>(M_PI) * 0.5f * radius;
+    const float profileLength = 2.0f * (capLength + halfHeight);
+    const uint32_t equator = segments / 2;
+
+    // the equator is there twice, once at the bottom of each cap, and the cylinder is what spans the two
+    std::vector<MeshRing> rings;
+    for (uint32_t lat = 0; lat <= equator; ++lat) {
+        float theta = static_cast<float>(lat * M_PI / segments);
+        rings.push_back({theta, halfHeight, radius * theta / profileLength});
+    }
+    for (uint32_t lat = equator; lat <= segments; ++lat) {
+        float theta = static_cast<float>(lat * M_PI / segments);
+        rings.push_back({theta, -halfHeight, (radius * theta + 2.0f * halfHeight) / profileLength});
+    }
+
+    return s_createFromRings(rings, radius, halfHeight + radius, segments);
 }
 
 StaticMesh Primitives::CreatePlane(float segments)

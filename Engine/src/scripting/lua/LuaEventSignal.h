@@ -2,36 +2,15 @@
 #define RAPTURE__LUAEVENTSIGNAL_H
 
 #include "scripting/lua/LuaHandle.h"
+#include "scripting/lua/LuaScriptRunManager.h"
 #include <rapture/core/events/EventSignal.h>
-#include <rapture/core/utils/Log.h>
 
 #include <functional>
 #include <memory>
 #include <type_traits>
-#include <vector>
+#include <utility>
 
 namespace Rapture::scripting {
-
-/**
- * @brief Holds a connection for as long as the state it was made in lives
- */
-class LuaEventConnectionStore {
-  public:
-    /**
-     * @brief Takes ownership of a connection
-     * @param connection The connection to hold
-     * @return The connection, shared with whatever the script keeps
-     */
-    std::shared_ptr<EventConnection> keep(EventConnection connection);
-
-    void clear() { m_connections.clear(); }
-
-  private:
-    void dropDisconnected();
-
-    std::vector<std::shared_ptr<EventConnection>> m_connections;
-    size_t m_nextPrune = 64;
-};
 
 /**
  * @brief What a script disconnects a callback through
@@ -53,7 +32,11 @@ class LuaEventConnection {
  */
 class LuaEventSignal {
   public:
-    using Connector = std::function<EventConnection(const sol::protected_function &callback, bool once)>;
+    /**
+     * @brief Subscribes a callback on behalf of a run
+     */
+    using Connector = std::function<EventConnection(LuaScriptRunManager &runs, LuaScriptRun &run,
+                                                    const sol::main_protected_function &callback, bool once)>;
 
     LuaEventSignal() = default;
     LuaEventSignal(Instance *owner, Connector connect) : m_owner(owner), m_connect(std::move(connect)) {}
@@ -62,31 +45,24 @@ class LuaEventSignal {
      * @brief Subscribes a callback
      * @param callback The function to call on every fire
      * @param state The state the call came from
-     * @return The connection, held by the state until it is disconnected
+     * @return The connection, held by the calling script's run until it is disconnected
      */
-    LuaEventConnection connect(const sol::protected_function &callback, sol::this_state state);
+    LuaEventConnection connect(const sol::main_protected_function &callback, sol::this_state state);
 
     /**
      * @brief Subscribes a callback that is dropped after one fire
      * @param callback The function to call on the next fire
      * @param state The state the call came from
-     * @return The connection, held by the state until it is disconnected
+     * @return The connection, held by the calling script's run until it is disconnected
      */
-    LuaEventConnection once(const sol::protected_function &callback, sol::this_state state);
+    LuaEventConnection once(const sol::main_protected_function &callback, sol::this_state state);
 
   private:
-    LuaEventConnection subscribe(const sol::protected_function &callback, sol::this_state state, bool once);
+    LuaEventConnection subscribe(const sol::main_protected_function &callback, sol::this_state state, bool once);
 
     LuaHandle<Instance> m_owner;
     Connector m_connect;
 };
-
-/**
- * @brief Installs the store a state's connections are kept in
- * @param lua The state to install into
- * @param store The store, which has to outlive the state
- */
-void setLuaEventConnectionStore(sol::state_view lua, LuaEventConnectionStore &store);
 
 /**
  * @brief Converts one fired argument into what a script receives for it
@@ -106,6 +82,24 @@ decltype(auto) toLuaArgument(sol::state_view lua, T &&value)
 }
 
 /**
+ * @brief Makes what subscribes a script's callbacks to a signal
+ * @param signal The signal to subscribe to, which has to outlive the connector
+ * @return The connector
+ */
+template <typename... Args>
+LuaEventSignal::Connector makeLuaEventConnector(EventSignal<void(Args...)> &signal)
+{
+    return [&signal](LuaScriptRunManager &runs, LuaScriptRun &run, const sol::main_protected_function &callback, bool once) {
+        auto handler = [&runs, &run, callback](Args... args) {
+            sol::state_view lua(callback.lua_state());
+            runs.call(run, callback, toLuaArgument(lua, args)...);
+        };
+
+        return once ? signal.once(handler) : signal.connect(handler);
+    };
+}
+
+/**
  * @brief Wraps one of an instance's signals so a script can connect to it
  * @param owner The instance the signal belongs to, which the wrapper outlives
  * @param signal The signal to wrap
@@ -114,18 +108,7 @@ decltype(auto) toLuaArgument(sol::state_view lua, T &&value)
 template <typename... Args>
 LuaEventSignal makeLuaEventSignal(Instance *owner, EventSignal<void(Args...)> &signal)
 {
-    return LuaEventSignal(owner, [&signal](const sol::protected_function &callback, bool once) {
-        auto handler = [callback](Args... args) {
-            sol::state_view lua(callback.lua_state());
-            sol::protected_function_result result = callback(toLuaArgument(lua, args)...);
-            if (!result.valid()) {
-                sol::error failure = result;
-                RP_CORE_ERROR("{}", failure.what());
-            }
-        };
-
-        return once ? signal.once(handler) : signal.connect(handler);
-    });
+    return LuaEventSignal(owner, makeLuaEventConnector(signal));
 }
 
 } // namespace Rapture::scripting

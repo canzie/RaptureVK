@@ -10,6 +10,7 @@
 #include <rapture/scene/instances/Bone3D.h>
 #include <rapture/scene/instances/Box3D.h>
 #include <rapture/scene/instances/Camera3D.h>
+#include <rapture/scene/instances/Capsule3D.h>
 #include <rapture/scene/instances/CharacterBody3D.h>
 #include <rapture/scene/instances/DirectionalLight3D.h>
 #include <rapture/scene/instances/Environment.h>
@@ -292,6 +293,22 @@ TEST_F(SceneObjectRoundTrip, Plane3D)
         [](const Rapture::Plane3D &p) {
             EXPECT_EQ(p.mesh(), static_cast<Rapture::AssetHandle>(Rapture::RE_PRIMITIVE_PLANE_MESH));
             EXPECT_EQ(p.mobility(), Rapture::MOBILITY_DYNAMIC);
+        });
+}
+
+TEST_F(SceneObjectRoundTrip, Capsule3D)
+{
+    Rapture::Scene scene("SceneObjectRoundTrip");
+    auto *capsule = scene.root()->add<Rapture::Capsule3D>("Capsule");
+    capsule->setVisible(false);
+
+    expectRestoredAndLoaded<Rapture::Capsule3D>(
+        scene, *capsule, [](Rapture::Capsule3D &c) { c.setVisible(true); },
+        [](const Rapture::Capsule3D &c) {
+            EXPECT_EQ(c.mesh(), static_cast<Rapture::AssetHandle>(Rapture::RE_PRIMITIVE_CAPSULE_MESH));
+            s_expectVec3Near(c.boundsMin(), glm::vec3(-0.5f, -1.0f, -0.5f));
+            s_expectVec3Near(c.boundsMax(), glm::vec3(0.5f, 1.0f, 0.5f));
+            EXPECT_FALSE(c.isVisible());
         });
 }
 

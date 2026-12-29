@@ -8,25 +8,7 @@
 #include <memory>
 #include <vector>
 
-namespace Rapture {
-class Scene;
-}
-
 namespace Rapture::scripting {
-
-/**
- * @brief Names the scene a state's scripts reach
- * @param lua The state to install into
- * @param scene The scene, which has to outlive the state
- */
-void setLuaScene(sol::state_view lua, Scene &scene);
-
-/**
- * @brief The scene a state's scripts reach
- * @param lua The state to read from
- * @return The scene, or nullptr if none was installed
- */
-Scene *luaScene(sol::state_view lua);
 
 /**
  * @brief The part of a handle that does not depend on which class is being reached
@@ -70,9 +52,16 @@ class LuaHandleBase {
      *        held as
      * @param lua The state to push onto
      * @param instance The instance to reach, which may be null
-     * @return The handle, or nil if the instance is null or its class was never registered
+     * @return The handle, or nil if the instance is null or its class has no Lua side, which gives a warning
      */
     static sol::object push(sol::state_view lua, Instance *instance);
+
+    /**
+     * @brief Whether scripts can reach instances of a class
+     * @param type The class to test
+     * @return True if a handle was registered for exactly this class
+     */
+    static bool hasLuaSide(const TypeInfo &type);
 
   protected:
     Instance *m_object = nullptr;

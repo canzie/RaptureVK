@@ -1,27 +1,11 @@
 #include "scripting/lua/LuaHandle.h"
 
+#include "scripting/lua/LuaStateContext.h"
 #include <rapture/core/utils/TypeInfo.h>
 
 namespace Rapture::scripting {
 
-static constexpr const char *SCENE_REGISTRY_KEY = "rapture.scene";
-
 std::vector<LuaHandleBase::Push> LuaHandleBase::s_pushByTypeId;
-
-void setLuaScene(sol::state_view lua, Scene &scene)
-{
-    lua.registry()[SCENE_REGISTRY_KEY] = sol::light(scene);
-}
-
-Scene *luaScene(sol::state_view lua)
-{
-    sol::optional<sol::light<Scene>> scene = lua.registry()[SCENE_REGISTRY_KEY].get<sol::optional<sol::light<Scene>>>();
-    if (!scene.has_value()) {
-        return nullptr;
-    }
-
-    return scene->value();
-}
 
 LuaHandleBase::LuaHandleBase(Instance *object) : m_object(object)
 {
@@ -48,6 +32,11 @@ void LuaHandleBase::registerType(const TypeInfo &type, Push push)
     s_pushByTypeId[type.id] = push;
 }
 
+bool LuaHandleBase::hasLuaSide(const TypeInfo &type)
+{
+    return type.id < s_pushByTypeId.size() && s_pushByTypeId[type.id] != nullptr;
+}
+
 sol::object LuaHandleBase::push(sol::state_view lua, Instance *instance)
 {
     if (instance == nullptr) {
@@ -55,7 +44,8 @@ sol::object LuaHandleBase::push(sol::state_view lua, Instance *instance)
     }
 
     const TypeInfo &type = instance->type();
-    if (type.id >= s_pushByTypeId.size() || s_pushByTypeId[type.id] == nullptr) {
+    if (!hasLuaSide(type)) {
+        LuaStateContext::of(lua).warnClassHasNoLuaSide(type);
         return sol::make_object(lua, sol::lua_nil);
     }
 

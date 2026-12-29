@@ -30,6 +30,18 @@ void registerInstanceBindings(sol::state_view lua);
 void registerNode3DBindings(sol::state_view lua);
 
 /**
+ * @brief Puts the built-in shapes into a state
+ * @param lua The state to bind into
+ */
+void registerShape3DBindings(sol::state_view lua);
+
+/**
+ * @brief Puts the lights into a state
+ * @param lua The state to bind into
+ */
+void registerLight3DBindings(sol::state_view lua);
+
+/**
  * @brief Puts the controller classes into a state
  * @param lua The state to bind into
  */

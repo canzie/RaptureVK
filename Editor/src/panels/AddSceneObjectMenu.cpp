@@ -5,6 +5,7 @@
 #include <rapture/scene/Scene.h>
 #include <rapture/scene/instances/Box3D.h>
 #include <rapture/scene/instances/Camera3D.h>
+#include <rapture/scene/instances/Capsule3D.h>
 #include <rapture/scene/instances/DirectionalLight3D.h>
 #include <rapture/scene/instances/Folder.h>
 #include <rapture/scene/instances/Node3D.h>
@@ -110,6 +111,7 @@ static std::vector<MenuItem> s_buildNode3DItems(SceneObjectScope scope, EditedSc
     s_appendClass<Rapture::Box3D>(primitives, SCENE_OBJECT_SCOPE_ALL, scope, editedScene, parent);
     s_appendClass<Rapture::Sphere3D>(primitives, SCENE_OBJECT_SCOPE_ALL, scope, editedScene, parent);
     s_appendClass<Rapture::Plane3D>(primitives, SCENE_OBJECT_SCOPE_ALL, scope, editedScene, parent);
+    s_appendClass<Rapture::Capsule3D>(primitives, SCENE_OBJECT_SCOPE_ALL, scope, editedScene, parent);
 
     std::vector<MenuItem> meshes;
     s_appendClassSubmenu<Rapture::StaticMesh3D>(meshes, SCENE_OBJECT_SCOPE_ALL, scope, editedScene, parent, std::move(primitives));
@@ -133,6 +135,7 @@ static std::vector<MenuItem> s_buildShapeItems(SceneObjectScope scope, EditedSce
     s_appendNamed<Rapture::Box3D>(items, SCENE_OBJECT_SCOPE_ALL, scope, editedScene, parent, "Box", "Box");
     s_appendNamed<Rapture::Sphere3D>(items, SCENE_OBJECT_SCOPE_ALL, scope, editedScene, parent, "Sphere", "Sphere");
     s_appendNamed<Rapture::Plane3D>(items, SCENE_OBJECT_SCOPE_ALL, scope, editedScene, parent, "Plane", "Plane");
+    s_appendNamed<Rapture::Capsule3D>(items, SCENE_OBJECT_SCOPE_ALL, scope, editedScene, parent, "Capsule", "Capsule");
     return items;
 }
 

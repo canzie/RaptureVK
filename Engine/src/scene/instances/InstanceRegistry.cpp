@@ -4,6 +4,7 @@
 #include <rapture/core/utils/Log.h>
 #include <rapture/scene/instances/Box3D.h>
 #include <rapture/scene/instances/Camera3D.h>
+#include <rapture/scene/instances/Capsule3D.h>
 #include <rapture/scene/instances/CharacterBody3D.h>
 #include <rapture/scene/instances/DirectionalLight3D.h>
 #include <rapture/scene/instances/Environment.h>
@@ -50,6 +51,7 @@ void InstanceRegistry::init()
     addObject<Box3D>();
     addObject<Sphere3D>();
     addObject<Plane3D>();
+    addObject<Capsule3D>();
     addObject<SkeletalMesh3D>();
     addObject<SkeletonPose>();
     addObject<Terrain3D>();

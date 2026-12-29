@@ -28,9 +28,20 @@ class LuaRuntime {
 
     /**
      * @brief Runs a script's body, which is where it connects to what it wants to hear
-     * @param component The script to run
+     * @param component The script to run, ignored if it is already running
      */
     void runScript(ScriptComponent &component);
+
+    /**
+     * @brief Ends everything a script has going, after which none of it is called again
+     * @param component The script to end, ignored if it is not running
+     */
+    void endScript(const ScriptComponent &component);
+
+    /**
+     * @brief Whether a script is being called into right now
+     */
+    bool isRunningScript() const;
 
   private:
     struct Impl;

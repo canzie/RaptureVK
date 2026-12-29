@@ -21,6 +21,7 @@ enum ReservedAsset : AssetHandle {
     RE_PRIMITIVE_PLANE_MESH,
     RE_GRID_MATERIAL,
     RE_GRID_MATERIAL_INSTANCE,
+    RE_PRIMITIVE_CAPSULE_MESH,
     RE_COUNT
 };
 

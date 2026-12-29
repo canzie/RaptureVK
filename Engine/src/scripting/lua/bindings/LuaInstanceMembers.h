@@ -4,8 +4,12 @@
 #include "scene/instances/scene_components/ScriptComponent.h"
 #include "scripting/lua/LuaEventSignal.h"
 #include "scripting/lua/LuaHandle.h"
+#include "scripting/lua/LuaStateContext.h"
+#include <rapture/scene/Scene.h>
 #include <rapture/scene/instances/CharacterBody3D.h>
 #include <rapture/scene/instances/InstanceRegistry.h>
+#include <rapture/scene/instances/Light3D.h>
+#include <rapture/scene/instances/Mesh3D.h>
 #include <rapture/scene/instances/Node3D.h>
 #include <rapture/scene/instances/controllers/Controller.h>
 
@@ -45,6 +49,23 @@ inline bool instanceIsA(const Instance &instance, std::string_view className)
         }
     }
 
+    return false;
+}
+
+/**
+ * @brief Whether scripts can reach instances of a registered class, warning if they cannot
+ * @param lua The state asking
+ * @param className A class name the instance registry holds
+ * @return True if the class has a Lua side
+ */
+inline bool classHasLuaSide(sol::state_view lua, std::string_view className)
+{
+    const TypeInfo *type = InstanceRegistry::find(className);
+    if (LuaHandleBase::hasLuaSide(*type)) {
+        return true;
+    }
+
+    LuaStateContext::of(lua).warnClassHasNoLuaSide(*type);
     return false;
 }
 
@@ -120,6 +141,17 @@ void addSceneObjectMembers(sol::usertype<LuaHandle<T>> &type)
 {
     addInstanceMembers(type);
 
+    type["destroy"] = [](const LuaHandle<T> &self, sol::this_state state) {
+        SceneObject *object = resolveHandle(self, state);
+        if (object->parent() == nullptr) {
+            luaL_error(state, "the root of the scene cannot be destroyed");
+        }
+        if (object->isInternal()) {
+            luaL_error(state, "this object is a part of its parent and cannot be destroyed on its own");
+        }
+        object->scene()->destroyInstance(object);
+    };
+
     type["parent"] = sol::property(
         [](const LuaHandle<T> &self, sol::this_state state) {
             return LuaHandleBase::push(sol::state_view(state), resolveHandle(self, state)->parent());
@@ -174,12 +206,16 @@ void addSceneObjectMembers(sol::usertype<LuaHandle<T>> &type)
             }
         }
 
-        std::unique_ptr<SceneComponent> created = InstanceRegistry::createComponent(className, *object->scene(), className);
-        if (created == nullptr) {
+        if (!InstanceRegistry::containsComponent(className)) {
             luaL_error(state, "no component class is registered under that name");
         }
 
-        SceneComponent *raw = object->addComponent(std::move(created));
+        sol::state_view lua(state);
+        if (!classHasLuaSide(lua, className)) {
+            return sol::make_object(lua, sol::lua_nil);
+        }
+
+        SceneComponent *raw = object->addComponent(InstanceRegistry::createComponent(className, *object->scene(), className));
         if (raw == nullptr) {
             luaL_error(state, "the object is being destroyed");
         }
@@ -239,6 +275,44 @@ void addNode3DMembers(sol::usertype<LuaHandle<T>> &type)
     type["lookAt"] = [](const LuaHandle<T> &self, const glm::vec3 &target, sol::this_state state) {
         resolveHandle(self, state)->lookAt(target);
     };
+}
+
+template <typename T>
+void addMesh3DMembers(sol::usertype<LuaHandle<T>> &type)
+{
+    addNode3DMembers(type);
+
+    type["visible"] = sol::property(
+        [](const LuaHandle<T> &self, sol::this_state state) { return resolveHandle(self, state)->isVisible(); },
+        [](LuaHandle<T> &self, bool visible, sol::this_state state) { resolveHandle(self, state)->setVisible(visible); });
+}
+
+template <typename T>
+void addLight3DMembers(sol::usertype<LuaHandle<T>> &type)
+{
+    addNode3DMembers(type);
+
+    type["color"] = sol::property(
+        [](const LuaHandle<T> &self, sol::this_state state) { return resolveHandle(self, state)->color(); },
+        [](LuaHandle<T> &self, const glm::vec3 &color, sol::this_state state) { resolveHandle(self, state)->setColor(color); });
+
+    type["intensity"] = sol::property(
+        [](const LuaHandle<T> &self, sol::this_state state) { return resolveHandle(self, state)->intensity(); },
+        [](LuaHandle<T> &self, float intensity, sol::this_state state) { resolveHandle(self, state)->setIntensity(intensity); });
+
+    type["active"] = sol::property(
+        [](const LuaHandle<T> &self, sol::this_state state) { return resolveHandle(self, state)->isActive(); },
+        [](LuaHandle<T> &self, bool active, sol::this_state state) { resolveHandle(self, state)->setActive(active); });
+}
+
+template <typename T>
+void addRangedLight3DMembers(sol::usertype<LuaHandle<T>> &type)
+{
+    addLight3DMembers(type);
+
+    type["range"] =
+        sol::property([](const LuaHandle<T> &self, sol::this_state state) { return resolveHandle(self, state)->range(); },
+                      [](LuaHandle<T> &self, float range, sol::this_state state) { resolveHandle(self, state)->setRange(range); });
 }
 
 template <typename T>

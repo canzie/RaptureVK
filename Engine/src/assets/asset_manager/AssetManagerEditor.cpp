@@ -43,6 +43,9 @@ static constexpr uint32_t COLD_DRAIN_CAP_HARD = 64;
 static constexpr float PRIMITIVE_SPHERE_RADIUS = 1.0f;
 static constexpr uint32_t PRIMITIVE_SPHERE_SEGMENTS = 32;
 
+static constexpr float PRIMITIVE_CAPSULE_RADIUS = 0.5f;
+static constexpr float PRIMITIVE_CAPSULE_HALF_HEIGHT = 0.5f;
+static constexpr uint32_t PRIMITIVE_CAPSULE_SEGMENTS = 32;
 static uint64_t s_hashPath(const std::filesystem::path &path)
 {
     return std::hash<std::string>{}(path.lexically_normal().generic_string());
@@ -587,6 +590,10 @@ void AssetManagerEditor::registerBuiltinAssets()
     }
 }
 
+    registerReservedAsset(RE_PRIMITIVE_CAPSULE_MESH,
+                          std::make_unique<AStaticMesh>(Primitives::CreateCapsule(
+                              PRIMITIVE_CAPSULE_RADIUS, PRIMITIVE_CAPSULE_HALF_HEIGHT, PRIMITIVE_CAPSULE_SEGMENTS)),
+                          "<capsule>", ASSET_STATIC_MESH);
 Asset *AssetManagerEditor::getVirtualAssetByName(const std::string &virtualName)
 {
     for (int type = 0; type < ASSET_TYPE_COUNT; ++type) {

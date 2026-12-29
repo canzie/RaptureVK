@@ -31,7 +31,7 @@ class DestroyingNode : public Rapture::Node3D {
 
 class SceneDestroy : public WindowlessGpuTest {};
 
-TEST_F(SceneDestroy, DestroyingItselfDuringTickWaitsForThePhaseToEnd)
+TEST_F(SceneDestroy, DestroyingItselfDuringTickWaitsForTheFrameToEnd)
 {
     Rapture::Scene scene("SceneDestroy");
 
@@ -41,7 +41,7 @@ TEST_F(SceneDestroy, DestroyingItselfDuringTickWaitsForThePhaseToEnd)
     node->setTickEnabled(true);
     std::shared_ptr<bool> alive = node->aliveFlag();
 
-    scene.runTickPhase(Rapture::TICK_PRE_PHYSICS, FRAME_DELTA_TIME);
+    scene.simulate(FRAME_DELTA_TIME);
 
     EXPECT_EQ(node->updateCount, 1);
     EXPECT_TRUE(node->aliveAfterRequests);
@@ -60,7 +60,7 @@ TEST_F(SceneDestroy, DestroyingParentAndItselfDuringTickDestroysBothOnce)
     std::shared_ptr<bool> parentAlive = parent->aliveFlag();
     std::shared_ptr<bool> childAlive = child->aliveFlag();
 
-    scene.runTickPhase(Rapture::TICK_PRE_PHYSICS, FRAME_DELTA_TIME);
+    scene.simulate(FRAME_DELTA_TIME);
 
     EXPECT_TRUE(child->aliveAfterRequests);
     EXPECT_FALSE(*parentAlive);
