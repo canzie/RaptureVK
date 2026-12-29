@@ -182,7 +182,7 @@ class Workspace {
     /**
      * @brief Puts this workspace's panels back in the arrangement they were last saved in
      */
-    void restoreDockLayout();
+    virtual void restoreDockLayout();
 
     /**
      * @brief Destroys every panel, for a workspace whose own members outlive them by less than the base does

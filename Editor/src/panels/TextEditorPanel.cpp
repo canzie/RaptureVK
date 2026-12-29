@@ -14,6 +14,7 @@
 #include <utility>
 
 static constexpr float TOOLBAR_HEIGHT = 28.0f;
+static constexpr uint32_t LINES_SHOWN_ABOVE = 5;
 
 static bool s_readFile(const std::filesystem::path &path, std::string &out)
 {
@@ -128,6 +129,17 @@ bool TextEditorPanel::openScript(Rapture::AssetHandle handle)
     }
     m_script = handle;
     return true;
+}
+
+void TextEditorPanel::showLine(uint32_t line)
+{
+    if (m_editor == nullptr || line == 0) {
+        return;
+    }
+
+    const uint32_t index = line - 1;
+    m_editor->scrollToLine(index > LINES_SHOWN_ABOVE ? index - LINES_SHOWN_ABOVE : 0);
+    m_editor->setCursorPosition({index, 0});
 }
 
 std::filesystem::path TextEditorPanel::getPath() const

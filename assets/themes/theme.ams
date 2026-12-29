@@ -32,6 +32,9 @@
 @property status-success #A3BE8C
 @property status-info    #A3BE8C
 
+@property status-error-text   #E08891
+@property status-error-source #C27780
+
 @property type-folder #EBCB8B
 @property type-mesh   #F2993F
 @property type-terrain #B88F5C
@@ -1763,4 +1766,73 @@ radio-button:active {
     text-y-alignment: center;
     font-size: 12px;
     corner-radius: 2px;
+}
+
+.output-row {
+    background-transparency: 1.0;
+}
+
+.output-row-error {
+    background-color: @status-error;
+    background-transparency: 0.92;
+}
+
+.output-row-selected {
+    background-color: @selection;
+    background-transparency: 0.5;
+}
+
+.output-time {
+    background-transparency: 1.0;
+    font-family: "IBM Plex Mono";
+    font-size: 12px;
+    text-color: @text-3;
+    text-y-alignment: center;
+}
+
+.output-text {
+    background-transparency: 1.0;
+    font-family: "IBM Plex Mono Medium";
+    font-size: 12px;
+    text-color: @text-2;
+    text-y-alignment: center;
+}
+
+.output-text-warning {
+    background-transparency: 1.0;
+    font-family: "IBM Plex Mono Medium";
+    font-size: 12px;
+    text-color: @status-warning;
+    text-y-alignment: center;
+}
+
+.output-text-error {
+    background-transparency: 1.0;
+    font-family: "IBM Plex Mono Medium";
+    font-size: 12px;
+    text-color: @status-error-text;
+    text-y-alignment: center;
+}
+
+.output-source {
+    background-transparency: 1.0;
+    font-family: "IBM Plex Mono";
+    font-size: 12px;
+    text-color: @text-3;
+    text-y-alignment: center;
+}
+
+.output-source-error {
+    background-transparency: 1.0;
+    font-family: "IBM Plex Mono";
+    font-size: 12px;
+    text-color: @status-error-source;
+    text-y-alignment: center;
+}
+
+.output-source-link:hover {
+    background-color: @button-hover;
+    background-transparency: 0.0;
+    text-color: @text-1;
+    corner-radius: 3px;
 }

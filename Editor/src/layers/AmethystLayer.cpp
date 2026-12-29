@@ -32,10 +32,11 @@
 #include <string_view>
 
 // the first font loaded is the default every unset font-family falls back to
-static constexpr std::array<std::string_view, 3> FONT_FILES = {
+static constexpr std::array<std::string_view, 4> FONT_FILES = {
     "Roboto-Regular.ttf",
     "Roboto-Bold.ttf",
     "IBMPlexMono-Regular.ttf",
+    "IBMPlexMono-Medium.ttf",
 };
 
 static constexpr Amethyst::vec2 TOOLTIP_CURSOR_OFFSET = {14.0f, 22.0f};

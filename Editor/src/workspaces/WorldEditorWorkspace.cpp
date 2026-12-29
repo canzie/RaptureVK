@@ -4,6 +4,7 @@
 #include "layers/PlayLayer.h"
 #include "panels/AddSceneObjectMenu.h"
 #include "panels/OutlinerPanel.h"
+#include "panels/OutputPanel.h"
 #include "panels/PropertiesPanel.h"
 #include "panels/ViewportPanel.h"
 #include "panels/WorldSettingsPanel.h"
@@ -144,6 +145,7 @@ void WorldEditorWorkspace::build()
     addPanel(std::make_unique<OutlinerPanel>(m_context), outlinerTabBar);
     addPanel(std::make_unique<PropertiesPanel>(m_context), propertiesTabBar);
     addPanel(std::make_unique<WorldSettingsPanel>(m_context), propertiesTabBar);
+    addPanel(std::make_unique<OutputPanel>(m_context), propertiesTabBar);
 
     m_shapeMenu = m_container->add<Amethyst::ContextMenu>();
     m_shapeMenu->setRowFactories({.separator = [] { return std::make_unique<SeparatorMenuItemView>(); }});

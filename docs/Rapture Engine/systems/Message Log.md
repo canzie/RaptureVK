@@ -13,7 +13,12 @@ An error or warning that comes back within a second is counted on the message th
 - Whatever called it stays quiet, at most at trace level.
 - A bug in the engine itself is an assert.
 
+## Output panel
+
+The Output panel shows the log, one line per message with its time, its text, how often it repeated and where it came from. It sits below the scripts in the scripting workspace and next to Properties in the world editor. Clicking where it came from, or Ctrl+clicking the line, opens what it is about, a script at the line of the error. A plain click selects the line, and the right click menu copies it. It stays at the newest message until it is scrolled up.
+
 ## Still open
 
 - Most imports still write to the text log instead.
-- Nothing shows the messages yet, the Output panel is next.
+- Clicking a message about a graph node opens the material but does not select the node.
+- The call stack of a script error is only in the text log.

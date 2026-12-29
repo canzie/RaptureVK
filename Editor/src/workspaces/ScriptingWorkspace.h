@@ -5,6 +5,7 @@
 
 #include <rapture/assets/asset_manager/AssetCommon.h>
 
+#include <cstdint>
 #include <filesystem>
 #include <string_view>
 #include <unordered_map>
@@ -36,12 +37,22 @@ class ScriptingWorkspace : public Workspace {
      */
     void openScript(Rapture::AssetHandle handle);
 
+    /**
+     * @brief Shows a line of a script that is open
+     * @param handle The script
+     * @param line The line, counted from 1
+     */
+    void showLine(Rapture::AssetHandle handle, uint32_t line);
+
     static Rapture::AssetHandle createScript(const std::filesystem::path &folder, std::string_view name);
 
   protected:
     void build() override;
     void buildHotbar() override;
     std::string dockLayoutName() const override { return "Scripting Dock"; }
+
+    // restoring replaces every tab bar, and the scripts it would arrange are not open yet
+    void restoreDockLayout() override {}
 
   private:
     void createAndOpenScript();

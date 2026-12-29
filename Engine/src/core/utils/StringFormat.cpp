@@ -1,6 +1,7 @@
 #include <rapture/core/utils/StringFormat.h>
 
 #include <cstdio>
+#include <ctime>
 
 namespace Rapture {
 
@@ -22,6 +23,21 @@ std::string StringFormat_bytesToUnitString(uintmax_t bytes)
     } else {
         std::snprintf(buffer, sizeof(buffer), "%.1f %s", value, UNITS[unit]);
     }
+    return buffer;
+}
+
+std::string StringFormat_timeOfDay(std::chrono::system_clock::time_point time)
+{
+    const std::time_t seconds = std::chrono::system_clock::to_time_t(time);
+    std::tm local{};
+#ifdef _WIN32
+    localtime_s(&local, &seconds);
+#else
+    localtime_r(&seconds, &local);
+#endif
+
+    char buffer[16];
+    std::strftime(buffer, sizeof(buffer), "%H:%M:%S", &local);
     return buffer;
 }
 

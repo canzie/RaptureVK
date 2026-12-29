@@ -6,6 +6,7 @@
 
 #include <amethyst/Amethyst.h>
 #include <rapture/core/events/EventSignal.h>
+#include <rapture/messages/MessageLocation.h>
 
 #include <memory>
 #include <vector>
@@ -67,6 +68,12 @@ class WorkspaceManager {
      */
     void openAsset(Rapture::AssetHandle handle);
 
+    /**
+     * @brief Opens what a message is about, a script at the line the message names
+     * @param location The location of the message
+     */
+    void openMessageLocation(const Rapture::MessageLocation &location);
+
     Workspace *activeWorkspace() const { return m_active; }
 
     const std::vector<std::unique_ptr<Workspace>> &workspaces() const { return m_workspaces; }
@@ -84,6 +91,11 @@ class WorkspaceManager {
     Rapture::EventSignal<void(Workspace *)> onActiveWorkspaceChanged;
 
   private:
+    void openLocation(const Rapture::NoLocation &location);
+    void openLocation(const Rapture::AssetLocation &location);
+    void openLocation(const Rapture::ScriptLocation &location);
+    void openLocation(const Rapture::GraphNodeLocation &location);
+
     /**
      * @brief Builds a workspace into a new tab and brings it to the front
      * @param workspace The workspace to take over

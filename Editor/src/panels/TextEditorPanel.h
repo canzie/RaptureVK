@@ -38,6 +38,12 @@ class TextEditorPanel : public Panel {
     bool openScript(Rapture::AssetHandle handle);
 
     /**
+     * @brief Puts the cursor at the start of a line and brings the line into view.
+     * @param line The line, counted from 1
+     */
+    void showLine(uint32_t line);
+
+    /**
      * @brief Write the contents back to where they were read from.
      * @return Whether they could be written
      */

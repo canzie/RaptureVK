@@ -1,5 +1,6 @@
 #include "ScriptingWorkspace.h"
 
+#include "panels/OutputPanel.h"
 #include "panels/TextEditorPanel.h"
 #include "ui/AssetVisuals.h"
 #include "ui/ControlTooltip.h"
@@ -26,6 +27,7 @@ static constexpr std::array<ControlTooltip, SCRIPTING_TOOLTIP_COUNT> SCRIPTING_T
 }};
 
 static constexpr std::string_view LUA_EXTENSION = ".lua";
+static constexpr float EDITOR_SPLIT = 0.77f;
 
 static bool s_scriptNameIsTaken(const std::filesystem::path &folder, const std::string &name)
 {
@@ -57,8 +59,18 @@ std::optional<Amethyst::Color4> ScriptingWorkspace::tabIconColor() const
 
 void ScriptingWorkspace::build()
 {
-    Amethyst::DockScope(*m_contentDock).panel([&](Amethyst::TabBarScope &tb) { m_editorTabBar = &tb.component; });
+    Amethyst::TabBar *outputTabBar = nullptr;
+    Amethyst::DockScope(*m_contentDock)
+        .split(
+            Amethyst::SplitAxis::HORIZONTAL, EDITOR_SPLIT,
+            [&](Amethyst::DockScope &t) { t.panel([&](Amethyst::TabBarScope &tb) { m_editorTabBar = &tb.component; }); },
+            [&](Amethyst::DockScope &b) { b.panel([&](Amethyst::TabBarScope &tb) { outputTabBar = &tb.component; }); });
+
+    // the dock removes a bar once its last tab is dragged out, and scripts always open in this one
+    m_editorTabBar->setTabBarProperties({.tabTearOffEnabled = false});
     m_editorTabBar->onTabClosed = [this](Amethyst::Instance *content) { closeScript(content); };
+
+    addPanel(std::make_unique<OutputPanel>(m_context), outputTabBar);
 }
 
 void ScriptingWorkspace::buildHotbar()
@@ -127,6 +139,14 @@ void ScriptingWorkspace::openScript(Rapture::AssetHandle handle)
 
     m_openScripts.emplace(handle, editor);
     m_editorTabBar->select(editor->root());
+}
+
+void ScriptingWorkspace::showLine(Rapture::AssetHandle handle, uint32_t line)
+{
+    auto open = m_openScripts.find(handle);
+    if (open != m_openScripts.end()) {
+        open->second->showLine(line);
+    }
 }
 
 TextEditorPanel *ScriptingWorkspace::shownEditor() const

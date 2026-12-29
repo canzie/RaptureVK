@@ -166,6 +166,35 @@ void WorkspaceManager::openAsset(Rapture::AssetHandle handle)
     }
 }
 
+void WorkspaceManager::openMessageLocation(const Rapture::MessageLocation &location)
+{
+    std::visit([this](const auto &type) { openLocation(type); }, location.location);
+}
+
+void WorkspaceManager::openLocation(const Rapture::NoLocation &location)
+{
+    (void)location;
+}
+
+void WorkspaceManager::openLocation(const Rapture::AssetLocation &location)
+{
+    openAsset(location.asset);
+}
+
+void WorkspaceManager::openLocation(const Rapture::ScriptLocation &location)
+{
+    openAsset(location.script);
+    if (ScriptingWorkspace *scripting = findScriptingWorkspace()) {
+        scripting->showLine(location.script, location.line);
+    }
+}
+
+void WorkspaceManager::openLocation(const Rapture::GraphNodeLocation &location)
+{
+    // TODO: select the node, nothing can point the graph editor at one yet
+    openAsset(location.asset);
+}
+
 std::unique_ptr<Workspace> WorkspaceManager::createAssetWorkspace(Rapture::AssetHandle handle) const
 {
     const Rapture::AssetMetadata &metadata = Rapture::AssetManager::getAssetMetadata(handle);
