@@ -15,27 +15,16 @@ static std::deque<LoggedMessage> s_messages;
 static uint64_t s_revision = 0;
 static uint64_t s_nextId = 1;
 
-static std::string s_describeLocation(const MessageLocation &location)
-{
-    if (const auto *script = std::get_if<ScriptLocation>(&location.location)) {
-        return location.name + ":" + std::to_string(script->line);
-    }
-    if (const auto *node = std::get_if<GraphNodeLocation>(&location.location)) {
-        return location.name + ", node " + std::to_string(node->nodeId);
-    }
-    return location.name;
-}
-
 static void s_writeToTextLog(MessageLevel level, std::string_view text, const MessageLocation &location,
                              const std::vector<MessageStackFrame> &callStack)
 {
     std::string line(text);
-    if (std::string where = s_describeLocation(location); !where.empty()) {
+    if (std::string where = location.describe(); !where.empty()) {
         line = where + ": " + line;
     }
     for (const MessageStackFrame &frame : callStack) {
         line += "\n    in " + frame.function;
-        if (std::string where = s_describeLocation(frame.location); !where.empty()) {
+        if (std::string where = frame.location.describe(); !where.empty()) {
             line += " (" + where + ")";
         }
     }

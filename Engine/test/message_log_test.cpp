@@ -86,3 +86,12 @@ TEST(MessageLog, TakesMessagesFromManyThreads)
 
     EXPECT_EQ(Rapture::MessageLog::messagesSince(before).size(), 200u);
 }
+
+TEST(MessageLog, DescribesALocationByItsLineOrNode)
+{
+    EXPECT_EQ((Rapture::MessageLocation{.name = "Door.lua", .location = Rapture::ScriptLocation{.script = 1, .line = 18, .object = 0}}).describe(),
+              "Door.lua:18");
+    EXPECT_EQ((Rapture::MessageLocation{.name = "Brick", .location = Rapture::GraphNodeLocation{.asset = 1, .nodeId = 4}}).describe(),
+              "Brick, node 4");
+    EXPECT_EQ(Rapture::MessageLocation{.name = "wall.png"}.describe(), "wall.png");
+}
