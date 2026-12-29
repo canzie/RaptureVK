@@ -80,6 +80,23 @@ text-button {
     background-color: @bg-window;
     text-color: @text-1;
     entry-font-size: 13px;
+    dropdown-item-font-size: 13px;
+    dropdown-item-text-color: @text-2;
+    dropdown-popup-background: @bg-header;
+    menu-item-hover-background: @selection;
+    menu-separator-color: @text-4;
+}
+
+.main-menu-bar#entry {
+    corner-radius: 4px;
+}
+
+.main-menu-bar#entry:hover {
+    background-color: @hover;
+}
+
+.main-menu-bar#entry:active {
+    background-color: @hover;
 }
 
 .main-menu-bar-project {
@@ -144,12 +161,17 @@ context-menu {
     corner-radius: 6px;
     font-size: 13px;
     menu-item-hover-background: @selection;
-    menu-separator-color: @border-4;
+    menu-separator-color: @text-4;
+    padding: 4px;
+}
+
+context-menu#action, context-menu#toggle, context-menu#radio, context-menu#number, context-menu#submenu {
+    corner-radius: 4px;
 }
 
 context-menu#separator {
     text-color: @text-3;
-    background-color: @text-3;
+    background-color: @text-4;
 }
 
 
@@ -939,7 +961,7 @@ text-area {
 
 .viewport-context-menu#separator {
     text-color: @text-3;
-    background-color: @text-3;
+    background-color: @text-4;
 }
 
 .add-asset-menu {
@@ -954,7 +976,7 @@ text-area {
 
 .add-asset-menu#separator {
     text-color: @text-3;
-    background-color: @text-3;
+    background-color: @text-4;
 }
 
 
