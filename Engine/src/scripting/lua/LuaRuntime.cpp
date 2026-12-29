@@ -5,7 +5,9 @@
 #include "scripting/lua/LuaHandle.h"
 #include "scripting/lua/LuaStateContext.h"
 #include "scripting/lua/bindings/LuaBindings.h"
+#include <rapture/app/Application.h>
 #include <rapture/messages/MessageLog.h>
+#include <rapture/scene/Project.h>
 
 #include <sol/sol.hpp>
 
@@ -59,6 +61,9 @@ LuaRuntime::LuaRuntime(Scene &scene, std::optional<std::chrono::duration<double>
         MessageLog::warning(s_concatenate(args), LuaStateContext::of(state.L).currentLocation(state));
     };
 
+    m_impl->context.modules().readScripts(Application::getInstance().getProject().getContentDirectory());
+
+    registerRequireBinding(lua);
     registerWaitBindings(lua);
     registerMathBindings(lua);
     registerEventSignalBindings(lua);
@@ -94,7 +99,7 @@ void LuaRuntime::runScript(ScriptComponent &component)
     sol::load_result body = lua.load(source, "=" + identity.sourceName, sol::load_mode::text);
     if (!body.valid()) {
         sol::error failure = body;
-        reportScriptError(identity, failure.what(), {});
+        reportScriptError(identity, m_impl->context.modules(), failure.what(), {});
         return;
     }
 

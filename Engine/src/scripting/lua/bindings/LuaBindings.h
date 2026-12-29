@@ -6,6 +6,12 @@
 namespace Rapture::scripting {
 
 /**
+ * @brief Puts require into a state
+ * @param lua The state to bind into
+ */
+void registerRequireBinding(sol::state_view lua);
+
+/**
  * @brief Puts wait, spawn and delay into a state
  * @param lua The state to bind into
  */

@@ -1,5 +1,7 @@
 #include "scripting/lua/LuaScriptRunManager.h"
 
+#include "scripting/lua/LuaStateContext.h"
+
 #include <rapture/core/utils/rp_assert.h>
 
 #include <algorithm>
@@ -204,7 +206,7 @@ void LuaScriptRunManager::resume(LuaScriptRun &run, sol::thread coroutine, int a
 
 void LuaScriptRunManager::onCoroutineFailed(LuaScriptRun &run, lua_State *coroutine, std::string error)
 {
-    reportScriptError(run.identity, std::move(error), getLuaCallStack(coroutine));
+    reportScriptError(run.identity, LuaStateContext::of(coroutine).modules(), std::move(error), getLuaCallStack(coroutine));
     lua_closethread(coroutine, nullptr);
 
     if (run.bodyCoroutine == coroutine || m_timeLimit.isExceeded()) {

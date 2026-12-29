@@ -725,3 +725,160 @@ TEST_F(LuaWaitTest, AnEndlessLoopAfterAWaitIsStopped)
     ASSERT_EQ(messages.size(), 1u);
     EXPECT_EQ(m_node->name(), "-");
 }
+
+/**
+ * @brief Scripts sharing code, with the test's own folder as the content folder
+ */
+class LuaRequireTest : public LuaScriptRunTest {
+  protected:
+    void SetUp() override
+    {
+        LuaScriptRunTest::SetUp();
+        m_node = root().add<Rapture::Node3D>("Node");
+        m_previousFolder = std::filesystem::current_path();
+        m_folder = std::filesystem::temp_directory_path() / "rapture_tests" / "LuaRequire";
+        std::filesystem::remove_all(m_folder);
+        std::filesystem::create_directories(m_folder / "content/scripts");
+        std::filesystem::current_path(m_folder);
+    }
+
+    void TearDown() override
+    {
+        std::filesystem::current_path(m_previousFolder);
+        std::filesystem::remove_all(m_folder);
+        LuaScriptRunTest::TearDown();
+    }
+
+    Rapture::AssetHandle addModule(const std::string &name, std::string_view source)
+    {
+        const std::filesystem::path folder = m_folder / "content/scripts";
+        writeModule(name, source);
+        m_modules.push_back(Rapture::AssetManager::importAsset(
+            Rapture::AssetImportFileRequest{.source = folder / (name + ".lua"), .output = folder, .name = name}));
+        return m_modules.back()->handle();
+    }
+
+    void writeModule(const std::string &name, std::string_view source)
+    {
+        std::ofstream(m_folder / "content/scripts" / (name + ".lua"), std::ios::binary) << source;
+    }
+
+    std::vector<Rapture::LoggedMessage> play(std::string_view source)
+    {
+        addScript(*m_node, source);
+        const uint64_t before = Rapture::MessageLog::revision();
+        m_world->play();
+        return Rapture::MessageLog::messagesSince(before);
+    }
+
+  protected:
+    Rapture::Node3D *m_node = nullptr;
+
+  private:
+    std::filesystem::path m_folder;
+    std::filesystem::path m_previousFolder;
+    std::vector<Rapture::AssetRef> m_modules;
+};
+
+TEST_F(LuaRequireTest, EveryScriptGetsTheSameTableFromOneRun)
+{
+    addModule("counter", "local counter = {value = 0} log('loaded') return counter");
+    auto *other = root().add<Rapture::Node3D>("Other");
+    const std::string source = R"(
+        local counter = require("scripts/counter")
+        counter.value = counter.value + 1
+        script.owner.name = "Count" .. counter.value
+    )";
+    addScript(*other, source);
+    const auto messages = play(source);
+
+    ASSERT_EQ(messages.size(), 1u);
+    EXPECT_EQ(messages[0].count, 1u);
+    EXPECT_NE(m_node->name(), other->name());
+    EXPECT_TRUE(m_node->name() == "Count2" || other->name() == "Count2");
+}
+
+TEST_F(LuaRequireTest, AModuleKeepsItsGlobalsAndSeesNoScript)
+{
+    addModule("own", "leaked = 1 return {script = script}");
+    play("local own = require('scripts/own') script.owner.name = tostring(leaked) .. tostring(own.script)");
+    EXPECT_EQ(m_node->name(), "nilnil");
+}
+
+TEST_F(LuaRequireTest, AFunctionOfAModuleMayWait)
+{
+    addModule("slow", "return {rename = function(object) wait(0.25) object.name = 'Waited' end}");
+    play("require('scripts/slow').rename(script.owner)");
+    EXPECT_EQ(m_node->name(), "Node");
+    update();
+    EXPECT_EQ(m_node->name(), "Waited");
+}
+
+TEST_F(LuaRequireTest, AnErrorOrLogInAModuleNamesItsOwnLine)
+{
+    const Rapture::AssetHandle module = addModule("broken", "local broken = {}\nfunction broken.go()\nlog('here')\nerror('bad')\nend\nreturn broken");
+    const auto messages = play("require('scripts/broken').go()");
+
+    ASSERT_EQ(messages.size(), 2u);
+    const Rapture::ScriptLocation logged{.script = module, .line = 3, .object = m_node->id()};
+    const Rapture::ScriptLocation failed{.script = module, .line = 4, .object = m_node->id()};
+    EXPECT_EQ(messages[0].location.location, decltype(Rapture::MessageLocation::location)(logged));
+    EXPECT_EQ(messages[1].text, "bad");
+    EXPECT_EQ(messages[1].location.location, decltype(Rapture::MessageLocation::location)(failed));
+    ASSERT_EQ(messages[1].callStack.size(), 2u);
+}
+
+TEST_F(LuaRequireTest, AModuleThatDoesNotCompileNamesItsOwnLine)
+{
+    const Rapture::AssetHandle module = addModule("typo", "local x = 1\nlocal = 2\nreturn x");
+    const auto messages = play("require('scripts/typo')");
+    ASSERT_EQ(messages.size(), 1u);
+    const Rapture::ScriptLocation failed{.script = module, .line = 2, .object = m_node->id()};
+    EXPECT_EQ(messages[0].location.location, decltype(Rapture::MessageLocation::location)(failed));
+}
+
+TEST_F(LuaRequireTest, ModulesRequiringEachOtherAreNamed)
+{
+    addModule("first", "return {other = require('scripts/second')}");
+    addModule("second", "return {other = require('scripts/first')}");
+    const auto messages = play("require('scripts/first')");
+    ASSERT_EQ(messages.size(), 1u);
+    EXPECT_NE(messages[0].text.find("scripts/first"), std::string::npos) << messages[0].text;
+    EXPECT_NE(messages[0].text.find("scripts/second"), std::string::npos) << messages[0].text;
+}
+
+TEST_F(LuaRequireTest, WhatCannotBeRequiredSaysWhy)
+{
+    addModule("empty", "local nothing = 1");
+    addModule("failing", "error('first time')");
+    addModule("waiting", "wait(1) return {}");
+    play(R"(
+        local notes = {}
+        for _, name in ipairs({"missing", "scripts/empty", "scripts/failing", "scripts/failing", "scripts/waiting"}) do
+            notes[#notes + 1] = select(2, pcall(require, name))
+        end
+        script.owner.name = table.concat(notes, "|")
+    )");
+    const std::string notes(m_node->name());
+    EXPECT_NE(notes.find("no script 'missing'"), std::string::npos) << notes;
+    EXPECT_NE(notes.find("'scripts/empty' has to return something"), std::string::npos) << notes;
+    EXPECT_NE(notes.find("first time"), std::string::npos) << notes;
+    EXPECT_NE(notes.find("'scripts/failing' did not load"), std::string::npos) << notes;
+    EXPECT_NE(notes.find("while a script loads"), std::string::npos) << notes;
+}
+
+TEST_F(LuaRequireTest, AFileChangedDuringPlayCountsFromTheNextPlay)
+{
+    const Rapture::AssetHandle module = addModule("version", "return 'Old'");
+    addScript(*m_node, "wait(0.25) script.owner.name = require('scripts/version')");
+    m_world->play();
+    writeModule("version", "return 'New'");
+    Rapture::AssetManager::markSourceChanged(Rapture::AssetManager::getAssetMetadata(module).getSourcePath());
+    update();
+    EXPECT_EQ(m_node->name(), "Old");
+
+    m_world->stop();
+    m_world->play();
+    update();
+    EXPECT_EQ(m_node->name(), "New");
+}

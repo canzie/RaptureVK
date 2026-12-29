@@ -12,7 +12,7 @@ static int s_wait(lua_State *lua)
         return luaL_error(lua, "wait cannot be used inside coroutine.create or coroutine.wrap, use spawn instead");
     }
     if (lua_isyieldable(lua) == 0) {
-        return luaL_error(lua, "wait cannot be used in a function given to table.sort, string.gsub and the like");
+        return luaL_error(lua, "wait cannot be used while a script loads through require, or in a function given to table.sort, string.gsub and the like");
     }
 
     runs.requestWait(seconds);

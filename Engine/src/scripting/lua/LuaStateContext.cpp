@@ -29,11 +29,11 @@ MessageLocation LuaStateContext::currentLocation(lua_State *lua) const
         return {};
     }
 
-    std::optional<uint32_t> line = getCurrentLuaLine(lua);
-    if (!line.has_value()) {
+    std::optional<LuaCallFrame> frame = getCurrentLuaFrame(lua);
+    if (!frame.has_value()) {
         return run->identity.location();
     }
-    return run->identity.locationOf(*line);
+    return locateLuaLine(run->identity, m_modules, frame->sourceName, frame->line);
 }
 
 void LuaStateContext::warnClassHasNoLuaSide(lua_State *lua, const TypeInfo &type)

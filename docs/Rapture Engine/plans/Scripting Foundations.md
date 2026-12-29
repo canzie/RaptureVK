@@ -58,7 +58,6 @@ People are table entries, not scene objects with a script each. An object exists
 | Today | Where |
 |---|---|
 | An error names the object, not the file | `chunkName` in `LuaRuntime::runScript` |
-| No `require`, so no shared code | not opened in `LuaRuntime` |
 
 ## The engine part
 
@@ -84,7 +83,7 @@ It fires in the input phase. `CharacterBody3D` ticks in the pre physics phase, s
 
 Waiting works everywhere, in a script's body and in a signal's callback too. A callback runs for every time its signal fires, also while earlier calls still wait, because only the script knows which calls matter. So a wait in an update has a call waiting for every frame, and something that repeats every few seconds is better off as a loop with a `wait` in it.
 
-The exceptions are a function given to `table.sort`, `string.gsub` and the like, and one inside the script's own `coroutine.create` or `coroutine.wrap`. Waiting there is an error that says so.
+The exceptions are a module while it loads, a function given to `table.sort`, `string.gsub` and the like, and one inside the script's own `coroutine.create` or `coroutine.wrap`. Waiting there is an error that says so.
 
 Every call runs in a coroutine, and one that is done without waiting is used again for the next call.
 
@@ -104,9 +103,11 @@ An object that does not exist is nil, as it is now. An object that exists but wh
 
 ### Shared code
 
-`require("scripts/village")` takes a path below `content` without the extension. The file runs once per play and everyone gets the same returned table. Two files requiring each other is an error naming both. `require("scene")` and `require("time")` come from the engine, the other engine modules in [[Lua Scripting]] follow when something needs them.
+`require("scripts/village")` takes a path below `content` without the extension. The file runs once per play and everyone gets the same returned table. Two files requiring each other is an error naming both, one that returns nothing or failed to load is an error too. A module has globals of its own and no `script`, since it belongs to no object, and it cannot wait while it loads. The functions in it can.
 
-A `.lua` file made outside the editor has no `.rscript` beside it, so nothing knows it exists. The content watcher should import it when it appears.
+Engine modules such as `require("scene")` and `require("time")` in [[Lua Scripting]] follow when something needs them.
+
+A `.lua` file made outside the editor is not known until it is imported. Nothing imports it by itself.
 
 ### Scripts are fixed while playing
 
@@ -141,7 +142,7 @@ Steps 1 and 2 are built and tested, `Engine/test/gpu/lua_script_run_test.cpp`.
 2. `destroy`, the warning for classes with no Lua side, the shapes and lights, `Capsule3D`
 3. Errors with file and line, the endless loop limit
 4. `wait`, `spawn`, `delay`
-5. `require`, importing new files, reading every script when play starts
+5. `require`, reading every script when play starts
 6. The workspace, in the order above
 
 Each step brings its own tests. The ones that matter most are a removed script whose signals keep firing, a script destroying its own owner, a loop hitting the limit, a file changed during play having no effect until the next one, and thousands of objects made and destroyed from Lua.

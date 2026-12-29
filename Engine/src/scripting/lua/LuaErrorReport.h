@@ -18,6 +18,8 @@ class ScriptComponent;
 
 namespace Rapture::scripting {
 
+class LuaModuleManager;
+
 /**
  * @brief Which script something came from, and the object that was running it
  */
@@ -57,11 +59,22 @@ struct LuaCallFrame {
 std::vector<LuaCallFrame> getLuaCallStack(lua_State *lua);
 
 /**
- * @brief The line a state is at right now
+ * @brief The Lua function a state is in right now
  * @param lua The state
- * @return The line, or empty if no Lua function is running
+ * @return The innermost function, or empty if no Lua function is running
  */
-std::optional<uint32_t> getCurrentLuaLine(lua_State *lua);
+std::optional<LuaCallFrame> getCurrentLuaFrame(lua_State *lua);
+
+/**
+ * @brief Finds the line of a script or of a module it uses
+ * @param identity The script being run
+ * @param modules The modules of its state
+ * @param sourceName What Lua calls the one holding the line
+ * @param line The line
+ * @return The location, empty if nothing goes by that name
+ */
+MessageLocation locateLuaLine(const LuaScriptIdentity &identity, const LuaModuleManager &modules, std::string_view sourceName,
+                              uint32_t line);
 
 /**
  * @brief Cuts the "Door:12: " Lua puts in front of an error
@@ -74,10 +87,12 @@ std::optional<uint32_t> takeLuaLinePrefix(std::string &text, std::string_view so
 /**
  * @brief Adds a script's error to the message log
  * @param identity The script
+ * @param modules The modules of its state
  * @param text The error as Lua words it
  * @param callStack The functions that were running, innermost first, empty for a script that does not compile
  */
-void reportScriptError(const LuaScriptIdentity &identity, std::string text, const std::vector<LuaCallFrame> &callStack);
+void reportScriptError(const LuaScriptIdentity &identity, const LuaModuleManager &modules, std::string text,
+                       const std::vector<LuaCallFrame> &callStack);
 
 } // namespace Rapture::scripting
 

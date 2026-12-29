@@ -1,6 +1,7 @@
 #ifndef RAPTURE__LUASTATECONTEXT_H
 #define RAPTURE__LUASTATECONTEXT_H
 
+#include "scripting/lua/LuaModuleManager.h"
 #include "scripting/lua/LuaScriptRunManager.h"
 
 #include <rapture/messages/MessageLocation.h>
@@ -41,9 +42,10 @@ class LuaStateContext {
 
     Scene &scene() const { return m_scene; }
     LuaScriptRunManager &runs() { return m_runs; }
+    LuaModuleManager &modules() { return m_modules; }
 
     /**
-     * @brief The line of the script being run
+     * @brief The line being run, in a script or in a module it uses
      * @param lua The state the call came from
      * @return The line, or no location while no script is being run
      */
@@ -59,6 +61,7 @@ class LuaStateContext {
   private:
     Scene &m_scene;
     LuaScriptRunManager m_runs;
+    LuaModuleManager m_modules;
     std::unordered_set<uint16_t> m_warnedTypeIds;
 };
 
