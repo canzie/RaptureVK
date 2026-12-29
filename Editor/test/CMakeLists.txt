@@ -6,11 +6,12 @@ file(GLOB_RECURSE EDITOR_TEST_SOURCES
 # Splitting the editor into a library plus a thin main would let this be a glob like the engine's.
 set(EDITOR_TEST_UNITS
     ${CMAKE_SOURCE_DIR}/Editor/src/text/TextBuffer.cpp
+    ${CMAKE_SOURCE_DIR}/Editor/src/text/LuaHighlightedText.cpp
 )
 
 rapture_add_tests(RaptureEditorTests
     SOURCES ${EDITOR_TEST_SOURCES} ${EDITOR_TEST_UNITS}
-    LIBRARIES RaptureVK amethyst
+    LIBRARIES RaptureVK amethyst tree_sitter_lua
     INCLUDES
         ${CMAKE_SOURCE_DIR}/Editor/src
         ${CMAKE_SOURCE_DIR}/Engine/vendor/Amethyst/libamethyst/src

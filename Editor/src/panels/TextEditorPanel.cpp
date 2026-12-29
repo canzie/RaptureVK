@@ -48,7 +48,7 @@ void TextEditorPanel::build(Amethyst::UIScope &scope)
          .padding = Amethyst::UDim4{.top = Amethyst::UDim::fromOffset(4.0f), .left = Amethyst::UDim::fromOffset(6.0f)},
          .position = Amethyst::UDim2(0.0f, 0.0f, 0.0f, TOOLBAR_HEIGHT),
          .size = Amethyst::UDim2(1.0f, 0.0f, 1.0f, -TOOLBAR_HEIGHT)});
-    m_editor->setSource(&m_buffer);
+    showOpenText();
 
     m_context.editor->shortcuts->registerShortcut(EDITOR_COMMAND_SAVE, {Rapture::KEY_S, SHORTCUT_MOD_CONTROL}, m_root,
                                                   [this] { save(); });
@@ -90,12 +90,23 @@ void TextEditorPanel::buildToolbar(Amethyst::UIScope &scope)
         });
 }
 
+void TextEditorPanel::showOpenText()
+{
+    if (m_path.extension() == ".lua") {
+        m_editor->setSource(&m_highlightedLua);
+    } else {
+        m_editor->setSource(&m_buffer);
+    }
+}
+
 void TextEditorPanel::loadText(const std::string &text)
 {
     m_buffer.load(text);
+    m_highlightedLua.reparse();
     m_savedRevision = m_buffer.revision();
 
     if (m_editor != nullptr) {
+        showOpenText();
         m_editor->setCursorPosition({0, 0});
         m_editor->scrollToLine(0);
     }

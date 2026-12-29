@@ -69,3 +69,4 @@ Engine/vendor/*
 !Engine/vendor/Amethyst
 
 !Editor/vendor/*
+Editor/vendor/_deps/

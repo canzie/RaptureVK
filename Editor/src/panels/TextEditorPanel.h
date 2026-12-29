@@ -2,6 +2,7 @@
 #define RAPTURE__TEXT_EDITOR_PANEL_H
 
 #include "panels/Panel.h"
+#include "text/LuaHighlightedText.h"
 #include "text/TextBuffer.h"
 
 #include <amethyst/Amethyst.h>
@@ -67,6 +68,11 @@ class TextEditorPanel : public Panel {
     void refreshStatus();
 
     /**
+     * @brief Points the editor at the open text, highlighted if it is a Lua file
+     */
+    void showOpenText();
+
+    /**
      * @brief Shows text in the editor as the whole of what is open, with the cursor back at the top
      * @param text The text to show
      */
@@ -74,6 +80,7 @@ class TextEditorPanel : public Panel {
 
   private:
     TextBuffer m_buffer;
+    LuaHighlightedText m_highlightedLua{m_buffer};
     std::filesystem::path m_path;
     Rapture::AssetHandle m_script = Rapture::INVALID_ASSET_HANDLE;
     uint64_t m_savedRevision = 0;

@@ -4,6 +4,8 @@ cmake_minimum_required(VERSION 3.16)
 # Set the Editor project name
 set(EDITOR_NAME RaptureEditor)
 
+include(${CMAKE_CURRENT_SOURCE_DIR}/vendor/tree_sitter.cmake)
+
 # Find all source files in the Editor directory
 file(GLOB_RECURSE EDITOR_SOURCES
     ${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp
@@ -32,6 +34,7 @@ target_link_libraries(${EDITOR_NAME} PRIVATE
     RaptureVK
     amethyst
     amethyst_vk13_glfw
+    tree_sitter_lua
 )
 
 # Set output directory

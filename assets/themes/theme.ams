@@ -35,6 +35,12 @@
 @property status-error-text   #E08891
 @property status-error-source #C27780
 
+@property syntax-keyword  #8992A7
+@property syntax-string   #8A9A7B
+@property syntax-number   #A292A3
+@property syntax-comment  #737C73
+@property syntax-function #8BA4B0
+
 @property type-folder #EBCB8B
 @property type-mesh   #F2993F
 @property type-terrain #B88F5C
@@ -1835,4 +1841,24 @@ radio-button:active {
     background-transparency: 0.0;
     text-color: @text-1;
     corner-radius: 3px;
+}
+
+.syntax-keyword {
+    text-color: @syntax-keyword;
+}
+
+.syntax-string {
+    text-color: @syntax-string;
+}
+
+.syntax-number {
+    text-color: @syntax-number;
+}
+
+.syntax-comment {
+    text-color: @syntax-comment;
+}
+
+.syntax-function {
+    text-color: @syntax-function;
 }
