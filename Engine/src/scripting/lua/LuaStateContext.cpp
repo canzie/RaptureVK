@@ -1,8 +1,8 @@
 #include "scripting/lua/LuaStateContext.h"
 
-#include <rapture/core/utils/Log.h>
 #include <rapture/core/utils/TypeInfo.h>
 #include <rapture/core/utils/rp_assert.h>
+#include <rapture/messages/MessageLog.h>
 
 namespace Rapture::scripting {
 
@@ -22,10 +22,24 @@ LuaStateContext &LuaStateContext::of(sol::state_view lua)
     return *context->value();
 }
 
-void LuaStateContext::warnClassHasNoLuaSide(const TypeInfo &type)
+MessageLocation LuaStateContext::currentLocation(lua_State *lua) const
+{
+    const LuaScriptRun *run = m_runs.currentRun();
+    if (run == nullptr) {
+        return {};
+    }
+
+    std::optional<uint32_t> line = getCurrentLuaLine(lua);
+    if (!line.has_value()) {
+        return run->identity.location();
+    }
+    return run->identity.locationOf(*line);
+}
+
+void LuaStateContext::warnClassHasNoLuaSide(lua_State *lua, const TypeInfo &type)
 {
     if (m_warnedTypeIds.insert(type.id).second) {
-        RP_CORE_WARN("scripts cannot use '{}' yet, the class has no Lua side", type.name);
+        MessageLog::warning("scripts cannot use '" + std::string(type.name) + "' yet", currentLocation(lua));
     }
 }
 

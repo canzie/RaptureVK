@@ -45,7 +45,7 @@ sol::object LuaHandleBase::push(sol::state_view lua, Instance *instance)
 
     const TypeInfo &type = instance->type();
     if (!hasLuaSide(type)) {
-        LuaStateContext::of(lua).warnClassHasNoLuaSide(type);
+        LuaStateContext::of(lua).warnClassHasNoLuaSide(lua, type);
         return sol::make_object(lua, sol::lua_nil);
     }
 

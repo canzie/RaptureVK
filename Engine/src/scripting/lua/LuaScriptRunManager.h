@@ -1,8 +1,8 @@
 #ifndef RAPTURE__LUASCRIPTRUNMANAGER_H
 #define RAPTURE__LUASCRIPTRUNMANAGER_H
 
+#include "scripting/lua/LuaErrorReport.h"
 #include <rapture/core/events/EventSignal.h>
-#include <rapture/core/utils/Log.h>
 
 #include <sol/sol.hpp>
 
@@ -51,6 +51,7 @@ class LuaEventConnectionStore {
  * @brief Everything one script has going, which starts with its body and ends all at once
  */
 struct LuaScriptRun {
+    LuaScriptIdentity identity;
     sol::environment environment;
     LuaEventConnectionStore connections;
 };
@@ -63,10 +64,11 @@ class LuaScriptRunManager {
     /**
      * @brief Starts a script's run
      * @param script The script, which must not have a run already
+     * @param identity What its errors are reported as
      * @param environment The globals of the script
      * @return The run, valid until it is ended
      */
-    LuaScriptRun &beginRun(const ScriptComponent &script, sol::environment environment);
+    LuaScriptRun &beginRun(const ScriptComponent &script, LuaScriptIdentity identity, sol::environment environment);
 
     /**
      * @brief Ends a script's run, after which nothing it connected is called again
@@ -83,7 +85,7 @@ class LuaScriptRunManager {
     LuaScriptRun *currentRun() const { return m_currentRun; }
 
     /**
-     * @brief Calls a function on behalf of a run, logging the error if it raises one
+     * @brief Calls a function on behalf of a run, reporting the error if it raises one
      * @param run The run that whatever the function starts belongs to
      * @param function The function to call
      * @param args What to pass to it
@@ -99,7 +101,7 @@ class LuaScriptRunManager {
             sol::protected_function_result result = function(std::forward<Args>(args)...);
             if (!result.valid()) {
                 sol::error failure = result;
-                RP_CORE_ERROR("{}", failure.what());
+                reportScriptError(run.identity, failure.what(), std::exchange(m_errorCallStack, {}));
                 succeeded = false;
             }
         }
@@ -107,6 +109,12 @@ class LuaScriptRunManager {
         leaveRun(caller);
         return succeeded;
     }
+
+    /**
+     * @brief Remembers the functions an error was raised in, before they are left
+     * @param callStack The functions, innermost first
+     */
+    void setErrorCallStack(std::vector<LuaCallFrame> callStack) { m_errorCallStack = std::move(callStack); }
 
   private:
     /**
@@ -128,6 +136,7 @@ class LuaScriptRunManager {
     // a script can end its own run, which has to outlive the call it does that in
     std::vector<std::unique_ptr<LuaScriptRun>> m_endedRuns;
     LuaScriptRun *m_currentRun = nullptr;
+    std::vector<LuaCallFrame> m_errorCallStack;
 };
 
 } // namespace Rapture::scripting

@@ -1,27 +1,44 @@
 #include "scripting/lua/LuaRuntime.h"
 
 #include "scene/instances/scene_components/ScriptComponent.h"
+#include "scripting/lua/LuaErrorReport.h"
 #include "scripting/lua/LuaHandle.h"
 #include "scripting/lua/LuaStateContext.h"
 #include "scripting/lua/bindings/LuaBindings.h"
-#include <rapture/core/utils/Log.h>
-#include <rapture/scene/instances/SceneObject.h>
+#include <rapture/messages/MessageLog.h>
 
 #include <sol/sol.hpp>
 
 namespace Rapture::scripting {
 
+/**
+ * @brief Joins what a script passed into one line, each value written as Lua's tostring writes it
+ */
 static std::string s_concatenate(const sol::variadic_args &args)
 {
     std::string line;
-    for (auto argument : args) {
+    for (const sol::stack_proxy &argument : args) {
         if (!line.empty()) {
             line += ' ';
         }
-        line += argument.as<std::string>();
+
+        size_t length = 0;
+        const char *text = luaL_tolstring(args.lua_state(), argument.stack_index(), &length);
+        line.append(text, length);
+        lua_pop(args.lua_state(), 1);
     }
 
     return line;
+}
+
+/**
+ * @brief Runs where an error is raised, while the functions leading to it are still on the stack
+ */
+static int s_onLuaError(lua_State *lua)
+{
+    luaL_tolstring(lua, 1, nullptr);
+    LuaStateContext::of(lua).runs().setErrorCallStack(getLuaCallStack(lua));
+    return 1;
 }
 
 struct LuaRuntime::Impl {
@@ -37,12 +54,18 @@ LuaRuntime::LuaRuntime(Scene &scene) : m_impl(std::make_unique<Impl>(scene))
 
     lua.open_libraries(sol::lib::base, sol::lib::coroutine, sol::lib::math, sol::lib::string, sol::lib::table, sol::lib::utf8);
 
+    sol::main_protected_function::set_default_handler(sol::object(lua, sol::in_place, &s_onLuaError));
+
     lua["load"] = sol::lua_nil;
     lua["loadfile"] = sol::lua_nil;
     lua["dofile"] = sol::lua_nil;
 
-    lua["log"] = [](sol::variadic_args args) { RP_CORE_INFO("{}", s_concatenate(args)); };
-    lua["warn"] = [](sol::variadic_args args) { RP_CORE_WARN("{}", s_concatenate(args)); };
+    lua["log"] = [](sol::this_state state, sol::variadic_args args) {
+        MessageLog::info(s_concatenate(args), LuaStateContext::of(state.L).currentLocation(state));
+    };
+    lua["warn"] = [](sol::this_state state, sol::variadic_args args) {
+        MessageLog::warning(s_concatenate(args), LuaStateContext::of(state.L).currentLocation(state));
+    };
 
     registerMathBindings(lua);
     registerEventSignalBindings(lua);
@@ -74,20 +97,18 @@ void LuaRuntime::runScript(ScriptComponent &component)
     sol::environment environment(lua, sol::create, lua.globals());
     environment["script"] = LuaHandleBase::push(lua, &component);
 
-    SceneObject *owner = component.owner();
-    std::string chunkName = "@" + std::string(owner != nullptr ? owner->name() : component.name());
-
-    sol::load_result body = lua.load(source, chunkName, sol::load_mode::text);
+    LuaScriptIdentity identity(component);
+    sol::load_result body = lua.load(source, "=" + identity.sourceName, sol::load_mode::text);
     if (!body.valid()) {
         sol::error failure = body;
-        RP_CORE_ERROR("{}", failure.what());
+        reportScriptError(identity, failure.what(), {});
         return;
     }
 
     sol::main_protected_function function = body.get<sol::main_protected_function>();
     sol::set_environment(environment, function);
 
-    LuaScriptRun &run = runs.beginRun(component, std::move(environment));
+    LuaScriptRun &run = runs.beginRun(component, std::move(identity), std::move(environment));
     if (!runs.call(run, function)) {
         runs.endRun(component);
     }

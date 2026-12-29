@@ -3,6 +3,8 @@
 
 #include "scripting/lua/LuaScriptRunManager.h"
 
+#include <rapture/messages/MessageLocation.h>
+
 #include <sol/sol.hpp>
 
 #include <cstdint>
@@ -41,10 +43,18 @@ class LuaStateContext {
     LuaScriptRunManager &runs() { return m_runs; }
 
     /**
+     * @brief The line of the script being run
+     * @param lua The state the call came from
+     * @return The line, or no location while no script is being run
+     */
+    MessageLocation currentLocation(lua_State *lua) const;
+
+    /**
      * @brief Warns that scripts cannot use a class, once for each class
+     * @param lua The state the call came from
      * @param type The class without a Lua side
      */
-    void warnClassHasNoLuaSide(const TypeInfo &type);
+    void warnClassHasNoLuaSide(lua_State *lua, const TypeInfo &type);
 
   private:
     Scene &m_scene;

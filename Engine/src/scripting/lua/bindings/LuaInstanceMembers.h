@@ -65,7 +65,7 @@ inline bool classHasLuaSide(sol::state_view lua, std::string_view className)
         return true;
     }
 
-    LuaStateContext::of(lua).warnClassHasNoLuaSide(*type);
+    LuaStateContext::of(lua).warnClassHasNoLuaSide(lua, *type);
     return false;
 }
 

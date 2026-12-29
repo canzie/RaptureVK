@@ -112,7 +112,7 @@ Play uses the scripts as they were when it started, modules included. A file cha
 
 ### Errors and endless loops
 
-An error holds the file, the line, the message and the call stack. It goes to the log and to a signal the editor and the command socket can listen to. An error that repeats, such as one in an update, is logged once with a count and not every frame.
+An error holds the script, the line, the object running it, the message and the call stack. It goes to the [[Message Log]], where one that repeats, such as an error in an update, is a single message with a count.
 
 A call into Lua that runs longer than a second is stopped with an error at the line it was on. The second is a first guess.
 

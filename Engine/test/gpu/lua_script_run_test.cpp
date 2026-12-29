@@ -2,6 +2,7 @@
 
 #include "scene/instances/scene_components/ScriptComponent.h"
 #include <rapture/assets/asset_manager/AssetManager.h>
+#include <rapture/messages/MessageLog.h>
 #include <rapture/scene/Scene.h>
 #include <rapture/scene/World.h>
 #include <rapture/scene/instances/Capsule3D.h>
@@ -317,4 +318,93 @@ TEST_F(LuaScriptRunTest, ThousandsOfObjectsComeAndGo)
     m_world->stop();
 
     EXPECT_TRUE(root().findChild("Folder")->children().empty());
+}
+
+TEST_F(LuaScriptRunTest, AnErrorNamesItsLineObjectAndCallStack)
+{
+    auto *node = root().add<Rapture::Node3D>("Node");
+    auto *component = addScript(*node, R"(local function open(door)
+    return door.hinge.angle
+end
+
+script.onUpdate:connect(function()
+    local angle = open({})
+    return angle
+end))");
+
+    m_world->play();
+    const uint64_t before = Rapture::MessageLog::revision();
+    update();
+    update();
+    update();
+
+    std::vector<Rapture::LoggedMessage> messages = Rapture::MessageLog::messagesSince(before);
+    ASSERT_EQ(messages.size(), 1u);
+    EXPECT_EQ(messages[0].level, Rapture::MESSAGE_LEVEL_ERROR);
+    EXPECT_EQ(messages[0].count, 3u);
+    EXPECT_TRUE(messages[0].text.starts_with("attempt to index")) << messages[0].text;
+
+    const Rapture::ScriptLocation failed{.script = component->script(), .line = 2, .object = node->id()};
+    const Rapture::ScriptLocation caller{.script = component->script(), .line = 6, .object = node->id()};
+    EXPECT_EQ(messages[0].location.location, decltype(Rapture::MessageLocation::location)(failed));
+    ASSERT_EQ(messages[0].callStack.size(), 2u);
+    EXPECT_EQ(messages[0].callStack[0].function, "open");
+    EXPECT_EQ(messages[0].callStack[0].location.location, decltype(Rapture::MessageLocation::location)(failed));
+    EXPECT_EQ(messages[0].callStack[1].location.location, decltype(Rapture::MessageLocation::location)(caller));
+}
+
+TEST_F(LuaScriptRunTest, AScriptThatDoesNotCompileNamesTheLine)
+{
+    auto *node = root().add<Rapture::Node3D>("Node");
+    auto *component = addScript(*node, "local a = 1\nlocal = 2");
+
+    const uint64_t before = Rapture::MessageLog::revision();
+    m_world->play();
+
+    std::vector<Rapture::LoggedMessage> messages = Rapture::MessageLog::messagesSince(before);
+    ASSERT_EQ(messages.size(), 1u);
+    const Rapture::ScriptLocation expected{.script = component->script(), .line = 2, .object = node->id()};
+    EXPECT_EQ(messages[0].location.location, decltype(Rapture::MessageLocation::location)(expected));
+    EXPECT_TRUE(messages[0].callStack.empty());
+}
+
+TEST_F(LuaScriptRunTest, AnErrorThatIsNotTextStillHasALine)
+{
+    auto *node = root().add<Rapture::Node3D>("Node");
+    auto *component = addScript(*node, "\nerror({})");
+
+    const uint64_t before = Rapture::MessageLog::revision();
+    m_world->play();
+
+    std::vector<Rapture::LoggedMessage> messages = Rapture::MessageLog::messagesSince(before);
+    ASSERT_EQ(messages.size(), 1u);
+    const Rapture::ScriptLocation expected{.script = component->script(), .line = 2, .object = node->id()};
+    EXPECT_EQ(messages[0].location.location, decltype(Rapture::MessageLocation::location)(expected));
+}
+
+TEST_F(LuaScriptRunTest, LogTakesAnyValueAndNamesTheLine)
+{
+    auto *node = root().add<Rapture::Node3D>("Node");
+    auto *component = addScript(*node, "\nlog(\"value\", nil, true, 3)\nwarn(\"careful\")");
+
+    const uint64_t before = Rapture::MessageLog::revision();
+    m_world->play();
+
+    std::vector<Rapture::LoggedMessage> messages = Rapture::MessageLog::messagesSince(before);
+    ASSERT_EQ(messages.size(), 2u);
+    EXPECT_EQ(messages[0].text, "value nil true 3");
+    EXPECT_EQ(messages[1].level, Rapture::MESSAGE_LEVEL_WARNING);
+    const Rapture::ScriptLocation expected{.script = component->script(), .line = 3, .object = node->id()};
+    EXPECT_EQ(messages[1].location.location, decltype(Rapture::MessageLocation::location)(expected));
+}
+
+TEST_F(LuaScriptRunTest, ACaughtErrorIsNotReported)
+{
+    auto *node = root().add<Rapture::Node3D>("Node");
+    addScript(*node, "pcall(error, \"handled\")");
+
+    const uint64_t before = Rapture::MessageLog::revision();
+    m_world->play();
+
+    EXPECT_TRUE(Rapture::MessageLog::messagesSince(before).empty());
 }

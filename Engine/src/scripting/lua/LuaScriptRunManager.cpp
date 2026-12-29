@@ -29,13 +29,12 @@ void LuaEventConnectionStore::dropDisconnected()
     std::erase_if(m_connections, [](const std::shared_ptr<EventConnection> &connection) { return !connection->connected(); });
 }
 
-LuaScriptRun &LuaScriptRunManager::beginRun(const ScriptComponent &script, sol::environment environment)
+LuaScriptRun &LuaScriptRunManager::beginRun(const ScriptComponent &script, LuaScriptIdentity identity, sol::environment environment)
 {
     RP_ASSERT(!hasRun(script), "a script has one run at a time");
 
     std::unique_ptr<LuaScriptRun> &run = m_runs[&script];
-    run = std::make_unique<LuaScriptRun>();
-    run->environment = std::move(environment);
+    run = std::make_unique<LuaScriptRun>(std::move(identity), std::move(environment));
     return *run;
 }
 
