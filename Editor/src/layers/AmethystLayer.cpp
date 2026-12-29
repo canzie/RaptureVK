@@ -98,6 +98,13 @@ AmethystLayer::AmethystLayer()
         [this]() { onResize(*Rapture::Application::getInstance().getMainWindow().getSwapChain()); });
 
     m_config = EditorConfig::load();
+    m_monitorRefreshRate = app.getPlatformContext().getHighestRefreshRate();
+    // another monitor may have been connected while the editor was in the background
+    m_mainWindowFocusConn = app.getWindowContext().onFocus.connect([this](bool focused) {
+        if (focused) {
+            m_monitorRefreshRate = Rapture::Application::getInstance().getPlatformContext().getHighestRefreshRate();
+        }
+    });
     Amethyst::LayoutConfig::instance().loadFromFile(LAYOUT_CONFIG_FILE);
 }
 
@@ -307,6 +314,8 @@ void AmethystLayer::onUpdate(float dt)
     if (m_commands != nullptr) {
         m_commands->onUpdate();
     }
+
+    updateFramerateLimit();
 
     auto frame = mainWindow.beginFrame();
     if (!frame.acquired) {
@@ -569,6 +578,14 @@ UndoHistory *AmethystLayer::activeWorkspaceUndoHistory() const
         return nullptr;
     }
     return m_workspaceManager->activeWorkspace()->getContext().undoHistory;
+}
+
+void AmethystLayer::updateFramerateLimit()
+{
+    const uint32_t limit = m_config.getBool(EDITOR_CONFIG_LIMIT_FRAMERATE_TO_MONITOR)
+                               ? m_monitorRefreshRate
+                               : static_cast<uint32_t>(m_config.getInt(EDITOR_CONFIG_FRAMERATE_LIMIT));
+    Rapture::Application::getInstance().setFramerateLimit(limit);
 }
 
 void AmethystLayer::updateShortcuts()

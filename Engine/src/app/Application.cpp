@@ -229,6 +229,16 @@ void Application::run()
 
 void Application::runFrame()
 {
+    // input is read after the wait, so the frame reacts to the latest there is
+    m_framerateLimiter.waitForNextFrame();
+    if (m_mainWindow != nullptr) {
+        m_mainWindow->onUpdate();
+
+        if (m_mainWindow->getWindowContext()->shouldClose()) {
+            m_running = false;
+        }
+    }
+
     TracyProfiler::beginFrame();
 
     Timestep::onUpdate();
@@ -261,14 +271,6 @@ void Application::runFrame()
     m_viewportManager->drawAll();
 
     m_layerStack.updateOverlays(Timestep::deltaTime());
-
-    if (m_mainWindow != nullptr) {
-        m_mainWindow->onUpdate();
-
-        if (m_mainWindow->getWindowContext()->shouldClose()) {
-            m_running = false;
-        }
-    }
 
     // by index, since a window's callbacks may open another one
     for (size_t i = 0; i < m_secondaryWindows.size();) {

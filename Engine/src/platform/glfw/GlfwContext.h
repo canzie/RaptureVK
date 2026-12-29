@@ -9,6 +9,8 @@ class GlfwContext : public PlatformContext {
     GlfwContext();
     ~GlfwContext() override;
 
+    uint32_t getHighestRefreshRate() const override;
+
     GlfwContext(const GlfwContext &) = delete;
     GlfwContext &operator=(const GlfwContext &) = delete;
 };

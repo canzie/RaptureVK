@@ -89,6 +89,11 @@ class AmethystLayer : public Rapture::Layer {
     void updateShortcuts();
 
     /**
+     * @brief Limits the framerate to what the editor config asks for
+     */
+    void updateFramerateLimit();
+
+    /**
      * @brief The undo history of the workspace in front
      * @return The history, nullptr when that workspace has none
      */
@@ -140,6 +145,9 @@ class AmethystLayer : public Rapture::Layer {
     Rapture::EventConnection m_activeWorkspaceChangedConn;
 
     Rapture::EventConnection m_mainSwapchainRecreatedConn;
+
+    uint32_t m_monitorRefreshRate = 0;
+    Rapture::EventConnection m_mainWindowFocusConn;
 };
 
 #endif // RAPTURE__AMETHYST_LAYER_H

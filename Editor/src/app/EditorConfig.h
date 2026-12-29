@@ -46,6 +46,10 @@ enum EditorConfigKey {
     EDITOR_CONFIG_INDENT_WITH_TABS,
     EDITOR_CONFIG_INDENT_WIDTH,
 
+    EDITOR_CONFIG_LIMIT_FRAMERATE_TO_MONITOR,
+    /// What applies when the monitor does not set the limit, 0 for none
+    EDITOR_CONFIG_FRAMERATE_LIMIT,
+
     EDITOR_CONFIG_COUNT
 };
 
@@ -83,6 +87,9 @@ constexpr std::array<EditorConfigEntry, EDITOR_CONFIG_COUNT> EDITOR_CONFIG_TABLE
 
     {"indentWithTabs", CONFIG_VALUE_BOOL, false},
     {"indentWidth", CONFIG_VALUE_INT, static_cast<int64_t>(4)},
+
+    {"limitFramerateToMonitor", CONFIG_VALUE_BOOL, true},
+    {"framerateLimit", CONFIG_VALUE_INT, static_cast<int64_t>(0)},
 }};
 
 /**

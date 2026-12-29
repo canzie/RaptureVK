@@ -2,6 +2,7 @@
 #define RAPTURE__APPLICATION_H
 
 #include <rapture/app/LayerStack.h>
+#include <rapture/core/utils/FramerateLimiter.h>
 #include <rapture/core/utils/Telemetry.h>
 #include <rapture/core/utils/rp_assert.h>
 #include <rapture/gpu/vulkan_context/VulkanContext.h>
@@ -73,6 +74,12 @@ class Application {
      */
     void close() { m_running = false; }
 
+    /**
+     * @brief Limits how many frames are run each second
+     * @param framesPerSecond The number of frames, 0 for no limit
+     */
+    void setFramerateLimit(uint32_t framesPerSecond) { m_framerateLimiter.setLimit(framesPerSecond); }
+
     bool isRelaunchRequested() const { return m_relaunchRequested; }
     const std::filesystem::path &getRelaunchProject() const { return m_relaunchProject; }
 
@@ -140,6 +147,11 @@ class Application {
     }
     const WindowContext &getWindowContext() const { return *getMainWindow().getWindowContext(); }
     WindowContext &getWindowContext() { return *getMainWindow().getWindowContext(); }
+    const PlatformContext &getPlatformContext() const
+    {
+        RP_ASSERT(m_platformContext != nullptr, "a windowless application has no platform context");
+        return *m_platformContext;
+    }
     const Project &getProject() const { return *m_project; }
     Project &getProject() { return *m_project; }
     ViewportManager &getViewportManager() { return *m_viewportManager; }
@@ -210,6 +222,7 @@ class Application {
 
     std::unique_ptr<ViewportManager> m_viewportManager;
 
+    FramerateLimiter m_framerateLimiter;
     uint64_t m_frameCount = 0;
     uint32_t m_framesInFlight = 1;
     std::vector<uint64_t> m_frameSlotSubmittedValues;
