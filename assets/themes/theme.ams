@@ -1837,10 +1837,8 @@ radio-button:active {
 }
 
 .output-source-link:hover {
-    background-color: @button-hover;
-    background-transparency: 0.0;
     text-color: @text-1;
-    corner-radius: 3px;
+    text-underline: true;
 }
 
 .syntax-keyword {

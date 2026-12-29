@@ -167,6 +167,7 @@ void OutputPanel::onUpdate(float dt)
 
     addRowsToCoverPanel();
     showMessagesInView();
+    underlineRowControlClickOpens();
 }
 
 bool OutputPanel::isScrolledToNewest() const
@@ -319,6 +320,15 @@ void OutputPanel::showRowBackground(MessageRow &row)
         row.button->setClasses({CLASSES_BY_LEVEL[row.level].row, SELECTED_ROW_CLASS});
     } else {
         row.button->setClasses({CLASSES_BY_LEVEL[row.level].row});
+    }
+}
+
+void OutputPanel::underlineRowControlClickOpens()
+{
+    const bool controlHeld = isControlHeld();
+    for (MessageRow &row : m_rows) {
+        const bool isHovered = (row.button->getGuiState() & Amethyst::GUI_STATE_HOVERED) != 0;
+        row.text->setTextStyleProperties({.textUnderline = controlHeld && isHovered && s_leadsSomewhere(row.location)});
     }
 }
 

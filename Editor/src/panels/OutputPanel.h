@@ -63,6 +63,11 @@ class OutputPanel : public Panel {
     void showMessage(MessageRow &row, const Rapture::LoggedMessage &message);
     void showRowBackground(MessageRow &row);
 
+    /**
+     * @brief Underlines the text of the row under the mouse while Control is held, if clicking it opens something
+     */
+    void underlineRowControlClickOpens();
+
     void onRowPressed(size_t rowIndex);
     bool isControlHeld() const;
     void onSourceClicked(size_t rowIndex);
