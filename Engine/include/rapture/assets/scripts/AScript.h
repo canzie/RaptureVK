@@ -16,6 +16,8 @@ namespace Rapture {
  */
 class AScript : public Asset {
   public:
+    static constexpr std::string_view SOURCE_EXTENSION = ".lua";
+
     /**
      * @brief Builds a script
      * @param source The Lua to run

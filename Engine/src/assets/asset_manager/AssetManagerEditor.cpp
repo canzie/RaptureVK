@@ -4,6 +4,8 @@
 #include <rapture/assets/asset_manager/AssetCommon.h>
 #include <rapture/assets/asset_manager/AssetManagerEditor.h>
 #include <rapture/assets/asset_manager/AssetRegistry.h>
+#include <rapture/assets/scripts/AScript.h>
+#include <rapture/core/events/AssetEvents.h>
 #include <rapture/assets/asset_manager/ReservedAssets.h>
 #include <rapture/assets/materials/AMaterial.h>
 #include <rapture/assets/materials/AMaterialInstance.h>
@@ -424,7 +426,7 @@ AssetType AssetManagerEditor::determineAssetType(const std::string &path)
         return ASSET_MATERIAL;
     } else if (extension == ".spv" || extension == ".glsl") {
         return ASSET_SHADER;
-    } else if (extension == ".lua") {
+    } else if (extension == AScript::SOURCE_EXTENSION) {
         return ASSET_SCRIPT;
     }
 
@@ -838,6 +840,7 @@ bool AssetManagerEditor::renameAsset(AssetHandle handle, std::string_view name)
         m_pathIndex[s_hashPath(newPath)] = handle;
         metadata.assetPath = newPath;
     }
+    AssetEvents::onAssetRenamed().publish(handle);
     return true;
 }
 

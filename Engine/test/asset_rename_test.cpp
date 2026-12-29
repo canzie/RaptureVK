@@ -2,6 +2,8 @@
 
 #include "assets/asset_manager/AssetCodec.h"
 
+#include <rapture/core/events/AssetEvents.h>
+
 using Rapture::AssetHandle;
 using Rapture::AssetImportFileRequest;
 using Rapture::AssetManager;
@@ -39,6 +41,22 @@ TEST_F(AssetRenameTest, AScriptTakesItsLuaFileAlong)
     EXPECT_EQ(info->uuid, handle);
     EXPECT_EQ(info->metadata->getName(), "Front Gate");
     EXPECT_EQ(info->metadata->getSourcePath(), m_scratchFolder / "Front Gate.lua");
+}
+
+TEST_F(AssetRenameTest, OnlyARenameThatWorkedIsAnnounced)
+{
+    const AssetHandle handle = importScript("Door.lua", m_scratchFolder);
+    writeScratchFile("Taken.lua", "return 2");
+    Rapture::EventQueue::getInstance().deliverPending();
+
+    std::vector<AssetHandle> renamed;
+    const Rapture::EventSubscription listener =
+        Rapture::AssetEvents::onAssetRenamed().addListener([&renamed](AssetHandle asset) { renamed.push_back(asset); });
+
+    EXPECT_FALSE(AssetManager::renameAsset(handle, "Taken"));
+    EXPECT_TRUE(AssetManager::renameAsset(handle, "Gate"));
+    Rapture::EventQueue::getInstance().deliverPending();
+    EXPECT_EQ(renamed, std::vector<AssetHandle>{handle});
 }
 
 TEST_F(AssetRenameTest, ToolDataIsKept)

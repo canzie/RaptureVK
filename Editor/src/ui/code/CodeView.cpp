@@ -13,8 +13,6 @@ static constexpr float ERROR_DOT_CENTER = 51.0f;
 static constexpr float TEXT_LEFT_PADDING = 14.0f;
 static constexpr float TEXT_TOP_PADDING = 8.0f;
 static constexpr float INDENT_GUIDE_WIDTH = 1.0f;
-static constexpr float ERROR_UNDERLINE_HEIGHT = 1.0f;
-static constexpr float ERROR_UNDERLINE_BOTTOM_GAP = 2.0f;
 
 static constexpr int32_t MARKS_Z_INDEX = 0;
 static constexpr int32_t TEXT_Z_INDEX = 1;
@@ -27,31 +25,9 @@ static constexpr std::string_view CURRENT_LINE_NUMBER_CLASS = "code-view-line-nu
 static constexpr std::string_view CURRENT_LINE_CLASS = "code-view-current-line";
 static constexpr std::string_view ERROR_LINE_CLASS = "code-view-error-line";
 static constexpr std::string_view ERROR_DOT_CLASS = "code-view-error-dot";
-static constexpr std::string_view ERROR_UNDERLINE_CLASS = "code-view-error-underline";
 static constexpr std::string_view INDENT_GUIDE_CLASS = "code-view-indent-guide";
 static constexpr std::string_view MATCH_CLASS = "code-view-match";
 static constexpr std::string_view CURRENT_MATCH_CLASS = "code-view-match-current";
-
-/**
- * @brief The columns of a line an error is about, those of the name its message quotes or else the whole line
- */
-static Amethyst::TextRange s_findErrorRange(std::string_view line, const CodeError &error)
-{
-    const size_t opening = error.message.find('\'');
-    const size_t closing = opening != std::string::npos ? error.message.find('\'', opening + 1) : std::string::npos;
-    if (closing != std::string::npos && closing > opening + 1) {
-        const std::string_view quoted = std::string_view(error.message).substr(opening + 1, closing - opening - 1);
-        if (const size_t start = line.find(quoted); start != std::string_view::npos) {
-            return {{error.line, start}, {error.line, start + quoted.size()}};
-        }
-    }
-
-    const size_t first = line.find_first_not_of(" \t");
-    if (first == std::string_view::npos) {
-        return {{error.line, 0}, {error.line, 0}};
-    }
-    return {{error.line, first}, {error.line, line.find_last_not_of(" \t") + 1}};
-}
 
 static bool s_isBlank(std::string_view line)
 {
@@ -101,10 +77,10 @@ CodeView::CodeView(LuaHighlightedText &code) : m_code(code)
     m_text->setSource(&m_code);
 }
 
-void CodeView::setErrors(std::vector<CodeError> errors)
+void CodeView::setErrorLines(std::vector<uint64_t> lines)
 {
-    if (m_errors != errors) {
-        m_errors = std::move(errors);
+    if (m_errorLines != lines) {
+        m_errorLines = std::move(lines);
         m_marksRevision++;
     }
 }
@@ -179,7 +155,6 @@ void CodeView::updateMarks()
         placeIndentGuides(line);
     }
     placeMatches(lastLine);
-    placeErrorUnderlines(lastLine);
     for (size_t i = m_placedMarkCount; i < m_markFrames.size(); i++) {
         m_markFrames[i].frame->setBaseProperties({.visible = false});
     }
@@ -259,12 +234,12 @@ void CodeView::placeLineMarks(uint64_t lastLine)
     if (m_shownState.cursorLine >= m_shownState.firstLine && m_shownState.cursorLine <= lastLine) {
         placeOverLine(m_shownState.cursorLine, CURRENT_LINE_CLASS);
     }
-    for (const CodeError &error : m_errors) {
-        if (error.line < m_shownState.firstLine || error.line > lastLine) {
+    for (uint64_t line : m_errorLines) {
+        if (line < m_shownState.firstLine || line > lastLine) {
             continue;
         }
-        placeOverLine(error.line, ERROR_LINE_CLASS);
-        const float lineCenter = getPointInView({error.line, 0}).y + m_shownState.lineHeight * 0.5f;
+        placeOverLine(line, ERROR_LINE_CLASS);
+        const float lineCenter = getPointInView({line, 0}).y + m_shownState.lineHeight * 0.5f;
         placeMark({ERROR_DOT_CENTER - ERROR_DOT_SIZE * 0.5f, lineCenter - ERROR_DOT_SIZE * 0.5f}, {ERROR_DOT_SIZE, ERROR_DOT_SIZE},
                   ERROR_DOT_CLASS);
     }
@@ -320,24 +295,6 @@ void CodeView::placeMatches(uint64_t lastLine)
         if (right > left) {
             const bool isCurrent = static_cast<size_t>(match - m_matches.begin()) == m_currentMatch;
             placeMark({left, start.y}, {right - left, m_shownState.lineHeight}, isCurrent ? CURRENT_MATCH_CLASS : MATCH_CLASS);
-        }
-    }
-}
-
-void CodeView::placeErrorUnderlines(uint64_t lastLine)
-{
-    for (const CodeError &error : m_errors) {
-        if (error.line < m_shownState.firstLine || error.line > lastLine) {
-            continue;
-        }
-
-        const Amethyst::TextRange range = s_findErrorRange(m_code.line(error.line), error);
-        const Amethyst::vec2 start = getPointInView(range.start);
-        const float left = std::max(start.x, GUTTER_WIDTH);
-        const float right = getPointInView(range.end).x;
-        if (right > left) {
-            const float top = start.y + m_shownState.lineHeight - ERROR_UNDERLINE_BOTTOM_GAP - ERROR_UNDERLINE_HEIGHT;
-            placeMark({left, top}, {right - left, ERROR_UNDERLINE_HEIGHT}, ERROR_UNDERLINE_CLASS);
         }
     }
 }

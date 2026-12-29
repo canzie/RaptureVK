@@ -2,13 +2,12 @@
 
 #include <rapture/assets/asset_manager/AssetManager.h>
 #include <rapture/assets/asset_manager/AssetRegistry.h>
+#include <rapture/assets/scripts/AScript.h>
 #include <rapture/core/utils/Log.h>
 
 #include <algorithm>
 #include <cstdint>
 #include <system_error>
-
-static constexpr std::string_view LUA_EXTENSION = ".lua";
 
 // the file name an asset takes from its display name
 static std::string s_getAssetFileName(std::string_view name)
@@ -21,7 +20,7 @@ static std::string s_getAssetFileName(std::string_view name)
 static bool s_isAssetNameTaken(const std::filesystem::path &folder, const std::string &name, Rapture::AssetType type)
 {
     const std::string extension(Rapture::AssetRegistry::fileExtension(type));
-    const bool hasLuaFile = type == Rapture::ASSET_SCRIPT && std::filesystem::exists(folder / (name + std::string(LUA_EXTENSION)));
+    const bool hasLuaFile = type == Rapture::ASSET_SCRIPT && std::filesystem::exists(folder / (name + std::string(Rapture::AScript::SOURCE_EXTENSION)));
     return hasLuaFile || std::filesystem::exists(folder / (s_getAssetFileName(name) + extension));
 }
 

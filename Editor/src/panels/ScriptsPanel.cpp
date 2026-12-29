@@ -2,6 +2,7 @@
 
 #include "ContentBrowserOperations.h"
 #include "Icons.h"
+#include "ui/AssetVisuals.h"
 #include "ui/controls/IconButton.h"
 #include "ui/controls/SearchField.h"
 #include "ui/menus/ContextMenuItems.h"
@@ -37,7 +38,6 @@ static constexpr float OPEN_NOTE_RIGHT = 10.0f;
 static constexpr std::string_view ADD_BUTTON_CLASS = "content-browser-nav-button";
 static constexpr std::string_view FOLDER_ICON_CLASS = "treeview-icon-folder";
 static constexpr std::string_view EMPTY_FOLDER_ICON_CLASS = "scripts-empty-folder-icon";
-static constexpr std::string_view SCRIPT_ICON_CLASS = "scripts-script-icon";
 static constexpr std::string_view NAME_CLASS = "scripts-name";
 static constexpr std::string_view OPEN_NAME_CLASS = "scripts-name-open";
 static constexpr std::string_view EMPTY_FOLDER_NAME_CLASS = "scripts-name-empty-folder";
@@ -239,7 +239,6 @@ void ScriptsPanel::refresh()
         }
     }
     showSelectedRow();
-    onRefreshed();
 }
 
 bool ScriptsPanel::isExpanded(const Entry &folder) const
@@ -277,10 +276,8 @@ void ScriptsPanel::buildRow(uint32_t row)
     const Entry &entry = m_entries[row];
     const bool isOpen = m_openScripts.contains(entry.script);
 
-    std::string_view iconClass = SCRIPT_ICON_CLASS;
     std::string_view nameClass = isOpen ? OPEN_NAME_CLASS : NAME_CLASS;
     if (entry.isFolder()) {
-        iconClass = entry.holdsScripts ? FOLDER_ICON_CLASS : EMPTY_FOLDER_ICON_CLASS;
         nameClass = entry.holdsScripts ? NAME_CLASS : EMPTY_FOLDER_NAME_CLASS;
     }
 
@@ -290,14 +287,25 @@ void ScriptsPanel::buildRow(uint32_t row)
     cell->propagate(Amethyst::INTERACTION_CATEGORY_ALL);
 
     Amethyst::UIScope scope(*cell);
-    scope.imageLabel({
-        .classes = {std::string(iconClass)},
-        .base = {.anchorPoint = Amethyst::vec2(0.0f, 0.5f),
-                 .interactable = false,
-                 .position = Amethyst::UDim2::fromScale(0.0f, 0.5f),
-                 .size = Amethyst::UDim2::fromOffset(ICON_SIZE, ICON_SIZE)},
-        .svg = entry.isFolder() ? Icons::SVG_FOLDER : Icons::SVG_SCRIPT,
-    });
+    const Amethyst::BasePropertiesArgs iconPlace = {
+        .anchorPoint = Amethyst::vec2(0.0f, 0.5f),
+        .interactable = false,
+        .position = Amethyst::UDim2::fromScale(0.0f, 0.5f),
+        .size = Amethyst::UDim2::fromOffset(ICON_SIZE, ICON_SIZE),
+    };
+    if (entry.isFolder()) {
+        scope.imageLabel({
+            .classes = {std::string(entry.holdsScripts ? FOLDER_ICON_CLASS : EMPTY_FOLDER_ICON_CLASS)},
+            .base = iconPlace,
+            .svg = Icons::SVG_FOLDER,
+        });
+    } else {
+        scope.imageLabel({
+            .base = iconPlace,
+            .image = {.imageColor = Amethyst::Color4(Asset_colorForType(Rapture::ASSET_SCRIPT), 1.0f)},
+            .svg = Icons::SVG_SCRIPT,
+        });
+    }
 
     const float nameLeft = ICON_SIZE + ICON_GAP;
     if (!m_renamedPath.empty() && m_renamedPath == entry.path) {

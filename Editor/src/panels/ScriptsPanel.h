@@ -56,8 +56,6 @@ class ScriptsPanel : public Panel {
     std::function<void(Rapture::AssetHandle)> onScriptClicked;
     /// Creates a script in a folder and returns it, INVALID_ASSET_HANDLE if it could not be created
     std::function<Rapture::AssetHandle(const std::filesystem::path &)> createScriptIn;
-    /// Called after the folders were read again
-    std::function<void()> onRefreshed;
 
   protected:
     void build(Amethyst::UIScope &scope) override;

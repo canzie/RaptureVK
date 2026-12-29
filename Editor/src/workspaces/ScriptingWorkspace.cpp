@@ -12,6 +12,7 @@
 
 #include <rapture/assets/asset_manager/AssetImportConfig.h>
 #include <rapture/assets/asset_manager/AssetManager.h>
+#include <rapture/assets/scripts/AScript.h>
 #include <rapture/core/utils/Log.h>
 #include <rapture/core/utils/TracyProfiler.h>
 #include <rapture/scene/Project.h>
@@ -36,7 +37,6 @@ static constexpr std::array<ControlTooltip, SCRIPTING_TOOLTIP_COUNT> SCRIPTING_T
     {.name = "Save All", .description = "Writes every open script that changed to its file"},
 }};
 
-static constexpr std::string_view LUA_EXTENSION = ".lua";
 static constexpr float SCRIPTS_SPLIT = 0.17f;
 static constexpr float OUTPUT_SPLIT = 0.77f;
 
@@ -86,7 +86,6 @@ void ScriptingWorkspace::setupScriptsPanel()
 {
     m_scriptsPanel->onScriptClicked = [this](Rapture::AssetHandle script) { openScript(script); };
     m_scriptsPanel->createScriptIn = [this](const std::filesystem::path &folder) { return createAndOpenScript(folder); };
-    m_scriptsPanel->onRefreshed = [this]() { renameEditorTabs(); };
 }
 
 void ScriptingWorkspace::buildHotbar()
@@ -108,7 +107,7 @@ void ScriptingWorkspace::buildHotbar()
 
 Rapture::AssetHandle ScriptingWorkspace::createScript(const std::filesystem::path &folder, std::string_view name)
 {
-    const std::filesystem::path source = folder / (std::string(name) + std::string(LUA_EXTENSION));
+    const std::filesystem::path source = folder / (std::string(name) + std::string(Rapture::AScript::SOURCE_EXTENSION));
     if (std::filesystem::exists(source)) {
         RP_ERROR("'{}' already exists", source.string());
         return Rapture::INVALID_ASSET_HANDLE;
@@ -182,13 +181,6 @@ void ScriptingWorkspace::showOpenScripts()
     m_shownErrorsRevision = UINT64_MAX;
 }
 
-void ScriptingWorkspace::renameEditorTabs()
-{
-    for (const auto &[script, editor] : m_openScripts) {
-        editor->rename(editor->getPath().filename().string());
-    }
-}
-
 void ScriptingWorkspace::saveAllScripts()
 {
     for (const auto &[script, editor] : m_openScripts) {
@@ -255,12 +247,12 @@ void ScriptingWorkspace::showErrors()
     m_scriptErrorsPanel->showErrors(m_scriptErrors.getErrors());
 
     for (const auto &[script, editor] : m_openScripts) {
-        std::vector<CodeError> errors;
+        std::vector<uint64_t> errorLines;
         for (const ScriptError &error : m_scriptErrors.getErrors()) {
             if (error.script == script && error.line > 0) {
-                errors.push_back({.line = error.line - 1, .message = error.message});
+                errorLines.push_back(error.line - 1);
             }
         }
-        editor->setErrors(std::move(errors));
+        editor->setErrorLines(std::move(errorLines));
     }
 }

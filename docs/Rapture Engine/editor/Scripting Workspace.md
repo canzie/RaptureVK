@@ -15,7 +15,7 @@ What Tab inserts and how far apart the guides are is set by `indentWithTabs` and
 
 ## Errors
 
-`ScriptErrorList` holds two kinds. Saving a script checks that it is valid Lua, which is only shown here and never in Output. Errors from running a script are taken from the message log. Nothing is checked while typing. The errors of a script go away when it is saved, all of them when a world is about to be played again (`GameEvents::onWorldPlayStarting`). An error older than the file is not taken over.
+`ScriptErrorList` holds two kinds. Saving a script checks that it is valid Lua, which is only shown here and never in Output. Errors from running a script are taken from the message log. Nothing is checked while typing. The errors of a script go away when it is saved, all of them when a world is about to be played again (`GameEvents::onWorldPlayStarting`).
 
 ## Still open
 

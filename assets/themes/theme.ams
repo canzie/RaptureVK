@@ -44,7 +44,6 @@
 @property code-match #D8B13A
 
 @property type-folder #EBCB8B
-@property type-script #59BFD9
 @property type-mesh   #F2993F
 @property type-terrain #B88F5C
 
@@ -1917,10 +1916,6 @@ radio-button:active {
     corner-radius: 4px;
 }
 
-.code-view-error-underline {
-    background-color: @status-error;
-}
-
 .code-view-indent-guide {
     background-color: @checkerboard-light;
 }
@@ -1983,10 +1978,6 @@ radio-button:active {
     text-color: @text-1;
     text-x-alignment: left;
     text-y-alignment: center;
-}
-
-.scripts-script-icon {
-    image-color: @type-script;
 }
 
 .scripts-empty-folder-icon {

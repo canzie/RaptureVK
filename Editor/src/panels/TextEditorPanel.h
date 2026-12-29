@@ -9,6 +9,7 @@
 #include <amethyst/Amethyst.h>
 
 #include <rapture/assets/asset_manager/AssetCommon.h>
+#include <rapture/core/events/Events.h>
 
 #include <cstddef>
 #include <cstdint>
@@ -64,9 +65,9 @@ class TextEditorPanel : public Panel {
 
     /**
      * @brief Marks the lines something is wrong with
-     * @param errors What is wrong, replacing those marked before
+     * @param lines The lines counted from 0, replacing those marked before
      */
-    void setErrors(std::vector<CodeError> errors);
+    void setErrorLines(std::vector<uint64_t> lines);
 
   public:
     /// Called with the contents once they were written to the file
@@ -127,6 +128,7 @@ class TextEditorPanel : public Panel {
     uint64_t m_refreshedRevision = UINT64_MAX;
 
     CodeView *m_view = nullptr;
+    Rapture::EventSubscription m_assetRenamedListener;
 
     FindBar *m_findBar = nullptr;
     bool m_isFindBarOpen = false;

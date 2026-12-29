@@ -6,6 +6,7 @@
 #include "ui/code/FindBar.h"
 
 #include <rapture/assets/asset_manager/AssetManager.h>
+#include <rapture/core/events/AssetEvents.h>
 #include <rapture/core/utils/Log.h>
 #include <rapture/core/utils/TracyProfiler.h>
 #include <rapture/input/InputCodes.h>
@@ -78,6 +79,11 @@ static void s_layOutInRow(Amethyst::Frame &frame, float gap)
 TextEditorPanel::TextEditorPanel(const WorkspaceContext &context, std::string title) : Panel(std::move(title), context)
 {
     m_icon = Icons::SVG_SCRIPT;
+    m_assetRenamedListener = Rapture::AssetEvents::onAssetRenamed().addListener([this](Rapture::AssetHandle asset) {
+        if (asset == m_script) {
+            rename(getPath().filename().string());
+        }
+    });
 }
 
 TextEditorPanel::~TextEditorPanel()
@@ -235,11 +241,11 @@ bool TextEditorPanel::save()
     return true;
 }
 
-void TextEditorPanel::setErrors(std::vector<CodeError> errors)
+void TextEditorPanel::setErrorLines(std::vector<uint64_t> lines)
 {
-    m_errorCount = errors.size();
+    m_errorCount = lines.size();
     if (m_view != nullptr) {
-        m_view->setErrors(std::move(errors));
+        m_view->setErrorLines(std::move(lines));
     }
 }
 

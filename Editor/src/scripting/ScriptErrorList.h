@@ -32,7 +32,7 @@ class ScriptErrorList {
     ScriptErrorList &operator=(const ScriptErrorList &) = delete;
 
     /**
-     * @brief Takes over the script errors logged since the last call, except those a script was written after
+     * @brief Takes over the script errors logged since the last call
      */
     void takeLoggedErrors();
 

@@ -10,20 +10,8 @@
 
 #include <cstddef>
 #include <cstdint>
-#include <string>
 #include <string_view>
 #include <vector>
-
-/**
- * @brief Something wrong with a line of code
- */
-struct CodeError {
-    /// Counted from 0
-    uint64_t line = 0;
-    std::string message;
-
-    bool operator==(const CodeError &) const = default;
-};
 
 /**
  * @brief Shows and edits Lua, with line numbers beside it and marks on what stands out
@@ -41,9 +29,9 @@ class CodeView : public Amethyst::Frame {
 
     /**
      * @brief Marks the lines something is wrong with
-     * @param errors What is wrong, replacing what was marked before
+     * @param lines The lines counted from 0, replacing those marked before
      */
-    void setErrors(std::vector<CodeError> errors);
+    void setErrorLines(std::vector<uint64_t> lines);
 
     /**
      * @brief Highlights places in the text
@@ -120,7 +108,6 @@ class CodeView : public Amethyst::Frame {
     void placeLineMarks(uint64_t lastLine);
     void placeIndentGuides(uint64_t line);
     void placeMatches(uint64_t lastLine);
-    void placeErrorUnderlines(uint64_t lastLine);
 
     /**
      * @brief The line whose indentation a line's guides follow, which for an empty line is one of those around it
@@ -134,7 +121,7 @@ class CodeView : public Amethyst::Frame {
     size_t m_placedMarkCount = 0;
     std::vector<LineNumber> m_lineNumbers;
 
-    std::vector<CodeError> m_errors;
+    std::vector<uint64_t> m_errorLines;
     std::vector<Amethyst::TextRange> m_matches;
     size_t m_currentMatch = 0;
     uint32_t m_indentWidth = 4;

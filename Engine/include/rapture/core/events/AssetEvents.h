@@ -11,6 +11,7 @@ namespace Rapture {
 namespace AssetEvents {
 
 using AssetLoadedEvent = EventBus<EventDelivery::QUEUED, AssetHandle /*handle*/>;
+using AssetRenamedEvent = EventBus<EventDelivery::QUEUED, AssetHandle /*handle*/>;
 using MaterialChangedEvent = EventBus<EventDelivery::QUEUED, AssetHandle /*handle*/>;
 
 using MaterialInstanceChangedEvent = EventBus<EventDelivery::QUEUED, uint32_t /*bindlessIndex*/>;
@@ -18,6 +19,12 @@ using MaterialInstanceChangedEvent = EventBus<EventDelivery::QUEUED, uint32_t /*
 inline AssetLoadedEvent &onAssetLoaded()
 {
     static AssetLoadedEvent event;
+    return event;
+}
+
+inline AssetRenamedEvent &onAssetRenamed()
+{
+    static AssetRenamedEvent event;
     return event;
 }
 

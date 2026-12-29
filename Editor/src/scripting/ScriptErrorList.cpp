@@ -1,21 +1,10 @@
 #include "scripting/ScriptErrorList.h"
 
-#include <rapture/assets/asset_manager/AssetManager.h>
 #include <rapture/core/events/GameEvents.h>
 
 #include <algorithm>
-#include <chrono>
-#include <filesystem>
-#include <system_error>
 #include <utility>
 #include <variant>
-
-static bool s_wasWrittenAfter(Rapture::AssetHandle script, std::chrono::system_clock::time_point time)
-{
-    std::error_code ec;
-    const auto written = std::filesystem::last_write_time(Rapture::AssetManager::getAssetMetadata(script).getSourcePath(), ec);
-    return !ec && std::chrono::file_clock::to_sys(written) > time;
-}
 
 ScriptErrorList::ScriptErrorList()
 {
@@ -39,8 +28,7 @@ void ScriptErrorList::takeLoggedErrors()
         m_takenMessageRevision = std::max(m_takenMessageRevision, message.revision);
 
         const auto *location = std::get_if<Rapture::ScriptLocation>(&message.location.location);
-        const bool isScriptError = message.level == Rapture::MESSAGE_LEVEL_ERROR && location != nullptr;
-        if (isScriptError && !s_wasWrittenAfter(location->script, message.lastTime)) {
+        if (message.level == Rapture::MESSAGE_LEVEL_ERROR && location != nullptr) {
             addError({.script = location->script, .line = location->line, .message = message.text});
         }
     }

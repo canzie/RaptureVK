@@ -75,11 +75,6 @@ class ScriptingWorkspace : public Workspace {
     void showOpenScripts();
 
     /**
-     * @brief Gives the tabs the names their scripts have now
-     */
-    void renameEditorTabs();
-
-    /**
      * @brief Shows what is wrong with the scripts everywhere it is shown, if that changed
      */
     void showErrors();
