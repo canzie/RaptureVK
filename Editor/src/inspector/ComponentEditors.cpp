@@ -623,6 +623,34 @@ void PhysicsEditor::setSubject(Rapture::Scene *scene, const Rapture::ecs::Entity
     }
 }
 
+void ScriptComponentEditor::remove()
+{
+    if (Rapture::SceneObject *object = s_instanceAs<Rapture::SceneObject>(m_scene, m_entity)) {
+        object->removeComponent<Rapture::ScriptComponent>();
+    }
+}
+
+void ScriptComponentEditor::buildBody(Amethyst::CollapsibleHeaderScope &ch)
+{
+    fieldTable(ch, [this](Amethyst::TableScope &t) {
+        rowAssetPicker(t, "Script", m_scriptPicker, {.types = {Rapture::ASSET_SCRIPT}}, [this](Rapture::AssetHandle handle) {
+            if (m_component != nullptr) {
+                m_component->setScript(handle);
+            }
+        });
+    });
+}
+
+void ScriptComponentEditor::sync(const Rapture::ecs::EntityAccessor &entity)
+{
+    Rapture::SceneObject *object = s_instanceAs<Rapture::SceneObject>(m_scene, entity);
+    m_component = object != nullptr ? object->component<Rapture::ScriptComponent>() : nullptr;
+
+    if (m_component != nullptr && m_scriptPicker.has_value() && m_scriptPicker->getAsset() != m_component->script()) {
+        m_scriptPicker->setAsset(m_component->script());
+    }
+}
+
 void RigidBody3DEditor::remove()
 {
     if (Rapture::SceneObject *object = s_instanceAs<Rapture::SceneObject>(m_scene, m_entity)) {

@@ -1,4 +1,4 @@
-#include "scene/instances/scene_components/ScriptComponent.h"
+#include <rapture/scene/instances/ScriptComponent.h>
 
 #include "scripting/lua/LuaRuntime.h"
 #include <rapture/assets/asset_manager/AssetManager.h>

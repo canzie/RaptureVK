@@ -1,6 +1,6 @@
 #include <rapture/scene/instances/InstanceRegistry.h>
 
-#include "scene/instances/scene_components/ScriptComponent.h"
+#include <rapture/scene/instances/ScriptComponent.h>
 #include <rapture/core/utils/Log.h>
 #include <rapture/scene/instances/Box3D.h>
 #include <rapture/scene/instances/Camera3D.h>

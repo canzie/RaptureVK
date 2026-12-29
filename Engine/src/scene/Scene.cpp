@@ -5,7 +5,7 @@
 #include "renderer/RtInstanceData.h"
 #include "renderer/gi/ddgi/DynamicDiffuseGI.h"
 #include "renderer/shadows/ShadowMapping.h"
-#include "scene/instances/scene_components/ScriptComponent.h"
+#include <rapture/scene/instances/ScriptComponent.h>
 #include "scripting/lua/LuaRuntime.h"
 #include <rapture/scene/SceneLoadContext.h>
 #include <rapture/scene/components/Components.h>

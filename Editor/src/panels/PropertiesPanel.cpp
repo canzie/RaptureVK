@@ -185,6 +185,8 @@ void PropertiesPanel::refresh()
         ensure<CameraControllerEditor>(instance->isA<Rapture::CameraController>());
         ensure<PlayerControllerEditor>(instance->isA<Rapture::PlayerController>());
 
+        ensure<ScriptComponentEditor>(instance->component<Rapture::ScriptComponent>() != nullptr);
+
         ensure<EnvironmentEditor>(instance->isA<Rapture::Environment>());
 
         ensure<ShadowEditor>(e.has<Rapture::ShadowComponent>());

@@ -1,6 +1,6 @@
 #include "scripting/lua/LuaErrorReport.h"
 
-#include "scene/instances/scene_components/ScriptComponent.h"
+#include <rapture/scene/instances/ScriptComponent.h>
 #include <rapture/assets/asset_manager/AssetManager.h>
 #include <rapture/messages/MessageLog.h>
 #include <rapture/scene/instances/SceneObject.h>

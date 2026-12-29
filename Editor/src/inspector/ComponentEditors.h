@@ -14,6 +14,7 @@
 #include <rapture/scene/instances/Mesh3D.h>
 #include <rapture/scene/instances/PointLight3D.h>
 #include <rapture/scene/instances/RigidBody3D.h>
+#include <rapture/scene/instances/ScriptComponent.h>
 #include <rapture/scene/instances/SkeletalMesh3D.h>
 #include <rapture/scene/instances/SpotLight3D.h>
 #include <rapture/scene/instances/SpringArm3D.h>
@@ -342,6 +343,20 @@ class CameraControllerEditor : public ComponentEditorBase {
     float m_maxPitch = 89.0f;
 
     Rapture::CameraController *m_controller = nullptr;
+};
+
+class ScriptComponentEditor : public ComponentEditorBase {
+  public:
+    const char *title() const override { return "Script"; }
+    const char *icon() const override { return Icons::SVG_SCRIPT; }
+    void buildBody(Amethyst::CollapsibleHeaderScope &ch) override;
+    void sync(const Rapture::ecs::EntityAccessor &entity) override;
+    bool isRemovable() const override { return true; }
+    void remove() override;
+
+  private:
+    std::optional<AssetPicker> m_scriptPicker;
+    Rapture::ScriptComponent *m_component = nullptr;
 };
 
 class PlayerControllerEditor : public ComponentEditorBase {

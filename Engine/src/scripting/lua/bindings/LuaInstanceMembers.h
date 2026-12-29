@@ -1,7 +1,7 @@
 #ifndef RAPTURE__LUAINSTANCEMEMBERS_H
 #define RAPTURE__LUAINSTANCEMEMBERS_H
 
-#include "scene/instances/scene_components/ScriptComponent.h"
+#include <rapture/scene/instances/ScriptComponent.h>
 #include "scripting/lua/LuaEventSignal.h"
 #include "scripting/lua/LuaHandle.h"
 #include "scripting/lua/LuaStateContext.h"
