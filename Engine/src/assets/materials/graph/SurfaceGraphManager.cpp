@@ -19,16 +19,15 @@ namespace Rapture {
 static void s_logDiagnostics(std::string_view graphName, const CompileResult &result)
 {
     for (const auto &diagnostic : result.diagnostics) {
-        std::string where = diagnostic.nodeId == UINT32_MAX ? "" : (" (node " + std::to_string(diagnostic.nodeId) + ")");
+        std::string where = diagnostic.nodeId == INVALID_GRAPH_NODE_ID ? "" : (" (node " + std::to_string(diagnostic.nodeId) + ")");
         switch (diagnostic.level) {
-        case MaterialCompilerDiagnosticLevel::ERROR:
+        case GraphDiagnosticLevel::ERROR:
             RP_CORE_ERROR("Surface graph '{}': {}{}", graphName, diagnostic.message, where);
             break;
-        case MaterialCompilerDiagnosticLevel::WARNING:
+        case GraphDiagnosticLevel::WARNING:
             RP_CORE_WARN("Surface graph '{}': {}{}", graphName, diagnostic.message, where);
             break;
-        case MaterialCompilerDiagnosticLevel::INFO:
-        case MaterialCompilerDiagnosticLevel::NONE:
+        case GraphDiagnosticLevel::INFO:
             RP_CORE_INFO("Surface graph '{}': {}{}", graphName, diagnostic.message, where);
             break;
         }

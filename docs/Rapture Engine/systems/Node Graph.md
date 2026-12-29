@@ -10,6 +10,8 @@ The part of a graph that is the same whatever the graph is for. Lives in `raptur
 
 A node's type is a plain id that only means something within its node set, so two kinds of graph can number their nodes independently. 0 is always no type.
 
+What every kind of graph has to do before it can run is shared too. `NodeGraphIndex` (private, `Engine/src/graph/`) finds nodes and wires, orders the nodes feeding the output, detects loops and checks wires and parameter nodes. Problems are reported as `GraphDiagnostic`, a level, a message and the node at fault. Materials check every node, a [[Terrain Graph]] only the ones leading to its output.
+
 How a node runs is not in here, each kind of graph keeps that next to its own node set. Materials do it in `MaterialNodeRegistry`, which pairs the material node set with the GLSL of every node, and `MaterialGraph` is a `NodeGraph` plus its domain.
 
 ## Saving

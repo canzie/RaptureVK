@@ -99,7 +99,7 @@ static void s_validateDomain(const GraphDomainDefinition &domain)
 
     const NodeDefinition *sink = MaterialNodeRegistry::getNodeSet().findDefinition(domain.sinkType);
     RP_ASSERT(sink != nullptr, "graph domain '{}' has no registered definition for its sink node type '{}'", domainName,
-              MaterialNode_typeName(domain.sinkType));
+              static_cast<uint32_t>(domain.sinkType));
     if (sink == nullptr) {
         return;
     }

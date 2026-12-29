@@ -3,6 +3,7 @@
 
 #include <cstdint>
 #include <optional>
+#include <span>
 #include <string>
 #include <string_view>
 #include <type_traits>
@@ -111,7 +112,7 @@ std::optional<PinType> Graph_pinTypeFromName(std::string_view name);
 bool Graph_pinValuesEqual(const PinValue &a, const PinValue &b, PinType type);
 
 /**
- * @brief Hold every component of a value between the matching components of two bounds
+ * @brief Hold every component of a value between the matching components of two bounds, one that is not finite counts as zero
  * @param value The value to clamp
  * @param type The type of value it and the bounds hold
  * @param min The lowest value, empty for no lower bound
@@ -120,6 +121,15 @@ bool Graph_pinValuesEqual(const PinValue &a, const PinValue &b, PinType type);
  */
 PinValue Graph_clampPinValue(const PinValue &value, PinType type, const std::optional<PinValue> &min,
                              const std::optional<PinValue> &max);
+
+/**
+ * @brief The value a node has for one of its pins or settings, held between its bounds
+ * @param authoredValues The values authored on the node, by pin or by setting
+ * @param index Which pin or setting
+ * @param definition What the node type says about it
+ * @return The authored value, or the default when there is none
+ */
+PinValue Graph_getAuthoredValue(std::span<const std::optional<PinValue>> authoredValues, size_t index, const PinDef &definition);
 
 } // namespace Rapture
 

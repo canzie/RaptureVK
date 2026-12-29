@@ -20,8 +20,8 @@ TEST_F(MaterialNodeRegistryTest, EveryNodeHasANameAndADescription)
 {
     ASSERT_FALSE(MaterialNodeRegistry::getNodeSet().getDefinitions().empty());
     for (const NodeDefinition &def : MaterialNodeRegistry::getNodeSet().getDefinitions()) {
-        EXPECT_FALSE(def.name.empty()) << Rapture::MaterialNode_typeName(def.type);
-        EXPECT_FALSE(def.description.empty()) << Rapture::MaterialNode_typeName(def.type);
+        EXPECT_FALSE(def.name.empty()) << def.typeName;
+        EXPECT_FALSE(def.description.empty()) << def.typeName;
     }
 }
 
@@ -31,15 +31,15 @@ TEST_F(MaterialNodeRegistryTest, EveryVariantOfAnOperationListsTheSameVariants)
         if (def.variants.empty()) {
             continue;
         }
-        EXPECT_EQ(std::count(def.variants.begin(), def.variants.end(), def.type), 1) << Rapture::MaterialNode_typeName(def.type);
+        EXPECT_EQ(std::count(def.variants.begin(), def.variants.end(), def.type), 1) << def.typeName;
 
         std::unordered_set<std::string> labels;
         for (NodeTypeId type : def.variants) {
             const NodeDefinition *variant = MaterialNodeRegistry::getNodeSet().findDefinition(type);
-            ASSERT_NE(variant, nullptr) << Rapture::MaterialNode_typeName(type);
-            EXPECT_EQ(variant->variants, def.variants) << Rapture::MaterialNode_typeName(type);
-            EXPECT_FALSE(variant->variantLabel.empty()) << Rapture::MaterialNode_typeName(type);
-            EXPECT_TRUE(labels.insert(variant->variantLabel).second) << Rapture::MaterialNode_typeName(type);
+            ASSERT_NE(variant, nullptr) << def.typeName;
+            EXPECT_EQ(variant->variants, def.variants) << variant->typeName;
+            EXPECT_FALSE(variant->variantLabel.empty()) << variant->typeName;
+            EXPECT_TRUE(labels.insert(variant->variantLabel).second) << variant->typeName;
         }
     }
 }

@@ -48,9 +48,7 @@ bool NoiseNodeTexture::generate(std::span<const std::optional<PinValue>> setting
 
     for (size_t i = 0; i < settings.size(); ++i) {
         const PinDef &setting = settings[i];
-        const bool authored = i < settingValues.size() && settingValues[i].has_value();
-        const PinValue value =
-            Graph_clampPinValue(authored ? *settingValues[i] : setting.defaultValue, setting.type, setting.min, setting.max);
+        const PinValue value = Graph_getAuthoredValue(settingValues, i, setting);
         if (setting.type == PinType::INT) {
             m_generator->setParameterInt(i, value.i);
         } else {

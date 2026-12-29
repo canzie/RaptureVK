@@ -13,7 +13,7 @@
 #include <vector>
 
 using Rapture::CompileResult;
-using Rapture::MaterialCompilerDiagnosticLevel;
+using Rapture::GraphDiagnosticLevel;
 using Rapture::MaterialGraph;
 using Rapture::PinType;
 using Rapture::PinValue;
@@ -44,7 +44,7 @@ class MaterialGraphCompilerTest : public ::testing::Test {
         return compiler.compile(graph);
     }
 
-    static bool hasDiagnostic(const CompileResult &result, MaterialCompilerDiagnosticLevel level, uint32_t nodeId)
+    static bool hasDiagnostic(const CompileResult &result, GraphDiagnosticLevel level, uint32_t nodeId)
     {
         for (const auto &diagnostic : result.diagnostics) {
             if (diagnostic.level == level && diagnostic.nodeId == nodeId) {
@@ -54,7 +54,7 @@ class MaterialGraphCompilerTest : public ::testing::Test {
         return false;
     }
 
-    static bool hasDiagnosticContaining(const CompileResult &result, MaterialCompilerDiagnosticLevel level, std::string_view text)
+    static bool hasDiagnosticContaining(const CompileResult &result, GraphDiagnosticLevel level, std::string_view text)
     {
         for (const auto &diagnostic : result.diagnostics) {
             if (diagnostic.level == level && diagnostic.message.find(text) != std::string::npos) {
@@ -189,10 +189,10 @@ TEST_F(MaterialGraphCompilerTest, ReportsAndSkipsNodesThatDoNotReachTheOutput)
     ASSERT_TRUE(result.success);
     EXPECT_FALSE(result.hasErrors());
 
-    EXPECT_TRUE(hasDiagnostic(result, MaterialCompilerDiagnosticLevel::INFO, 2));
-    EXPECT_TRUE(hasDiagnostic(result, MaterialCompilerDiagnosticLevel::INFO, 3));
-    EXPECT_FALSE(hasDiagnostic(result, MaterialCompilerDiagnosticLevel::INFO, 1));
-    EXPECT_FALSE(hasDiagnostic(result, MaterialCompilerDiagnosticLevel::INFO, SINK_ID));
+    EXPECT_TRUE(hasDiagnostic(result, GraphDiagnosticLevel::INFO, 2));
+    EXPECT_TRUE(hasDiagnostic(result, GraphDiagnosticLevel::INFO, 3));
+    EXPECT_FALSE(hasDiagnostic(result, GraphDiagnosticLevel::INFO, 1));
+    EXPECT_FALSE(hasDiagnostic(result, GraphDiagnosticLevel::INFO, SINK_ID));
 
     EXPECT_EQ(result.mapping.slots.count(Rapture::Graph_pinKey(2, 0)), 0u);
     EXPECT_EQ(result.defaults, (Rapture::GraphInstanceData{floatBits(0.5f)}));
@@ -393,7 +393,7 @@ TEST_F(MaterialGraphCompilerTest, RejectsATextureWiredIntoANonTexturePin)
 
     CompileResult result = compileGraph(graph);
     EXPECT_FALSE(result.success);
-    EXPECT_TRUE(hasDiagnostic(result, MaterialCompilerDiagnosticLevel::ERROR, SINK_ID));
+    EXPECT_TRUE(hasDiagnostic(result, GraphDiagnosticLevel::ERROR, SINK_ID));
 }
 
 TEST_F(MaterialGraphCompilerTest, RejectsAParameterWithoutAName)
@@ -405,7 +405,7 @@ TEST_F(MaterialGraphCompilerTest, RejectsAParameterWithoutAName)
 
     CompileResult result = compileGraph(graph);
     EXPECT_FALSE(result.success);
-    EXPECT_TRUE(hasDiagnosticContaining(result, MaterialCompilerDiagnosticLevel::ERROR, "no name"));
+    EXPECT_TRUE(hasDiagnosticContaining(result, GraphDiagnosticLevel::ERROR, "no name"));
 }
 
 TEST_F(MaterialGraphCompilerTest, RejectsTwoParametersWithTheSameName)
@@ -419,7 +419,7 @@ TEST_F(MaterialGraphCompilerTest, RejectsTwoParametersWithTheSameName)
 
     CompileResult result = compileGraph(graph);
     EXPECT_FALSE(result.success);
-    EXPECT_TRUE(hasDiagnosticContaining(result, MaterialCompilerDiagnosticLevel::ERROR, "'value'"));
+    EXPECT_TRUE(hasDiagnosticContaining(result, GraphDiagnosticLevel::ERROR, "'value'"));
 }
 
 TEST_F(MaterialGraphCompilerTest, KeepsParametersThroughASerializeRoundTrip)
@@ -476,7 +476,7 @@ TEST_F(MaterialGraphCompilerTest, RejectsAParameterNodeWhoseParameterHoldsAnothe
 
     CompileResult result = compileGraph(graph);
     EXPECT_FALSE(result.success);
-    EXPECT_TRUE(hasDiagnostic(result, MaterialCompilerDiagnosticLevel::ERROR, 1));
+    EXPECT_TRUE(hasDiagnostic(result, GraphDiagnosticLevel::ERROR, 1));
 }
 
 TEST_F(MaterialGraphCompilerTest, ExposesNoParameterForADeadParameterNode)
@@ -520,7 +520,7 @@ TEST_F(MaterialGraphCompilerTest, RejectsATexturePinWithNoTextureWiredOrSet)
 
     CompileResult result = compileGraph(graph);
     EXPECT_FALSE(result.success);
-    EXPECT_TRUE(hasDiagnostic(result, MaterialCompilerDiagnosticLevel::ERROR, 1));
+    EXPECT_TRUE(hasDiagnostic(result, GraphDiagnosticLevel::ERROR, 1));
 }
 
 TEST_F(MaterialGraphCompilerTest, CompilesWithADeadNodeMissingItsTexture)
@@ -531,7 +531,7 @@ TEST_F(MaterialGraphCompilerTest, CompilesWithADeadNodeMissingItsTexture)
     CompileResult result = compileGraph(graph);
     EXPECT_TRUE(result.success);
     EXPECT_FALSE(result.hasErrors());
-    EXPECT_TRUE(hasDiagnostic(result, MaterialCompilerDiagnosticLevel::INFO, 1));
+    EXPECT_TRUE(hasDiagnostic(result, GraphDiagnosticLevel::INFO, 1));
 }
 
 TEST_F(MaterialGraphCompilerTest, RejectsANonTextureWiredIntoATexturePin)
@@ -543,7 +543,7 @@ TEST_F(MaterialGraphCompilerTest, RejectsANonTextureWiredIntoATexturePin)
 
     CompileResult result = compileGraph(graph);
     EXPECT_FALSE(result.success);
-    EXPECT_TRUE(hasDiagnostic(result, MaterialCompilerDiagnosticLevel::ERROR, 2));
+    EXPECT_TRUE(hasDiagnostic(result, GraphDiagnosticLevel::ERROR, 2));
 }
 
 TEST_F(MaterialGraphCompilerTest, RejectsANodeOfAnUnregisteredType)
@@ -553,7 +553,7 @@ TEST_F(MaterialGraphCompilerTest, RejectsANodeOfAnUnregisteredType)
 
     CompileResult result = compileGraph(graph);
     EXPECT_FALSE(result.success);
-    EXPECT_TRUE(hasDiagnostic(result, MaterialCompilerDiagnosticLevel::ERROR, 1));
+    EXPECT_TRUE(hasDiagnostic(result, GraphDiagnosticLevel::ERROR, 1));
 }
 
 TEST_F(MaterialGraphCompilerTest, RejectsAConnectionToAMissingNode)
@@ -562,14 +562,14 @@ TEST_F(MaterialGraphCompilerTest, RejectsAConnectionToAMissingNode)
     missingSource.connections = {{99, 0, SINK_ID, SINK_PIN_ROUGHNESS}};
     CompileResult sourceResult = compileGraph(missingSource);
     EXPECT_FALSE(sourceResult.success);
-    EXPECT_TRUE(hasDiagnostic(sourceResult, MaterialCompilerDiagnosticLevel::ERROR, SINK_ID));
+    EXPECT_TRUE(hasDiagnostic(sourceResult, GraphDiagnosticLevel::ERROR, SINK_ID));
 
     MaterialGraph missingDestination = makeGraphWithSink("MissingDestination");
     missingDestination.nodes.push_back({.id = 1, .type = Rapture::MNT_CONSTANT_FLOAT});
     missingDestination.connections = {{1, 0, 99, 0}};
     CompileResult destinationResult = compileGraph(missingDestination);
     EXPECT_FALSE(destinationResult.success);
-    EXPECT_TRUE(hasDiagnostic(destinationResult, MaterialCompilerDiagnosticLevel::ERROR, 1));
+    EXPECT_TRUE(hasDiagnostic(destinationResult, GraphDiagnosticLevel::ERROR, 1));
 }
 
 TEST_F(MaterialGraphCompilerTest, RejectsAConnectionToAPinTheNodeDoesNotHave)
@@ -579,14 +579,14 @@ TEST_F(MaterialGraphCompilerTest, RejectsAConnectionToAPinTheNodeDoesNotHave)
     badOutput.connections = {{1, 5, SINK_ID, SINK_PIN_ROUGHNESS}};
     CompileResult outputResult = compileGraph(badOutput);
     EXPECT_FALSE(outputResult.success);
-    EXPECT_TRUE(hasDiagnostic(outputResult, MaterialCompilerDiagnosticLevel::ERROR, 1));
+    EXPECT_TRUE(hasDiagnostic(outputResult, GraphDiagnosticLevel::ERROR, 1));
 
     MaterialGraph badInput = makeGraphWithSink("BadInputPin");
     badInput.nodes.push_back({.id = 1, .type = Rapture::MNT_CONSTANT_FLOAT});
     badInput.connections = {{1, 0, SINK_ID, 20}};
     CompileResult inputResult = compileGraph(badInput);
     EXPECT_FALSE(inputResult.success);
-    EXPECT_TRUE(hasDiagnostic(inputResult, MaterialCompilerDiagnosticLevel::ERROR, SINK_ID));
+    EXPECT_TRUE(hasDiagnostic(inputResult, GraphDiagnosticLevel::ERROR, SINK_ID));
 }
 
 TEST_F(MaterialGraphCompilerTest, RejectsAnInputPinWithTwoIncomingConnections)
@@ -598,7 +598,7 @@ TEST_F(MaterialGraphCompilerTest, RejectsAnInputPinWithTwoIncomingConnections)
 
     CompileResult result = compileGraph(graph);
     EXPECT_FALSE(result.success);
-    EXPECT_TRUE(hasDiagnostic(result, MaterialCompilerDiagnosticLevel::ERROR, SINK_ID));
+    EXPECT_TRUE(hasDiagnostic(result, GraphDiagnosticLevel::ERROR, SINK_ID));
 }
 
 TEST_F(MaterialGraphCompilerTest, RejectsACycle)
@@ -610,7 +610,7 @@ TEST_F(MaterialGraphCompilerTest, RejectsACycle)
 
     CompileResult result = compileGraph(graph);
     EXPECT_FALSE(result.success);
-    EXPECT_TRUE(hasDiagnosticContaining(result, MaterialCompilerDiagnosticLevel::ERROR, "cycle"));
+    EXPECT_TRUE(hasDiagnosticContaining(result, GraphDiagnosticLevel::ERROR, "cycle"));
 }
 
 TEST_F(MaterialGraphCompilerTest, RejectsAGraphWithoutItsOutputNode)
@@ -631,7 +631,7 @@ TEST_F(MaterialGraphCompilerTest, RejectsAnOutputNodeOfTheWrongType)
 
     CompileResult result = compileGraph(graph);
     EXPECT_FALSE(result.success);
-    EXPECT_TRUE(hasDiagnostic(result, MaterialCompilerDiagnosticLevel::ERROR, 1));
+    EXPECT_TRUE(hasDiagnostic(result, GraphDiagnosticLevel::ERROR, 1));
 }
 
 TEST_F(MaterialGraphCompilerTest, SamplesAnImageAtTheMeshCoordinateUntilItsCoordinateIsWired)
@@ -665,7 +665,7 @@ TEST_F(MaterialGraphCompilerTest, RejectsALiveImageWithoutATexture)
     graph.connections = {{1, 0, SINK_ID, SINK_PIN_ALBEDO}};
     CompileResult result = compileGraph(graph);
     EXPECT_FALSE(result.success);
-    EXPECT_TRUE(hasDiagnostic(result, MaterialCompilerDiagnosticLevel::ERROR, 1));
+    EXPECT_TRUE(hasDiagnostic(result, GraphDiagnosticLevel::ERROR, 1));
 }
 
 TEST_F(MaterialGraphCompilerTest, NamesTheNoiseNodeWhoseTextureASlotTakes)

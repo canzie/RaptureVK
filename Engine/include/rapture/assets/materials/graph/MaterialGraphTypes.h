@@ -164,26 +164,6 @@ enum MaterialNodeCategory {
     MNC_COUNT
 };
 
-#define RP_MATERIAL_NODE_TYPES(X)                                                                                                  \
-    X(NONE)                                                                                                                        \
-    X(POSITION)                                                                                                                    \
-    X(NORMAL)                                                                                                                      \
-    X(TANGENT)                                                                                                                     \
-    X(BITANGENT) X(TEXCOORD) X(CONSTANT_FLOAT) X(CONSTANT_INT) X(CONSTANT_VEC2) X(CONSTANT_VEC3) X(CONSTANT_VEC4)                  \
-        X(PARAMETER_FLOAT) X(PARAMETER_INT) X(PARAMETER_VEC2) X(PARAMETER_VEC3) X(PARAMETER_VEC4) X(PARAMETER_TEXTURE)             \
-            X(TEXTURE_SAMPLE) X(IMAGE) X(TEXTURE_WHITE_NOISE) X(TEXTURE_PERLIN) X(TEXTURE_SIMPLEX) X(TEXTURE_RIDGED) X(ADD_FLOAT)  \
-                X(ADD_VEC3) X(ADD_INT) X(SUBTRACT_FLOAT) X(SUBTRACT_VEC3) X(SUBTRACT_INT) X(MULTIPLY_FLOAT) X(MULTIPLY_VEC3)       \
-                    X(MULTIPLY_INT) X(DIVIDE_FLOAT) X(DIVIDE_VEC3) X(DIVIDE_INT) X(ABS_FLOAT) X(ABS_VEC3) X(ABS_INT) X(MIN_FLOAT)  \
-                        X(MIN_VEC3) X(MIN_INT) X(MAX_FLOAT) X(MAX_VEC3) X(MAX_INT) X(CLAMP_FLOAT) X(CLAMP_VEC3) X(CLAMP_INT)       \
-                            X(SATURATE_FLOAT) X(SATURATE_VEC3) X(MIX_FLOAT) X(MIX_VEC3) X(STEP_FLOAT) X(STEP_VEC3)                 \
-                                X(SMOOTHSTEP_FLOAT) X(SMOOTHSTEP_VEC3) X(FRACT_FLOAT) X(FRACT_VEC3) X(POWER_FLOAT) X(POWER_VEC3)   \
-                                    X(SQRT_FLOAT) X(SQRT_VEC3) X(SIN_FLOAT) X(SIN_VEC3) X(COS_FLOAT) X(COS_VEC3) X(DOT_VEC3)       \
-                                        X(CROSS_VEC3) X(NORMALIZE_VEC3) X(LENGTH_VEC3) X(DISTANCE_VEC3) X(COMBINE_VEC2)            \
-                                            X(COMBINE_VEC3) X(COMBINE_VEC4) X(SPLIT_VEC2) X(SPLIT_VEC3) X(SPLIT_VEC4)              \
-                                                X(NORMAL_MAP) X(NORMAL_MAP_RG) X(LUMINANCE) X(REMAP_FLOAT) X(SLOPE)                \
-                                                    X(FACING_ANGLE) X(TRIPLANAR_SAMPLE) X(TRIPLANAR_NORMAL) X(HEIGHT_BLEND_WEIGHT) \
-                                                        X(SURFACE_OUTPUT)
-
 /**
  * @brief Collect the {$name} domain input references in a template
  * @param templateStr The GLSL template to scan
@@ -204,20 +184,6 @@ const char *Graph_pinTypeGlsl(PinType type);
  * @return The parameter node type for it
  */
 MaterialNodeType MaterialNode_parameterType(PinType type);
-
-/**
- * @brief Stable serialization name for a node type
- * @param type The node type
- * @return The enum spelling of the type, "NONE" for an unknown value
- */
-const char *MaterialNode_typeName(NodeTypeId type);
-
-/**
- * @brief Resolve a node type from its serialization name
- * @param name The enum spelling to look up
- * @return The matching type, or MNT_NONE when the name is unknown
- */
-MaterialNodeType MaterialNode_typeFromName(std::string_view name);
 
 } // namespace Rapture
 

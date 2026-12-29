@@ -117,9 +117,8 @@ std::vector<uint8_t> NodeGraph::serialize(const NodeSet &nodeSet) const
 
     writer.write(static_cast<uint32_t>(nodes.size()));
     for (const GraphNode &node : nodes) {
-        const NodeDefinition *definition = nodeSet.findDefinition(node.type);
         writer.write(node.id);
-        writer.writeString(definition != nullptr ? std::string_view(definition->typeName) : std::string_view());
+        writer.writeString(nodeSet.getTypeName(node.type));
         s_writeAuthoredValues(writer, node.inputValues);
         s_writeAuthoredValues(writer, node.settingValues);
         writer.write(node.parameterId);

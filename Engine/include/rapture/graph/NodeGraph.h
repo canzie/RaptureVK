@@ -57,6 +57,22 @@ struct GraphConnection {
 };
 
 /**
+ * @brief One pin of one node, packed so it can key a map
+ */
+using GraphPinKey = uint64_t;
+
+/**
+ * @brief Pack a node id and one of its pin indices into a single key
+ * @param nodeId The owning node
+ * @param pinIndex The pin index on that node
+ * @return The combined key
+ */
+inline GraphPinKey Graph_pinKey(uint32_t nodeId, uint32_t pinIndex)
+{
+    return (static_cast<uint64_t>(nodeId) << 32) | pinIndex;
+}
+
+/**
  * @brief An authored graph of nodes from one node set: the nodes, their connections, the parameters and the output node
  */
 struct NodeGraph {

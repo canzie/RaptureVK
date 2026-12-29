@@ -67,29 +67,6 @@ MaterialNodeType MaterialNode_parameterType(PinType type)
     return MNT_PARAMETER_FLOAT;
 }
 
-const char *MaterialNode_typeName(NodeTypeId type)
-{
-    switch (type) {
-#define X(name)      \
-    case MNT_##name: \
-        return #name;
-        RP_MATERIAL_NODE_TYPES(X)
-#undef X
-    }
-    return "NONE";
-}
-
-MaterialNodeType MaterialNode_typeFromName(std::string_view name)
-{
-    static const std::unordered_map<std::string_view, MaterialNodeType> names = {
-#define X(name) {#name, MNT_##name},
-        RP_MATERIAL_NODE_TYPES(X)
-#undef X
-    };
-    auto it = names.find(name);
-    return it == names.end() ? MNT_NONE : it->second;
-}
-
 const NodeSet &MaterialNodeRegistry::getNodeSet()
 {
     return s_nodeSet;
@@ -122,7 +99,6 @@ void MaterialNodeRegistry::registerNode(NodeDefinition definition, std::vector<s
     }
     glsl.outputExpressions = std::move(outputExpressions);
     glsl.suppliedInputs = std::move(suppliedInputs);
-    definition.typeName = MaterialNode_typeName(definition.type);
 
     s_glslByType[definition.type] = std::move(glsl);
     s_nodeSet.registerNode(std::move(definition));
@@ -141,6 +117,7 @@ struct MathOperand {
  */
 struct MathVariant {
     MaterialNodeType type;
+    std::string typeName;
     PinType pinType;
 };
 
@@ -175,6 +152,7 @@ static void s_registerMathNode(const std::string &name, const std::string &descr
 
     for (const MathVariant &variant : variants) {
         NodeDefinition def{.type = variant.type,
+                           .typeName = variant.typeName,
                            .name = name,
                            .category = MNC_MATH,
                            .description = description,
@@ -190,9 +168,11 @@ static void s_registerMathNode(const std::string &name, const std::string &descr
     }
 }
 
-static void s_registerConstantNode(MaterialNodeType type, PinType pinType, const std::string &name, const std::string &description)
+static void s_registerConstantNode(MaterialNodeType type, const std::string &typeName, PinType pinType, const std::string &name,
+                                   const std::string &description)
 {
     MaterialNodeRegistry::registerNode({.type = type,
+                                        .typeName = typeName,
                                         .name = name,
                                         .category = MNC_INPUT,
                                         .description = description,
@@ -202,9 +182,10 @@ static void s_registerConstantNode(MaterialNodeType type, PinType pinType, const
                                        {"{value}"});
 }
 
-static void s_registerParameterNode(MaterialNodeType type, PinType pinType, const std::string &name)
+static void s_registerParameterNode(MaterialNodeType type, const std::string &typeName, PinType pinType, const std::string &name)
 {
     MaterialNodeRegistry::registerNode({.type = type,
+                                        .typeName = typeName,
                                         .name = name,
                                         .category = MNC_INPUT,
                                         .description = "The value of one of the graph's parameters",
@@ -214,44 +195,49 @@ static void s_registerParameterNode(MaterialNodeType type, PinType pinType, cons
 
 static void s_registerInputNodes()
 {
-    s_registerConstantNode(MNT_CONSTANT_FLOAT, PinType::FLOAT, "Float", "A single number");
-    s_registerConstantNode(MNT_CONSTANT_INT, PinType::INT, "Integer", "A single whole number");
-    s_registerConstantNode(MNT_CONSTANT_VEC2, PinType::VEC2, "Vector 2", "Two numbers");
-    s_registerConstantNode(MNT_CONSTANT_VEC3, PinType::VEC3, "Vector 3", "Three numbers");
-    s_registerConstantNode(MNT_CONSTANT_VEC4, PinType::VEC4, "Vector 4", "Four numbers");
+    s_registerConstantNode(MNT_CONSTANT_FLOAT, "CONSTANT_FLOAT", PinType::FLOAT, "Float", "A single number");
+    s_registerConstantNode(MNT_CONSTANT_INT, "CONSTANT_INT", PinType::INT, "Integer", "A single whole number");
+    s_registerConstantNode(MNT_CONSTANT_VEC2, "CONSTANT_VEC2", PinType::VEC2, "Vector 2", "Two numbers");
+    s_registerConstantNode(MNT_CONSTANT_VEC3, "CONSTANT_VEC3", PinType::VEC3, "Vector 3", "Three numbers");
+    s_registerConstantNode(MNT_CONSTANT_VEC4, "CONSTANT_VEC4", PinType::VEC4, "Vector 4", "Four numbers");
 
-    s_registerParameterNode(MNT_PARAMETER_FLOAT, PinType::FLOAT, "Float Parameter");
-    s_registerParameterNode(MNT_PARAMETER_INT, PinType::INT, "Integer Parameter");
-    s_registerParameterNode(MNT_PARAMETER_VEC2, PinType::VEC2, "Vector 2 Parameter");
-    s_registerParameterNode(MNT_PARAMETER_VEC3, PinType::VEC3, "Vector 3 Parameter");
-    s_registerParameterNode(MNT_PARAMETER_VEC4, PinType::VEC4, "Vector 4 Parameter");
-    s_registerParameterNode(MNT_PARAMETER_TEXTURE, PinType::TEXTURE, "Texture Parameter");
+    s_registerParameterNode(MNT_PARAMETER_FLOAT, "PARAMETER_FLOAT", PinType::FLOAT, "Float Parameter");
+    s_registerParameterNode(MNT_PARAMETER_INT, "PARAMETER_INT", PinType::INT, "Integer Parameter");
+    s_registerParameterNode(MNT_PARAMETER_VEC2, "PARAMETER_VEC2", PinType::VEC2, "Vector 2 Parameter");
+    s_registerParameterNode(MNT_PARAMETER_VEC3, "PARAMETER_VEC3", PinType::VEC3, "Vector 3 Parameter");
+    s_registerParameterNode(MNT_PARAMETER_VEC4, "PARAMETER_VEC4", PinType::VEC4, "Vector 4 Parameter");
+    s_registerParameterNode(MNT_PARAMETER_TEXTURE, "PARAMETER_TEXTURE", PinType::TEXTURE, "Texture Parameter");
 
     MaterialNodeRegistry::registerNode({.type = MNT_POSITION,
+                                        .typeName = "POSITION",
                                         .name = "Position",
                                         .category = MNC_INPUT,
                                         .description = "The position of the shaded point",
                                         .outputs = {{"out", PinType::VEC3}}},
                                        {"{$worldPos}"});
     MaterialNodeRegistry::registerNode({.type = MNT_NORMAL,
+                                        .typeName = "NORMAL",
                                         .name = "Normal",
                                         .category = MNC_INPUT,
                                         .description = "The surface normal at the shaded point",
                                         .outputs = {{"out", PinType::VEC3}}},
                                        {"{$worldNormal}"});
     MaterialNodeRegistry::registerNode({.type = MNT_TANGENT,
+                                        .typeName = "TANGENT",
                                         .name = "Tangent",
                                         .category = MNC_INPUT,
                                         .description = "The surface tangent at the shaded point",
                                         .outputs = {{"out", PinType::VEC3}}},
                                        {"{$tangent}"});
     MaterialNodeRegistry::registerNode({.type = MNT_BITANGENT,
+                                        .typeName = "BITANGENT",
                                         .name = "Bitangent",
                                         .category = MNC_INPUT,
                                         .description = "The surface bitangent at the shaded point",
                                         .outputs = {{"out", PinType::VEC3}}},
                                        {"{$bitangent}"});
     MaterialNodeRegistry::registerNode({.type = MNT_TEXCOORD,
+                                        .typeName = "TEXCOORD",
                                         .name = "Texture Coordinate",
                                         .category = MNC_INPUT,
                                         .description = "The mesh's texture coordinate at the shaded point",
@@ -260,12 +246,14 @@ static void s_registerInputNodes()
 
     // Steepness and heading, pure functions of the normal, so any domain providing one supports them
     MaterialNodeRegistry::registerNode({.type = MNT_SLOPE,
+                                        .typeName = "SLOPE",
                                         .name = "Slope",
                                         .category = MNC_INPUT,
                                         .description = "Zero where the surface faces up, one where it is vertical",
                                         .outputs = {{"out", PinType::FLOAT}}},
                                        {"(1.0 - normalize({$worldNormal}).y)"});
     MaterialNodeRegistry::registerNode({.type = MNT_FACING_ANGLE,
+                                        .typeName = "FACING_ANGLE",
                                         .name = "Facing Angle",
                                         .category = MNC_INPUT,
                                         .description = "The compass direction the surface faces, zero to one around",
@@ -276,11 +264,12 @@ static void s_registerInputNodes()
 /**
  * @brief Register a node sampling the texture its settings pick or describe, at the mesh's texture coordinate unless wired
  */
-static void s_registerOwnTextureNode(MaterialNodeType type, const std::string &name, const std::string &description,
-                                     std::vector<PinDef> settings)
+static void s_registerOwnTextureNode(MaterialNodeType type, const std::string &typeName, const std::string &name,
+                                     const std::string &description, std::vector<PinDef> settings)
 {
     MaterialNodeRegistry::registerNode(
         {.type = type,
+         .typeName = typeName,
          .name = name,
          .category = MNC_TEXTURE,
          .description = description,
@@ -317,17 +306,19 @@ static std::vector<PinDef> s_makeLayeredNoiseSettings(const std::vector<PinDef> 
 
 static void s_registerTextureNodes()
 {
-    s_registerOwnTextureNode(MNT_IMAGE, "Image", "A texture asset, read at a coordinate", {{"Texture", PinType::TEXTURE}});
-    s_registerOwnTextureNode(MNT_TEXTURE_WHITE_NOISE, "White Noise", "A random value per texel",
+    s_registerOwnTextureNode(MNT_IMAGE, "IMAGE", "Image", "A texture asset, read at a coordinate", {{"Texture", PinType::TEXTURE}});
+    s_registerOwnTextureNode(MNT_TEXTURE_WHITE_NOISE, "TEXTURE_WHITE_NOISE", "White Noise", "A random value per texel",
                              {s_makeIntSetting("Seed", 42, 0, 65535)});
-    s_registerOwnTextureNode(MNT_TEXTURE_PERLIN, "Perlin Noise", "Smooth gradient noise", s_makeLayeredNoiseSettings({}));
-    s_registerOwnTextureNode(MNT_TEXTURE_SIMPLEX, "Simplex Noise", "Smooth noise without a grid's direction",
+    s_registerOwnTextureNode(MNT_TEXTURE_PERLIN, "TEXTURE_PERLIN", "Perlin Noise", "Smooth gradient noise",
                              s_makeLayeredNoiseSettings({}));
-    s_registerOwnTextureNode(MNT_TEXTURE_RIDGED, "Ridged Noise", "Noise folded into sharp ridges",
+    s_registerOwnTextureNode(MNT_TEXTURE_SIMPLEX, "TEXTURE_SIMPLEX", "Simplex Noise", "Smooth noise without a grid's direction",
+                             s_makeLayeredNoiseSettings({}));
+    s_registerOwnTextureNode(MNT_TEXTURE_RIDGED, "TEXTURE_RIDGED", "Ridged Noise", "Noise folded into sharp ridges",
                              s_makeLayeredNoiseSettings({s_makeFloatSetting("Ridge Sharpness", 2.0f, 0.1f, 4.0f),
                                                          s_makeFloatSetting("Amplitude", 1.0f, 0.1f, 5.0f)}));
 
     MaterialNodeRegistry::registerNode({.type = MNT_TEXTURE_SAMPLE,
+                                        .typeName = "TEXTURE_SAMPLE",
                                         .name = "Texture Sample",
                                         .category = MNC_TEXTURE,
                                         .description = "Reads a texture at a coordinate",
@@ -338,6 +329,7 @@ static void s_registerTextureNodes()
     // Triplanar projection, reads world position instead of a uv and needs no tangent frame
     MaterialNodeRegistry::registerNode(
         {.type = MNT_TRIPLANAR_SAMPLE,
+         .typeName = "TRIPLANAR_SAMPLE",
          .name = "Triplanar Sample",
          .category = MNC_TEXTURE,
          .description = "Projects a texture along the three world axes",
@@ -347,6 +339,7 @@ static void s_registerTextureNodes()
          "{sharpness})"});
     MaterialNodeRegistry::registerNode(
         {.type = MNT_TRIPLANAR_NORMAL,
+         .typeName = "TRIPLANAR_NORMAL",
          .name = "Triplanar Normal",
          .category = MNC_TEXTURE,
          .description = "Projects a normal map along the three world axes",
@@ -359,27 +352,42 @@ static void s_registerTextureNodes()
 static void s_registerMathNodes()
 {
     s_registerMathNode("Add", "Adds two values", "{a} + {b}", {{"a"}, {"b"}},
-                       {{MNT_ADD_FLOAT, PinType::FLOAT}, {MNT_ADD_INT, PinType::INT}, {MNT_ADD_VEC3, PinType::VEC3}});
-    s_registerMathNode(
-        "Subtract", "Subtracts the second value from the first", "{a} - {b}", {{"a"}, {"b"}},
-        {{MNT_SUBTRACT_FLOAT, PinType::FLOAT}, {MNT_SUBTRACT_INT, PinType::INT}, {MNT_SUBTRACT_VEC3, PinType::VEC3}});
-    s_registerMathNode(
-        "Multiply", "Multiplies two values", "{a} * {b}", {{"a", 1.0f}, {"b", 1.0f}},
-        {{MNT_MULTIPLY_FLOAT, PinType::FLOAT}, {MNT_MULTIPLY_INT, PinType::INT}, {MNT_MULTIPLY_VEC3, PinType::VEC3}});
+                       {{MNT_ADD_FLOAT, "ADD_FLOAT", PinType::FLOAT},
+                        {MNT_ADD_INT, "ADD_INT", PinType::INT},
+                        {MNT_ADD_VEC3, "ADD_VEC3", PinType::VEC3}});
+    s_registerMathNode("Subtract", "Subtracts the second value from the first", "{a} - {b}", {{"a"}, {"b"}},
+                       {{MNT_SUBTRACT_FLOAT, "SUBTRACT_FLOAT", PinType::FLOAT},
+                        {MNT_SUBTRACT_INT, "SUBTRACT_INT", PinType::INT},
+                        {MNT_SUBTRACT_VEC3, "SUBTRACT_VEC3", PinType::VEC3}});
+    s_registerMathNode("Multiply", "Multiplies two values", "{a} * {b}", {{"a", 1.0f}, {"b", 1.0f}},
+                       {{MNT_MULTIPLY_FLOAT, "MULTIPLY_FLOAT", PinType::FLOAT},
+                        {MNT_MULTIPLY_INT, "MULTIPLY_INT", PinType::INT},
+                        {MNT_MULTIPLY_VEC3, "MULTIPLY_VEC3", PinType::VEC3}});
     s_registerMathNode("Divide", "Divides the first value by the second", "{a} / {b}", {{"a", 1.0f}, {"b", 1.0f}},
-                       {{MNT_DIVIDE_FLOAT, PinType::FLOAT}, {MNT_DIVIDE_INT, PinType::INT}, {MNT_DIVIDE_VEC3, PinType::VEC3}});
+                       {{MNT_DIVIDE_FLOAT, "DIVIDE_FLOAT", PinType::FLOAT},
+                        {MNT_DIVIDE_INT, "DIVIDE_INT", PinType::INT},
+                        {MNT_DIVIDE_VEC3, "DIVIDE_VEC3", PinType::VEC3}});
     s_registerMathNode("Absolute", "A value without its sign", "abs({a})", {{"a"}},
-                       {{MNT_ABS_FLOAT, PinType::FLOAT}, {MNT_ABS_INT, PinType::INT}, {MNT_ABS_VEC3, PinType::VEC3}});
+                       {{MNT_ABS_FLOAT, "ABS_FLOAT", PinType::FLOAT},
+                        {MNT_ABS_INT, "ABS_INT", PinType::INT},
+                        {MNT_ABS_VEC3, "ABS_VEC3", PinType::VEC3}});
     s_registerMathNode("Minimum", "The smaller of two values", "min({a}, {b})", {{"a"}, {"b"}},
-                       {{MNT_MIN_FLOAT, PinType::FLOAT}, {MNT_MIN_INT, PinType::INT}, {MNT_MIN_VEC3, PinType::VEC3}});
+                       {{MNT_MIN_FLOAT, "MIN_FLOAT", PinType::FLOAT},
+                        {MNT_MIN_INT, "MIN_INT", PinType::INT},
+                        {MNT_MIN_VEC3, "MIN_VEC3", PinType::VEC3}});
     s_registerMathNode("Maximum", "The larger of two values", "max({a}, {b})", {{"a"}, {"b"}},
-                       {{MNT_MAX_FLOAT, PinType::FLOAT}, {MNT_MAX_INT, PinType::INT}, {MNT_MAX_VEC3, PinType::VEC3}});
+                       {{MNT_MAX_FLOAT, "MAX_FLOAT", PinType::FLOAT},
+                        {MNT_MAX_INT, "MAX_INT", PinType::INT},
+                        {MNT_MAX_VEC3, "MAX_VEC3", PinType::VEC3}});
     s_registerMathNode("Clamp", "Keeps a value between two bounds", "clamp({x}, {min}, {max})", {{"x"}, {"min"}, {"max", 1.0f}},
-                       {{MNT_CLAMP_FLOAT, PinType::FLOAT}, {MNT_CLAMP_INT, PinType::INT}, {MNT_CLAMP_VEC3, PinType::VEC3}});
+                       {{MNT_CLAMP_FLOAT, "CLAMP_FLOAT", PinType::FLOAT},
+                        {MNT_CLAMP_INT, "CLAMP_INT", PinType::INT},
+                        {MNT_CLAMP_VEC3, "CLAMP_VEC3", PinType::VEC3}});
 
     // Saturate, clamp to 0..1 with bounds built at the pin type
     const std::vector<NodeTypeId> saturateVariants = {MNT_SATURATE_FLOAT, MNT_SATURATE_VEC3};
     MaterialNodeRegistry::registerNode({.type = MNT_SATURATE_FLOAT,
+                                        .typeName = "SATURATE_FLOAT",
                                         .name = "Saturate",
                                         .category = MNC_MATH,
                                         .description = "Keeps a value between zero and one",
@@ -389,6 +397,7 @@ static void s_registerMathNodes()
                                         .variants = saturateVariants},
                                        {"clamp({a}, float(0.0), float(1.0))"});
     MaterialNodeRegistry::registerNode({.type = MNT_SATURATE_VEC3,
+                                        .typeName = "SATURATE_VEC3",
                                         .name = "Saturate",
                                         .category = MNC_MATH,
                                         .description = "Keeps a value between zero and one",
@@ -401,6 +410,7 @@ static void s_registerMathNodes()
     // Mix, t is always scalar
     const std::vector<NodeTypeId> mixVariants = {MNT_MIX_FLOAT, MNT_MIX_VEC3};
     MaterialNodeRegistry::registerNode({.type = MNT_MIX_FLOAT,
+                                        .typeName = "MIX_FLOAT",
                                         .name = "Mix",
                                         .category = MNC_MATH,
                                         .description = "Blends between two values by a factor",
@@ -410,6 +420,7 @@ static void s_registerMathNodes()
                                         .variants = mixVariants},
                                        {"mix({a}, {b}, {t})"});
     MaterialNodeRegistry::registerNode({.type = MNT_MIX_VEC3,
+                                        .typeName = "MIX_VEC3",
                                         .name = "Mix",
                                         .category = MNC_MATH,
                                         .description = "Blends between two values by a factor",
@@ -420,22 +431,24 @@ static void s_registerMathNodes()
                                        {"mix({a}, {b}, {t})"});
 
     s_registerMathNode("Step", "Zero below an edge, one from it on", "step({edge}, {x})", {{"edge", 0.5f}, {"x"}},
-                       {{MNT_STEP_FLOAT, PinType::FLOAT}, {MNT_STEP_VEC3, PinType::VEC3}});
-    s_registerMathNode("Smoothstep", "Eases from zero to one between two edges", "smoothstep({edge0}, {edge1}, {x})",
-                       {{"edge0"}, {"edge1", 1.0f}, {"x"}},
-                       {{MNT_SMOOTHSTEP_FLOAT, PinType::FLOAT}, {MNT_SMOOTHSTEP_VEC3, PinType::VEC3}});
+                       {{MNT_STEP_FLOAT, "STEP_FLOAT", PinType::FLOAT}, {MNT_STEP_VEC3, "STEP_VEC3", PinType::VEC3}});
+    s_registerMathNode(
+        "Smoothstep", "Eases from zero to one between two edges", "smoothstep({edge0}, {edge1}, {x})",
+        {{"edge0"}, {"edge1", 1.0f}, {"x"}},
+        {{MNT_SMOOTHSTEP_FLOAT, "SMOOTHSTEP_FLOAT", PinType::FLOAT}, {MNT_SMOOTHSTEP_VEC3, "SMOOTHSTEP_VEC3", PinType::VEC3}});
     s_registerMathNode("Fract", "The part of a value after the decimal point", "fract({a})", {{"a"}},
-                       {{MNT_FRACT_FLOAT, PinType::FLOAT}, {MNT_FRACT_VEC3, PinType::VEC3}});
+                       {{MNT_FRACT_FLOAT, "FRACT_FLOAT", PinType::FLOAT}, {MNT_FRACT_VEC3, "FRACT_VEC3", PinType::VEC3}});
     s_registerMathNode("Power", "Raises a value to a power", "pow({a}, {b})", {{"a", 1.0f}, {"b", 1.0f}},
-                       {{MNT_POWER_FLOAT, PinType::FLOAT}, {MNT_POWER_VEC3, PinType::VEC3}});
+                       {{MNT_POWER_FLOAT, "POWER_FLOAT", PinType::FLOAT}, {MNT_POWER_VEC3, "POWER_VEC3", PinType::VEC3}});
     s_registerMathNode("Square Root", "The square root of a value", "sqrt({a})", {{"a", 1.0f}},
-                       {{MNT_SQRT_FLOAT, PinType::FLOAT}, {MNT_SQRT_VEC3, PinType::VEC3}});
+                       {{MNT_SQRT_FLOAT, "SQRT_FLOAT", PinType::FLOAT}, {MNT_SQRT_VEC3, "SQRT_VEC3", PinType::VEC3}});
     s_registerMathNode("Sine", "The sine of an angle in radians", "sin({a})", {{"a"}},
-                       {{MNT_SIN_FLOAT, PinType::FLOAT}, {MNT_SIN_VEC3, PinType::VEC3}});
+                       {{MNT_SIN_FLOAT, "SIN_FLOAT", PinType::FLOAT}, {MNT_SIN_VEC3, "SIN_VEC3", PinType::VEC3}});
     s_registerMathNode("Cosine", "The cosine of an angle in radians", "cos({a})", {{"a"}},
-                       {{MNT_COS_FLOAT, PinType::FLOAT}, {MNT_COS_VEC3, PinType::VEC3}});
+                       {{MNT_COS_FLOAT, "COS_FLOAT", PinType::FLOAT}, {MNT_COS_VEC3, "COS_VEC3", PinType::VEC3}});
 
     MaterialNodeRegistry::registerNode({.type = MNT_REMAP_FLOAT,
+                                        .typeName = "REMAP_FLOAT",
                                         .name = "Remap",
                                         .category = MNC_MATH,
                                         .description = "Maps a value from one range onto another",
@@ -447,6 +460,7 @@ static void s_registerMathNodes()
                                         .outputs = {{"out", PinType::FLOAT}}},
                                        {"({outMin} + ({outMax} - {outMin}) * (({x} - {inMin}) / ({inMax} - {inMin})))"});
     MaterialNodeRegistry::registerNode({.type = MNT_DOT_VEC3,
+                                        .typeName = "DOT_VEC3",
                                         .name = "Dot Product",
                                         .category = MNC_MATH,
                                         .description = "How far two vectors point the same way",
@@ -454,6 +468,7 @@ static void s_registerMathNodes()
                                         .outputs = {{"out", PinType::FLOAT}}},
                                        {"dot({a}, {b})"});
     MaterialNodeRegistry::registerNode({.type = MNT_CROSS_VEC3,
+                                        .typeName = "CROSS_VEC3",
                                         .name = "Cross Product",
                                         .category = MNC_MATH,
                                         .description = "The vector at right angles to two vectors",
@@ -461,6 +476,7 @@ static void s_registerMathNodes()
                                         .outputs = {{"out", PinType::VEC3}}},
                                        {"cross({a}, {b})"});
     MaterialNodeRegistry::registerNode({.type = MNT_NORMALIZE_VEC3,
+                                        .typeName = "NORMALIZE_VEC3",
                                         .name = "Normalize",
                                         .category = MNC_MATH,
                                         .description = "Scales a vector to length one",
@@ -468,6 +484,7 @@ static void s_registerMathNodes()
                                         .outputs = {{"out", PinType::VEC3}}},
                                        {"normalize({a})"});
     MaterialNodeRegistry::registerNode({.type = MNT_LENGTH_VEC3,
+                                        .typeName = "LENGTH_VEC3",
                                         .name = "Length",
                                         .category = MNC_MATH,
                                         .description = "The length of a vector",
@@ -475,6 +492,7 @@ static void s_registerMathNodes()
                                         .outputs = {{"out", PinType::FLOAT}}},
                                        {"length({a})"});
     MaterialNodeRegistry::registerNode({.type = MNT_DISTANCE_VEC3,
+                                        .typeName = "DISTANCE_VEC3",
                                         .name = "Distance",
                                         .category = MNC_MATH,
                                         .description = "The distance between two points",
@@ -484,6 +502,7 @@ static void s_registerMathNodes()
 
     // Weight for mixing two layers by their own height maps, drives a MIX rather than blending itself
     MaterialNodeRegistry::registerNode({.type = MNT_HEIGHT_BLEND_WEIGHT,
+                                        .typeName = "HEIGHT_BLEND_WEIGHT",
                                         .name = "Height Blend Weight",
                                         .category = MNC_MATH,
                                         .description = "A mix factor that lets the higher of two surfaces show through",
@@ -499,6 +518,7 @@ static void s_registerVectorNodes()
 {
     // Combine, scalars packed into a vector
     MaterialNodeRegistry::registerNode({.type = MNT_COMBINE_VEC2,
+                                        .typeName = "COMBINE_VEC2",
                                         .name = "Combine 2",
                                         .category = MNC_VECTOR,
                                         .description = "Builds a vector from two numbers",
@@ -506,6 +526,7 @@ static void s_registerVectorNodes()
                                         .outputs = {{"out", PinType::VEC2}}},
                                        {"vec2({x}, {y})"});
     MaterialNodeRegistry::registerNode({.type = MNT_COMBINE_VEC3,
+                                        .typeName = "COMBINE_VEC3",
                                         .name = "Combine 3",
                                         .category = MNC_VECTOR,
                                         .description = "Builds a vector from three numbers",
@@ -514,6 +535,7 @@ static void s_registerVectorNodes()
                                        {"vec3({x}, {y}, {z})"});
     MaterialNodeRegistry::registerNode(
         {.type = MNT_COMBINE_VEC4,
+         .typeName = "COMBINE_VEC4",
          .name = "Combine 4",
          .category = MNC_VECTOR,
          .description = "Builds a vector from four numbers",
@@ -523,6 +545,7 @@ static void s_registerVectorNodes()
 
     // Split, one output per component, each carries its own expression
     MaterialNodeRegistry::registerNode({.type = MNT_SPLIT_VEC2,
+                                        .typeName = "SPLIT_VEC2",
                                         .name = "Split 2",
                                         .category = MNC_VECTOR,
                                         .description = "Breaks a vector into its two numbers",
@@ -530,6 +553,7 @@ static void s_registerVectorNodes()
                                         .outputs = {{.name = "x", .type = PinType::FLOAT}, {.name = "y", .type = PinType::FLOAT}}},
                                        {"({in}).x", "({in}).y"});
     MaterialNodeRegistry::registerNode({.type = MNT_SPLIT_VEC3,
+                                        .typeName = "SPLIT_VEC3",
                                         .name = "Split 3",
                                         .category = MNC_VECTOR,
                                         .description = "Breaks a vector into its three numbers",
@@ -539,6 +563,7 @@ static void s_registerVectorNodes()
                                                     {.name = "z", .type = PinType::FLOAT}}},
                                        {"({in}).x", "({in}).y", "({in}).z"});
     MaterialNodeRegistry::registerNode({.type = MNT_SPLIT_VEC4,
+                                        .typeName = "SPLIT_VEC4",
                                         .name = "Split 4",
                                         .category = MNC_VECTOR,
                                         .description = "Breaks a vector into its four numbers",
@@ -552,6 +577,7 @@ static void s_registerVectorNodes()
     // Normal map, unpacks a tangent space sample and rotates it into world space
     MaterialNodeRegistry::registerNode(
         {.type = MNT_NORMAL_MAP,
+         .typeName = "NORMAL_MAP",
          .name = "Normal Map",
          .category = MNC_VECTOR,
          .description = "Turns a sampled normal map into a normal",
@@ -563,6 +589,7 @@ static void s_registerVectorNodes()
     // Normal map reading only RG and reconstructing Z, valid for BC5 and plain tangent normal maps
     MaterialNodeRegistry::registerNode(
         {.type = MNT_NORMAL_MAP_RG,
+         .typeName = "NORMAL_MAP_RG",
          .name = "Normal Map (RG)",
          .category = MNC_VECTOR,
          .description = "Turns the red and green of a sampled normal map into a normal",
@@ -575,6 +602,7 @@ static void s_registerVectorNodes()
 static void s_registerColorNodes()
 {
     MaterialNodeRegistry::registerNode({.type = MNT_LUMINANCE,
+                                        .typeName = "LUMINANCE",
                                         .name = "Luminance",
                                         .category = MNC_COLOR,
                                         .description = "The perceived brightness of a color",
@@ -587,6 +615,7 @@ static void s_registerOutputNodes()
 {
     MaterialNodeRegistry::registerNode(
         {.type = MNT_SURFACE_OUTPUT,
+         .typeName = "SURFACE_OUTPUT",
          .name = "PBR Surface",
          .category = MNC_OUTPUT,
          .description = "The surface the material renders",

@@ -27,6 +27,7 @@ constexpr NodeTypeId INVALID_NODE_TYPE = 0;
  */
 struct NodeDefinition {
     NodeTypeId type;
+    std::string typeName = {}; // what saved graphs call the type, unique in the set and never changed
     std::string name;
     uint32_t category; // one of the node set's categories
     std::string description;
@@ -38,7 +39,6 @@ struct NodeDefinition {
         {};                 // the node types doing this operation on other value types, itself included, empty when there are none
     bool parameter = false; // a named value an instance overrides
     bool constant = false;  // a value authored on the node, its input takes no connection
-    std::string typeName = {}; // what saved graphs call the type, unique in the set and never changed
 };
 
 /**
@@ -50,7 +50,7 @@ class NodeSet {
      * @brief Creates a set without nodes
      * @param categoryNames The name of every category its nodes are grouped in, in the order they are listed
      */
-    explicit NodeSet(std::vector<std::string> categoryNames);
+    explicit NodeSet(std::vector<const char *> categoryNames);
 
     /**
      * @brief Add or replace a node definition
@@ -73,6 +73,13 @@ class NodeSet {
     const NodeDefinition *findDefinitionByTypeName(std::string_view typeName) const;
 
     /**
+     * @brief The name saved graphs call a node type
+     * @param type The node type
+     * @return The type name, or an empty view if the set has no such type
+     */
+    std::string_view getTypeName(NodeTypeId type) const;
+
+    /**
      * @brief Every node definition of the set
      * @return The definitions, in the order they were registered
      */
@@ -82,10 +89,10 @@ class NodeSet {
      * @brief The categories the set groups its nodes in
      * @return The name of every category, indexed by a definition's category
      */
-    const std::vector<std::string> &getCategoryNames() const { return m_categoryNames; }
+    const std::vector<const char *> &getCategoryNames() const { return m_categoryNames; }
 
   private:
-    std::vector<std::string> m_categoryNames;
+    std::vector<const char *> m_categoryNames;
     std::deque<NodeDefinition> m_definitions;
     std::unordered_map<NodeTypeId, size_t> m_definitionIndices;
 };

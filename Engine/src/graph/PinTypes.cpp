@@ -1,6 +1,7 @@
 #include <rapture/graph/PinTypes.h>
 
 #include <algorithm>
+#include <cmath>
 
 namespace Rapture {
 
@@ -90,6 +91,9 @@ PinValue Graph_clampPinValue(const PinValue &value, PinType type, const std::opt
     }
     for (uint32_t component = 0; component < Graph_pinTypeComponents(type); ++component) {
         const auto index = static_cast<glm::length_t>(component);
+        if (!std::isfinite(clamped.v4[index])) {
+            clamped.v4[index] = 0.0f;
+        }
         if (min.has_value()) {
             clamped.v4[index] = std::max(clamped.v4[index], min->v4[index]);
         }
@@ -98,6 +102,13 @@ PinValue Graph_clampPinValue(const PinValue &value, PinType type, const std::opt
         }
     }
     return clamped;
+}
+
+PinValue Graph_getAuthoredValue(std::span<const std::optional<PinValue>> authoredValues, size_t index, const PinDef &definition)
+{
+    const bool authored = index < authoredValues.size() && authoredValues[index].has_value();
+    return Graph_clampPinValue(authored ? *authoredValues[index] : definition.defaultValue, definition.type, definition.min,
+                               definition.max);
 }
 
 } // namespace Rapture

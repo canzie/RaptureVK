@@ -13,6 +13,7 @@
 #include <rapture/assets/materials/MaterialParameters.h>
 #include <rapture/assets/materials/graph/GraphDomain.h>
 #include <rapture/assets/materials/graph/MaterialGraph.h>
+#include <rapture/graph/GraphDiagnostic.h>
 
 namespace Rapture {
 
@@ -23,39 +24,7 @@ namespace Rapture {
  */
 constexpr uint32_t MATERIAL_GRAPH_COMPILER_VERSION = 7;
 
-/**
- * @brief Severity of a compile diagnostic, ordered least to most severe
- */
-enum class MaterialCompilerDiagnosticLevel {
-    NONE,    // no severity, an unset default
-    INFO,    // informational, e.g. a dead node was eliminated
-    WARNING, // suspicious but compilable
-    ERROR,   // compilation cannot proceed
-};
-
-/**
- * @brief One compile message, optionally tied to the node that caused it
- */
-struct MaterialCompilerDiagnostic {
-    MaterialCompilerDiagnosticLevel level = MaterialCompilerDiagnosticLevel::NONE;
-    std::string message;
-    uint32_t nodeId = UINT32_MAX; // UINT32_MAX means graph level, not a specific node
-};
-
-using GraphNodeId = uint32_t;
 using GraphBufferOffset = uint32_t;
-using GraphPinKey = uint64_t;
-
-/**
- * @brief Pack a node id and one of its pin indices into a single key
- * @param nodeId The owning node
- * @param pinIndex The input pin index on that node
- * @return The combined key
- */
-inline GraphPinKey Graph_pinKey(GraphNodeId nodeId, uint32_t pinIndex)
-{
-    return (static_cast<uint64_t>(nodeId) << 32) | pinIndex;
-}
 
 /**
  * @brief A value packed into the instance slice: where it sits and its pin type
@@ -106,7 +75,7 @@ struct CompiledFunction {
  */
 struct CompileResult {
     bool success = false;
-    std::vector<MaterialCompilerDiagnostic> diagnostics;
+    std::vector<GraphDiagnostic> diagnostics;
 
     GraphDomain domain = GD_SURFACE;     // the domain the graph belongs to
     std::array<CompiledFunction, GP_COUNT> functions; // one per pass, sharing the slice layout below
@@ -123,10 +92,7 @@ struct CompileResult {
      */
     bool hasErrors() const
     {
-        for (const auto &diagnostic : diagnostics) {
-            if (diagnostic.level == MaterialCompilerDiagnosticLevel::ERROR) return true;
-        }
-        return false;
+        return GraphDiagnostic::containsError(diagnostics);
     }
 };
 

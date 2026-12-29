@@ -300,7 +300,7 @@ void PinGraphEditor::fillAddNodeResults(std::string_view search)
     m_addNodeMatches.clear();
 
     uint32_t order = 0;
-    const std::vector<std::string> &categoryNames = m_nodeSet.getCategoryNames();
+    const std::vector<const char *> &categoryNames = m_nodeSet.getCategoryNames();
     for (uint32_t category = 0; category < categoryNames.size(); ++category) {
         bool sectionAdded = false;
 
