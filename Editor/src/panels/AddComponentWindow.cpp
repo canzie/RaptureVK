@@ -4,6 +4,7 @@
 #include "ui/AssetVisuals.h"
 #include "ui/controls/IconButton.h"
 #include "ui/controls/SearchField.h"
+#include "ui/controls/WindowTitleBar.h"
 
 #include <rapture/core/utils/StringUtils.h>
 #include <rapture/scene/instances/InstanceRegistry.h>
@@ -23,11 +24,6 @@
 
 static constexpr float WINDOW_WIDTH = 560.0f;
 static constexpr float WINDOW_TOP_FRACTION = 0.28f;
-static constexpr float TITLE_BAR_HEIGHT = 38.0f;
-static constexpr float TITLE_PADDING = 12.0f;
-static constexpr float TITLE_TARGET_GAP = 8.0f;
-static constexpr float CLOSE_BUTTON_SIZE = 22.0f;
-static constexpr float CLOSE_ICON_SIZE = 12.0f;
 static constexpr float BODY_PADDING = 10.0f;
 static constexpr float BODY_GAP = 8.0f;
 static constexpr float SEARCH_HEIGHT = 26.0f;
@@ -44,10 +40,6 @@ static constexpr float DETAILS_PADDING_TOP = 4.0f;
 static constexpr float DIVIDER_THICKNESS = 1.0f;
 
 static constexpr std::string_view WINDOW_CLASS = "add-component-window";
-static constexpr std::string_view TITLE_BAR_CLASS = "add-component-title-bar";
-static constexpr std::string_view TITLE_CLASS = "add-component-title";
-static constexpr std::string_view TARGET_CLASS = "add-component-target";
-static constexpr std::string_view CLOSE_BUTTON_CLASS = "add-component-close";
 static constexpr std::string_view DIVIDER_CLASS = "add-component-divider";
 static constexpr std::string_view ROW_CLASS = "add-component-row";
 static constexpr std::string_view ROW_ICON_CLASS = "add-component-row-icon";
@@ -118,7 +110,6 @@ AddComponentWindow::AddComponentWindow(Amethyst::Frame &parent)
     m_windowDestroyConn = m_window->onDestroy.connect([this](Amethyst::Instance *) {
         m_window = nullptr;
         m_titleBar = nullptr;
-        m_targetLabel = nullptr;
         m_search = nullptr;
         m_rows = nullptr;
     });
@@ -126,50 +117,8 @@ AddComponentWindow::AddComponentWindow(Amethyst::Frame &parent)
 
 void AddComponentWindow::buildTitleBar(Amethyst::UIScope &window)
 {
-    window.frame(
-        {
-            .classes = {std::string(TITLE_BAR_CLASS)},
-            .base =
-                {
-                    .layoutOrder = 0,
-                    .padding = Amethyst::UDim4{.right = Amethyst::UDim::fromOffset(BODY_PADDING),
-                                               .left = Amethyst::UDim::fromOffset(TITLE_PADDING)},
-                    .size = Amethyst::UDim2(1.0f, 0.0f, 0.0f, TITLE_BAR_HEIGHT),
-                },
-        },
-        [this](Amethyst::FrameScope &bar) {
-            m_titleBar = &bar.component;
-            // a press on the bar itself reaches the window, which is dragged by it
-            m_titleBar->ignore(Amethyst::INTERACTION_CATEGORY_ALL);
-            auto *row = m_titleBar->addExtension<Amethyst::UIListLayout>();
-            row->fillDirection = Amethyst::FillDirection::FILL_HORIZONTAL;
-            row->horizontalFlex = Amethyst::UiFlexAlignment::FILL;
-            row->verticalAlignment = Amethyst::VerticalAlignment::ALIGN_CENTER_V;
-            row->innerPadding = Amethyst::UDim::fromOffset(TITLE_TARGET_GAP);
-
-            bar.textLabel({
-                .classes = {std::string(TITLE_CLASS)},
-                .base = {.automaticSize = Amethyst::AutomaticSize::X,
-                         .interactable = false,
-                         .layoutOrder = 0,
-                         .size = Amethyst::UDim2::fromScale(0.0f, 1.0f)},
-                .label = "Add Component",
-            });
-            bar.textLabel(
-                {
-                    .classes = {std::string(TARGET_CLASS)},
-                    .base = {.interactable = false, .layoutOrder = 1, .size = Amethyst::UDim2::fromScale(0.0f, 1.0f)},
-                    .text = {.textTruncate = Amethyst::TextTruncate::ELLIPSIS},
-                },
-                [this](Amethyst::TextLabelScope &label) {
-                    m_targetLabel = &label.component;
-                    m_targetLabel->addExtension<Amethyst::UIFlexItem>();
-                });
-
-            auto *closeButton = m_titleBar->add<IconButton>(Icons::SVG_X, CLOSE_ICON_SIZE, std::vector<std::string>{std::string(CLOSE_BUTTON_CLASS)});
-            closeButton->setBaseProperties({.layoutOrder = 2, .size = Amethyst::UDim2::fromOffset(CLOSE_BUTTON_SIZE, CLOSE_BUTTON_SIZE)});
-            closeButton->track(closeButton->onMouseButton1ClickCb.connect([this]() { close(); }));
-        });
+    m_titleBar = window.get().add<WindowTitleBar>("Add Component", [this]() { close(); });
+    m_titleBar->setBaseProperties({.layoutOrder = 0});
 
     window.frame({
         .classes = {std::string(DIVIDER_CLASS)},
@@ -221,7 +170,7 @@ void AddComponentWindow::open(Rapture::SceneObject &target)
 
     m_target = &target;
     m_targetDestroyConn = target.onDestroy.connect([this](Rapture::Instance *) { close(); });
-    m_targetLabel->setText("to " + std::string(target.name()));
+    m_titleBar->setSubtitle("to " + std::string(target.name()));
 
     m_search->clear();
     fillRows({});

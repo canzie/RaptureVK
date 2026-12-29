@@ -185,7 +185,7 @@ Depends on Phase 2 for `FieldTable`.
 Depends on Phase 1 (`EditorConfig` on `EditorContext`).
 
 - Every `EditorLayout.h` constant becomes an `EDITOR_CONFIG_` entry. Launcher and file-explorer window sizes move out; they are not layout.
-- Settings UI as a workspace, not a modal. It is a document like anything else.
+- Editor settings are a floating window of their own, since they have nothing to do with a project. Project settings can become a workspace.
 
 ### Phase 5 — shell split
 

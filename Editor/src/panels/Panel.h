@@ -54,6 +54,11 @@ class Panel {
     virtual void resolveLayout() {}
 
     /**
+     * @brief Runs once the user applied changes to the editor config
+     */
+    virtual void onConfigChanged() {}
+
+    /**
      * @brief Points this panel at a different workspace, for a panel that outlives the one it was built for
      * @param context The workspace the panel now belongs to
      */

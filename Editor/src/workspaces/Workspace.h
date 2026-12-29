@@ -4,6 +4,7 @@
 #include "EntitySelection.h"
 #include "context/EditorContext.h"
 #include "panels/Panel.h"
+#include "undo/UndoHistory.h"
 
 #include <amethyst/Amethyst.h>
 #include <components/extensions/ui_list_layout.h>
@@ -132,6 +133,11 @@ class Workspace {
      * Called as the workspace is built and again whenever those sizes change.
      */
     virtual void resolveLayout();
+
+    /**
+     * @brief Takes over what changed in the editor config
+     */
+    void applyConfig();
 
     /**
      * @brief Writes out how this workspace's panels are arranged, under its own name
@@ -292,6 +298,8 @@ class Workspace {
     uint32_t m_nextPanelId = 1;
 
   private:
+    UndoHistoryLimits undoHistoryLimits() const;
+
     /**
      * @brief Registers the undo, redo and scene edit shortcuts this workspace supports
      */

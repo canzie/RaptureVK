@@ -115,6 +115,12 @@ void UndoHistory::setFrozen(bool frozen)
     m_frozen = frozen;
 }
 
+void UndoHistory::setLimits(UndoHistoryLimits limits)
+{
+    m_limits = limits;
+    dropStepsPastLimits();
+}
+
 void UndoHistory::dropStepsPastLimits()
 {
     while (!m_done.empty() && (m_done.size() > m_limits.maxSteps || m_byteSize > m_limits.maxBytes)) {

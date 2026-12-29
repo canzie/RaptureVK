@@ -2,6 +2,7 @@
 
 #include "EditorState.h"
 #include "ProjectLauncher.h"
+#include "ui/EditorSettingsWindow.h"
 #include "commands/EditorCommands.h"
 #include "context/WindowManager.h"
 #include "context/WorkspaceManager.h"
@@ -200,6 +201,7 @@ void AmethystLayer::onAttach()
 
     m_window.getTooltips().cursorOffset = TOOLTIP_CURSOR_OFFSET;
     setupEditorContext();
+    setupEditorSettings();
     setupMenuBar();
 
     m_bottomBar = std::make_unique<BottomBar>(&m_window, m_editorContext);
@@ -252,6 +254,17 @@ void AmethystLayer::openLauncherWindow()
                                     wireLauncher(*launcher);
                                     return launcher;
                                 });
+}
+
+void AmethystLayer::setupEditorSettings()
+{
+    m_editorSettings = std::make_unique<EditorSettingsWindow>(*m_backgroundFrame, m_config);
+    m_editorSettings->onApplied = [this]() {
+        m_config.save();
+        for (const auto &workspace : m_workspaceManager->workspaces()) {
+            workspace->applyConfig();
+        }
+    };
 }
 
 void AmethystLayer::createProject(std::string_view name)
@@ -412,7 +425,7 @@ void AmethystLayer::setupMenuBar()
                 d.action("Copy", [] {});
                 d.action("Paste", [] {});
                 d.separator();
-                d.action("Editor Preferences", [] {});
+                d.action("Editor Settings", [this] { m_editorSettings->open(); });
             });
             mb.menuItem("Window", [this](Amethyst::DropdownScope &d) {
                 d.action("Viewport", [] {});
@@ -582,9 +595,13 @@ UndoHistory *AmethystLayer::activeWorkspaceUndoHistory() const
 
 void AmethystLayer::updateFramerateLimit()
 {
-    const uint32_t limit = m_config.getBool(EDITOR_CONFIG_LIMIT_FRAMERATE_TO_MONITOR)
-                               ? m_monitorRefreshRate
-                               : static_cast<uint32_t>(m_config.getInt(EDITOR_CONFIG_FRAMERATE_LIMIT));
+    const int64_t mode = m_config.getInt(EDITOR_CONFIG_FRAMERATE_LIMIT_MODE);
+    uint32_t limit = m_monitorRefreshRate;
+    if (mode == FRAMERATE_LIMIT_CUSTOM) {
+        limit = static_cast<uint32_t>(m_config.getInt(EDITOR_CONFIG_FRAMERATE_LIMIT));
+    } else if (mode == FRAMERATE_LIMIT_NONE) {
+        limit = 0;
+    }
     Rapture::Application::getInstance().setFramerateLimit(limit);
 }
 

@@ -44,14 +44,29 @@ void Workspace::makeSceneEditable(Rapture::SceneObject &contentRoot)
     RP_ASSERT(m_context.scene != nullptr, "a workspace can only author the scene it has");
     RP_ASSERT(m_editedScene == nullptr, "a workspace's scene is made editable once");
 
-    const UndoHistoryLimits limits = {
+    m_editedScene = std::make_unique<EditedScene>(*m_context.scene, contentRoot, m_selection, *m_editor.sceneObjectClipboard,
+                                                  undoHistoryLimits());
+    m_context.editedScene = m_editedScene.get();
+    m_context.undoHistory = &m_editedScene->undoHistory();
+}
+
+UndoHistoryLimits Workspace::undoHistoryLimits() const
+{
+    return {
         .maxSteps = static_cast<size_t>(config().getInt(EDITOR_CONFIG_UNDO_STEP_LIMIT)),
         .maxBytes = static_cast<size_t>(config().getInt(EDITOR_CONFIG_UNDO_MEMORY_LIMIT_MB)) * 1024 * 1024,
     };
+}
 
-    m_editedScene = std::make_unique<EditedScene>(*m_context.scene, contentRoot, m_selection, *m_editor.sceneObjectClipboard, limits);
-    m_context.editedScene = m_editedScene.get();
-    m_context.undoHistory = &m_editedScene->undoHistory();
+void Workspace::applyConfig()
+{
+    if (m_context.undoHistory != nullptr) {
+        m_context.undoHistory->setLimits(undoHistoryLimits());
+    }
+    resolveLayout();
+    for (const auto &panel : m_panels) {
+        panel->onConfigChanged();
+    }
 }
 
 void Workspace::setupEditShortcuts()

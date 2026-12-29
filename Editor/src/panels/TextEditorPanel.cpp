@@ -99,7 +99,6 @@ void TextEditorPanel::build(Amethyst::UIScope &scope)
 {
     m_view = m_root->add<CodeView>(m_code);
     m_view->setBaseProperties({.size = Amethyst::UDim2(1.0f, 0.0f, 1.0f, -STATUS_LINE_HEIGHT)});
-    m_view->setIndentWidth(getIndentWidth());
     m_view->getTextArea().interceptKey = [this](const Amethyst::KeyEvent &event) { return onEditorKey(event); };
 
     m_findBar = m_root->add<FindBar>();
@@ -118,6 +117,7 @@ void TextEditorPanel::build(Amethyst::UIScope &scope)
     m_findBar->onCloseRequested = [this]() { closeFindBar(); };
 
     buildStatusLine(scope);
+    refreshIndentation();
 
     m_context.editor->shortcuts->registerShortcut(EDITOR_COMMAND_SAVE, {Rapture::KEY_S, SHORTCUT_MOD_CONTROL}, m_root,
                                                   [this] { save(); });
@@ -173,8 +173,7 @@ void TextEditorPanel::buildStatusLine(Amethyst::UIScope &scope)
                 [this](Amethyst::FrameScope &right) {
                     s_layOutInRow(right.component, STATUS_GAP);
                     m_cursorLabel = s_addStatusText(right, 0);
-                    s_addStatusText(right, 1,
-                                    config().getBool(EDITOR_CONFIG_INDENT_WITH_TABS) ? "Tabs" : "Spaces: " + std::to_string(getIndentWidth()));
+                    m_indentationLabel = s_addStatusText(right, 1);
                     m_lineEndingLabel = s_addStatusText(right, 2);
                     s_addStatusText(right, 3, "Lua");
                 });
@@ -301,6 +300,19 @@ bool TextEditorPanel::onEditorKey(const Amethyst::KeyEvent &event)
 uint32_t TextEditorPanel::getIndentWidth() const
 {
     return static_cast<uint32_t>(std::max<int64_t>(1, config().getInt(EDITOR_CONFIG_INDENT_WIDTH)));
+}
+
+void TextEditorPanel::refreshIndentation()
+{
+    m_view->setIndentWidth(getIndentWidth());
+    m_indentationLabel->setText(config().getBool(EDITOR_CONFIG_INDENT_WITH_TABS) ? "Tabs" : "Spaces: " + std::to_string(getIndentWidth()));
+}
+
+void TextEditorPanel::onConfigChanged()
+{
+    if (m_view != nullptr) {
+        refreshIndentation();
+    }
 }
 
 void TextEditorPanel::insertIndent()

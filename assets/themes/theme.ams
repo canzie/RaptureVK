@@ -635,12 +635,12 @@ text-area {
     corner-radius: 6px;
 }
 
-.add-component-title-bar {
+.window-title-bar {
     background-color: @bg-header;
     corner-radius: 6px 6px 0px 0px;
 }
 
-.add-component-title {
+.window-title {
     background-transparency: 1.0;
     font-family: "Roboto Bold";
     font-size: 13px;
@@ -648,21 +648,21 @@ text-area {
     text-y-alignment: center;
 }
 
-.add-component-target {
+.window-subtitle {
     background-transparency: 1.0;
     font-size: 12px;
     text-color: @text-3;
     text-y-alignment: center;
 }
 
-.add-component-close {
+.window-close {
     background-color: @bg-buttons;
     background-transparency: 1.0;
     image-color: @text-3;
     corner-radius: 4px;
 }
 
-.add-component-close:hover {
+.window-close:hover {
     background-transparency: 0.0;
     image-color: @text-1;
 }
@@ -2037,4 +2037,114 @@ radio-button:active {
     text-color: @text-3;
     text-x-alignment: left;
     text-y-alignment: center;
+}
+
+.settings-window {
+    background-color: @bg-panel;
+    border-pixel-size: 1px;
+    border-color: @border-4;
+    corner-radius: 6px;
+}
+
+.settings-sidebar {
+    background-color: @bg-frame;
+    corner-radius: 0px 0px 0px 6px;
+}
+
+.settings-category {
+    background-color: @row-hover;
+    background-transparency: 1.0;
+    text-color: @text-2;
+    image-color: @text-2;
+    font-size: 13px;
+    corner-radius: 4px;
+}
+
+.settings-category:hover {
+    background-transparency: 0.0;
+    text-color: @text-1;
+    image-color: @text-1;
+}
+
+.settings-category:active {
+    background-color: @selection;
+    background-transparency: 0.0;
+    text-color: @text-1;
+    image-color: @text-1;
+}
+
+.settings-page {
+    background-transparency: 1.0;
+}
+
+.settings-category-title {
+    background-transparency: 1.0;
+    text-color: @text-1;
+    font-family: "Roboto Bold";
+    font-size: 18px;
+    text-x-alignment: left;
+    text-y-alignment: top;
+}
+
+.settings-group-title {
+    background-transparency: 1.0;
+    text-color: @text-2;
+    font-family: "Roboto Bold";
+    font-size: 13px;
+    text-x-alignment: left;
+    text-y-alignment: center;
+}
+
+.settings-group-line {
+    background-color: @border-4;
+}
+
+.settings-row-line {
+    background-color: @border-3;
+}
+
+.settings-name {
+    background-transparency: 1.0;
+    text-color: @text-1;
+    font-size: 13px;
+    text-x-alignment: left;
+    text-y-alignment: center;
+}
+
+.settings-name:disabled {
+    text-color: @text-4;
+}
+
+.settings-description {
+    background-transparency: 1.0;
+    text-color: @text-3;
+    font-size: 12px;
+    text-x-alignment: left;
+    text-y-alignment: center;
+}
+
+.settings-description:disabled {
+    text-color: @text-4;
+}
+
+.settings-unit {
+    background-transparency: 1.0;
+    text-color: @text-3;
+    font-size: 12px;
+    text-x-alignment: right;
+    text-y-alignment: center;
+}
+
+.settings-unit:disabled {
+    text-color: @text-4;
+}
+
+.settings-field:disabled {
+    background-color: @bg-frame;
+    text-color: @text-4;
+}
+
+.settings-footer {
+    background-color: @bg-frame;
+    corner-radius: 0px 0px 6px 0px;
 }

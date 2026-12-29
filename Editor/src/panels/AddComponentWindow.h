@@ -16,6 +16,7 @@ struct TypeInfo;
 } // namespace Rapture
 
 class SearchField;
+class WindowTitleBar;
 
 /**
  * @brief The window a scene component is picked from and attached to one scene object
@@ -76,8 +77,7 @@ class AddComponentWindow {
 
   private:
     Amethyst::Popup *m_window = nullptr;
-    Amethyst::Frame *m_titleBar = nullptr;
-    Amethyst::TextLabel *m_targetLabel = nullptr;
+    WindowTitleBar *m_titleBar = nullptr;
     SearchField *m_search = nullptr;
     Amethyst::Frame *m_rows = nullptr;
     Amethyst::EventConnection m_windowDestroyConn;

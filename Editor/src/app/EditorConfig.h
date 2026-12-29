@@ -19,6 +19,16 @@ enum ConfigValueType {
     CONFIG_VALUE_COUNT
 };
 
+/**
+ * @brief What decides how many frames the editor runs each second
+ */
+enum FramerateLimitMode {
+    FRAMERATE_LIMIT_MONITOR,
+    FRAMERATE_LIMIT_CUSTOM,
+    FRAMERATE_LIMIT_NONE,
+    FRAMERATE_LIMIT_COUNT
+};
+
 using ConfigValue = std::variant<double, int64_t, bool>;
 
 enum EditorConfigKey {
@@ -46,8 +56,8 @@ enum EditorConfigKey {
     EDITOR_CONFIG_INDENT_WITH_TABS,
     EDITOR_CONFIG_INDENT_WIDTH,
 
-    EDITOR_CONFIG_LIMIT_FRAMERATE_TO_MONITOR,
-    /// What applies when the monitor does not set the limit, 0 for none
+    /// Holds a FramerateLimitMode
+    EDITOR_CONFIG_FRAMERATE_LIMIT_MODE,
     EDITOR_CONFIG_FRAMERATE_LIMIT,
 
     EDITOR_CONFIG_COUNT
@@ -88,8 +98,8 @@ constexpr std::array<EditorConfigEntry, EDITOR_CONFIG_COUNT> EDITOR_CONFIG_TABLE
     {"indentWithTabs", CONFIG_VALUE_BOOL, false},
     {"indentWidth", CONFIG_VALUE_INT, static_cast<int64_t>(4)},
 
-    {"limitFramerateToMonitor", CONFIG_VALUE_BOOL, true},
-    {"framerateLimit", CONFIG_VALUE_INT, static_cast<int64_t>(0)},
+    {"framerateLimitMode", CONFIG_VALUE_INT, static_cast<int64_t>(FRAMERATE_LIMIT_MONITOR)},
+    {"framerateLimit", CONFIG_VALUE_INT, static_cast<int64_t>(60)},
 }};
 
 /**
@@ -131,6 +141,13 @@ class EditorConfig {
      * @return The value
      */
     bool getBool(EditorConfigKey key) const;
+
+    /**
+     * @brief The value of an entry of any type
+     * @param key The entry to read
+     * @return The value, holding the type the entry declares
+     */
+    const ConfigValue &getValue(EditorConfigKey key) const { return m_values[key]; }
 
     /**
      * @brief Replaces an entry's value

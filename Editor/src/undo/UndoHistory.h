@@ -112,6 +112,12 @@ class UndoHistory {
      */
     void setFrozen(bool frozen);
 
+    /**
+     * @brief Changes how much of the past is kept, forgetting the oldest steps that no longer fit
+     * @param limits The limits
+     */
+    void setLimits(UndoHistoryLimits limits);
+
     bool isFrozen() const { return m_frozen; }
 
   public:

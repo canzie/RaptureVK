@@ -31,6 +31,7 @@ class TextEditorPanel : public Panel {
     ~TextEditorPanel() override;
 
     void onUpdate(float dt) override;
+    void onConfigChanged() override;
 
     /**
      * @brief Read a script's Lua file into the editor, replacing whatever it holds.
@@ -83,6 +84,7 @@ class TextEditorPanel : public Panel {
      */
     uint32_t getIndentWidth() const;
     void insertIndent();
+    void refreshIndentation();
 
     void buildStatusLine(Amethyst::UIScope &scope);
 
@@ -139,6 +141,7 @@ class TextEditorPanel : public Panel {
     Amethyst::TextLabel *m_errorLabel = nullptr;
     Amethyst::TextLabel *m_unsavedLabel = nullptr;
     Amethyst::TextLabel *m_cursorLabel = nullptr;
+    Amethyst::TextLabel *m_indentationLabel = nullptr;
     Amethyst::TextLabel *m_lineEndingLabel = nullptr;
 };
 

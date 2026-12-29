@@ -24,6 +24,7 @@ class RenderWindow;
 } // namespace Rapture
 
 class EditorCommands;
+class EditorSettingsWindow;
 class ProjectLauncher;
 class WindowManager;
 class WorkspaceManager;
@@ -67,6 +68,11 @@ class AmethystLayer : public Rapture::Layer {
      * @brief Opens the launcher in its own window, leaving the open project untouched
      */
     void openLauncherWindow();
+
+    /**
+     * @brief Builds the window of the editor's own settings, which reach every open workspace once applied
+     */
+    void setupEditorSettings();
 
     /**
      * @brief Creates a project beside the executable and restarts the editor into it
@@ -142,6 +148,7 @@ class AmethystLayer : public Rapture::Layer {
     std::unique_ptr<ProjectLauncher> m_startupLauncher;
     std::unique_ptr<BottomBar> m_bottomBar;
     std::unique_ptr<EditorCommands> m_commands;
+    std::unique_ptr<EditorSettingsWindow> m_editorSettings;
     Rapture::EventConnection m_activeWorkspaceChangedConn;
 
     Rapture::EventConnection m_mainSwapchainRecreatedConn;
