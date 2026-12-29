@@ -3,6 +3,7 @@
 #include "physics/PhysicsSystem.h"
 #include <rapture/assets/asset_manager/Asset.h>
 #include <rapture/assets/asset_manager/AssetManager.h>
+#include <rapture/core/events/GameEvents.h>
 #include <rapture/core/serialization/SerialDocument.h>
 #include <rapture/core/utils/Log.h>
 #include <rapture/scene/Scene.h>
@@ -86,6 +87,8 @@ void World::play()
         RP_CORE_WARN("'{}' is already being played", m_name);
         return;
     }
+
+    GameEvents::onWorldPlayStarting().publish(*this);
 
     applyGravity();
 

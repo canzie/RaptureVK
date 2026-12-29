@@ -41,7 +41,10 @@
 @property syntax-comment  #737C73
 @property syntax-function #8BA4B0
 
+@property code-match #D8B13A
+
 @property type-folder #EBCB8B
+@property type-script #59BFD9
 @property type-mesh   #F2993F
 @property type-terrain #B88F5C
 
@@ -1859,4 +1862,166 @@ radio-button:active {
 
 .syntax-function {
     text-color: @syntax-function;
+}
+
+.code-view {
+    background-color: @bg-frame;
+    background-transparency: 0.0;
+}
+
+.code-view-text {
+    background-transparency: 1.0;
+    border-pixel-size: 0px;
+    font-family: "IBM Plex Mono";
+    font-size: 13px;
+    line-height: 1.18;
+    text-color: @text-1;
+    selection-color: @selection;
+    cursor-color: @text-1;
+}
+
+.code-view-gutter-line {
+    background-color: @bg-window;
+}
+
+.code-view-line-number {
+    background-transparency: 1.0;
+    font-family: "IBM Plex Mono";
+    font-size: 13px;
+    text-color: @text-4;
+    text-x-alignment: right;
+    text-y-alignment: center;
+}
+
+.code-view-line-number-current {
+    background-transparency: 1.0;
+    font-family: "IBM Plex Mono";
+    font-size: 13px;
+    text-color: @text-2;
+    text-x-alignment: right;
+    text-y-alignment: center;
+}
+
+.code-view-current-line {
+    background-color: @white;
+    background-transparency: 0.965;
+}
+
+.code-view-error-line {
+    background-color: @status-error;
+    background-transparency: 0.9;
+}
+
+.code-view-error-dot {
+    background-color: @status-error;
+    corner-radius: 4px;
+}
+
+.code-view-error-underline {
+    background-color: @status-error;
+}
+
+.code-view-indent-guide {
+    background-color: @checkerboard-light;
+}
+
+.code-view-match {
+    background-color: @code-match;
+    background-transparency: 0.72;
+    corner-radius: 2px;
+}
+
+.code-view-match-current {
+    background-color: @code-match;
+    background-transparency: 0.45;
+    corner-radius: 2px;
+}
+
+.code-status-line {
+    background-color: @bg-panel;
+}
+
+.code-status-border {
+    background-color: @bg-window;
+}
+
+.code-status-text {
+    background-transparency: 1.0;
+    font-size: 12px;
+    text-color: @text-3;
+    text-x-alignment: left;
+    text-y-alignment: center;
+}
+
+.code-popup {
+    background-color: @bg-header;
+    border-pixel-size: 1px;
+    border-color: @border-4;
+    corner-radius: 6px;
+}
+
+.find-bar-count {
+    background-transparency: 1.0;
+    font-size: 12px;
+    text-color: @text-3;
+    text-x-alignment: left;
+    text-y-alignment: center;
+}
+
+.script-error-row {
+    background-transparency: 1.0;
+}
+
+.script-error-row:hover {
+    background-color: @row-hover;
+    background-transparency: 0.0;
+}
+
+.script-error-message {
+    background-transparency: 1.0;
+    font-size: 13px;
+    text-color: @text-1;
+    text-x-alignment: left;
+    text-y-alignment: center;
+}
+
+.scripts-script-icon {
+    image-color: @type-script;
+}
+
+.scripts-empty-folder-icon {
+    image-color: @type-folder;
+    image-transparency: 0.55;
+}
+
+.scripts-name {
+    background-transparency: 1.0;
+    font-size: 13px;
+    text-color: @text-2;
+    text-x-alignment: left;
+    text-y-alignment: center;
+}
+
+.scripts-name-open {
+    background-transparency: 1.0;
+    font-size: 13px;
+    text-color: @text-1;
+    text-x-alignment: left;
+    text-y-alignment: center;
+}
+
+.scripts-name-empty-folder {
+    background-transparency: 1.0;
+    font-size: 13px;
+    text-color: @text-4;
+    text-x-alignment: left;
+    text-y-alignment: center;
+}
+
+.scripts-open-note {
+    background-transparency: 1.0;
+    font-size: 12px;
+    text-color: @text-3;
+    text-x-alignment: left;
+    text-y-alignment: center;
 }

@@ -43,6 +43,9 @@ enum EditorConfigKey {
     EDITOR_CONFIG_UNDO_STEP_LIMIT,
     EDITOR_CONFIG_UNDO_MEMORY_LIMIT_MB,
 
+    EDITOR_CONFIG_INDENT_WITH_TABS,
+    EDITOR_CONFIG_INDENT_WIDTH,
+
     EDITOR_CONFIG_COUNT
 };
 
@@ -77,6 +80,9 @@ constexpr std::array<EditorConfigEntry, EDITOR_CONFIG_COUNT> EDITOR_CONFIG_TABLE
 
     {"undoStepLimit", CONFIG_VALUE_INT, static_cast<int64_t>(200)},
     {"undoMemoryLimitMb", CONFIG_VALUE_INT, static_cast<int64_t>(256)},
+
+    {"indentWithTabs", CONFIG_VALUE_BOOL, false},
+    {"indentWidth", CONFIG_VALUE_INT, static_cast<int64_t>(4)},
 }};
 
 /**

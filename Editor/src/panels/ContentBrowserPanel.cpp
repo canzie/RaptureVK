@@ -1,4 +1,5 @@
 #include "ContentBrowserPanel.h"
+#include "ContentBrowserOperations.h"
 #include "Icons.h"
 #include "context/WindowManager.h"
 #include "context/WorkspaceManager.h"
@@ -19,7 +20,7 @@
 #include <rapture/assets/terrains/Terrain.h>
 #include <rapture/core/ecs/entity_accessor.h>
 #include <rapture/core/utils/Log.h>
-#include <rapture/core/utils/StringFormat.h>
+#include <rapture/core/utils/StringUtils.h>
 #include <rapture/scene/Project.h>
 #include <rapture/scene/World.h>
 #include <rapture/scene/instances/Camera3D.h>
@@ -172,38 +173,11 @@ static void s_createAssetStub(std::string_view what)
     RP_INFO("creating a {} is not wired up yet", what);
 }
 
-// the file name an asset takes from its display name
-static std::string s_assetFileName(std::string_view name)
-{
-    std::string fileName(name);
-    std::replace(fileName.begin(), fileName.end(), ' ', '_');
-    return fileName;
-}
-
 // an authored asset is labelled with the class it holds, every other asset with its type
 static void s_setGuiStateFlag(Amethyst::UIObject &object, uint16_t flag, bool on)
 {
     const uint16_t state = object.getGuiState();
     object.setGuiState(on ? static_cast<uint16_t>(state | flag) : static_cast<uint16_t>(state & ~flag));
-}
-
-static std::string s_uniqueFolderName(const std::filesystem::path &directory)
-{
-    std::string name = "Folder";
-    for (uint32_t suffix = 2; std::filesystem::exists(directory / name); suffix++) {
-        name = "Folder " + std::to_string(suffix);
-    }
-    return name;
-}
-
-static std::string s_uniqueAssetName(const std::filesystem::path &directory, std::string_view baseName, Rapture::AssetType type)
-{
-    std::string extension(Rapture::AssetRegistry::fileExtension(type));
-    std::string name(baseName);
-    for (uint32_t suffix = 2; std::filesystem::exists(directory / (s_assetFileName(name) + extension)); suffix++) {
-        name = std::string(baseName) + " " + std::to_string(suffix);
-    }
-    return name;
 }
 
 static void s_spawnModule(Rapture::AssetHandle handle, Rapture::Scene *scene)
@@ -380,7 +354,7 @@ static AssetTooltipContent s_describeEntryForTooltip(const std::filesystem::dire
     std::error_code sizeEc;
     const uintmax_t bytes = std::filesystem::file_size(entry.path(), sizeEc);
     if (!sizeEc) {
-        content.facts.push_back({.key = "Size on disk", .value = Rapture::StringFormat_bytesToUnitString(bytes), .monospace = false});
+        content.facts.push_back({.key = "Size on disk", .value = Rapture::StringUtils::bytesToUnitString(bytes), .monospace = false});
     }
 
     content.iconClass = "content-browser-card-icon";
@@ -884,19 +858,19 @@ void ContentBrowserPanel::beginCreate(ContentEditKind kind, const Rapture::TypeI
 
     switch (kind) {
     case CONTENT_EDIT_FOLDER:
-        m_edit.initialName = s_uniqueFolderName(m_currentDirectory);
+        m_edit.initialName = ContentBrowserOperations::getUnusedFolderName(m_currentDirectory);
         break;
     case CONTENT_EDIT_MODULE:
-        m_edit.initialName = s_uniqueAssetName(m_currentDirectory, objectClass->name, Rapture::ASSET_MODULE);
+        m_edit.initialName = ContentBrowserOperations::getUnusedAssetName(m_currentDirectory, objectClass->name, Rapture::ASSET_MODULE);
         break;
     case CONTENT_EDIT_SCRIPT:
-        m_edit.initialName = s_uniqueAssetName(m_currentDirectory, "Script", Rapture::ASSET_SCRIPT);
+        m_edit.initialName = ContentBrowserOperations::getUnusedAssetName(m_currentDirectory, "Script", Rapture::ASSET_SCRIPT);
         break;
     case CONTENT_EDIT_BASE_MATERIAL:
-        m_edit.initialName = s_uniqueAssetName(m_currentDirectory, "Base Material", Rapture::ASSET_MATERIAL);
+        m_edit.initialName = ContentBrowserOperations::getUnusedAssetName(m_currentDirectory, "Base Material", Rapture::ASSET_MATERIAL);
         break;
     case CONTENT_EDIT_TERRAIN:
-        m_edit.initialName = s_uniqueAssetName(m_currentDirectory, "Terrain", Rapture::ASSET_TERRAIN);
+        m_edit.initialName = ContentBrowserOperations::getUnusedAssetName(m_currentDirectory, "Terrain", Rapture::ASSET_TERRAIN);
         break;
     default:
         break;
@@ -911,7 +885,7 @@ void ContentBrowserPanel::beginCreateMaterialInstance(Rapture::AssetHandle baseM
     m_edit.kind = CONTENT_EDIT_MATERIAL_INSTANCE;
     m_edit.baseMaterial = baseMaterial;
     const std::string baseName = Rapture::AssetManager::getAssetMetadata(baseMaterial).getName();
-    m_edit.initialName = s_uniqueAssetName(m_currentDirectory, baseName + " Instance", Rapture::ASSET_MATERIAL_INSTANCE);
+    m_edit.initialName = ContentBrowserOperations::getUnusedAssetName(m_currentDirectory, baseName + " Instance", Rapture::ASSET_MATERIAL_INSTANCE);
     refresh();
 }
 
@@ -948,9 +922,7 @@ void ContentBrowserPanel::beginRename(size_t index, const std::filesystem::path 
     m_edit.itemIndex = index;
     m_edit.target = target;
 
-    const Rapture::AssetHandle asset = Rapture::AssetManager::findAssetByPath(target);
-    startEditing(m_contentItemPool[index], asset != Rapture::INVALID_ASSET_HANDLE ? Rapture::AssetManager::getAssetMetadata(asset).getName()
-                                                                                  : target.filename().string());
+    startEditing(m_contentItemPool[index], ContentBrowserOperations::getName(target));
 }
 
 void ContentBrowserPanel::startEditing(ContentItemComponents &item, const std::string &initialName)
@@ -992,7 +964,7 @@ void ContentBrowserPanel::commitEdit()
     if (!name.empty()) {
         switch (edit.kind) {
         case CONTENT_EDIT_FOLDER:
-            createFolder(name);
+            ContentBrowserOperations::createFolder(m_currentDirectory, name);
             break;
         case CONTENT_EDIT_MODULE:
             createModule(*edit.objectClass, name);
@@ -1010,7 +982,7 @@ void ContentBrowserPanel::commitEdit()
             createTerrain(name);
             break;
         case CONTENT_EDIT_RENAME:
-            renameItem(edit.target, name);
+            ContentBrowserOperations::rename(edit.target, name);
             break;
         default:
             break;
@@ -1094,43 +1066,6 @@ void ContentBrowserPanel::createTerrain(std::string_view name)
     if (!Rapture::AssetManager::importAsset(std::move(request))) {
         RP_ERROR("Could not create a terrain named '{}' in '{}'", name, m_currentDirectory.string());
     }
-}
-
-void ContentBrowserPanel::createFolder(std::string_view name)
-{
-    std::error_code ec;
-    std::filesystem::create_directory(m_currentDirectory / name, ec);
-    if (ec) {
-        RP_ERROR("Could not create '{}': {}", name, ec.message());
-    }
-}
-
-void ContentBrowserPanel::renameItem(const std::filesystem::path &target, std::string_view name)
-{
-    const Rapture::AssetHandle asset = Rapture::AssetManager::findAssetByPath(target);
-    if (asset != Rapture::INVALID_ASSET_HANDLE) {
-        Rapture::AssetManager::renameAsset(asset, name);
-        return;
-    }
-
-    std::filesystem::path renamed = target.parent_path() / name;
-    if (renamed == target) {
-        return;
-    }
-
-    if (std::filesystem::exists(renamed)) {
-        RP_ERROR("'{}' already exists", renamed.filename().string());
-        return;
-    }
-
-    std::error_code ec;
-    std::filesystem::rename(target, renamed, ec);
-    if (ec) {
-        RP_ERROR("Could not rename '{}': {}", target.filename().string(), ec.message());
-        return;
-    }
-
-    Rapture::AssetManager::registerAssetDirectory(renamed);
 }
 
 void ContentBrowserPanel::showContextMenu(Amethyst::vec2 pos, std::vector<std::unique_ptr<Amethyst::ContextMenu::ItemData>> items)

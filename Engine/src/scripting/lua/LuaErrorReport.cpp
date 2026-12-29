@@ -12,13 +12,7 @@ namespace Rapture::scripting {
 
 static constexpr size_t MAX_CALL_FRAMES = 32;
 
-/**
- * @brief Cuts the "Door:12: " Lua puts in front of an error
- * @param text The error, left without the prefix
- * @param sourceName The script the prefix has to name
- * @return The line, or empty if the error does not start with one
- */
-static std::optional<uint32_t> s_takeLinePrefix(std::string &text, std::string_view sourceName)
+std::optional<uint32_t> takeLuaLinePrefix(std::string &text, std::string_view sourceName)
 {
     if (!text.starts_with(sourceName) || text.size() <= sourceName.size() || text[sourceName.size()] != ':') {
         return std::nullopt;
@@ -100,7 +94,7 @@ void reportScriptError(const LuaScriptIdentity &identity, std::string text, cons
     }
 
     MessageLocation location = identity.location();
-    if (std::optional<uint32_t> line = s_takeLinePrefix(text, identity.sourceName)) {
+    if (std::optional<uint32_t> line = takeLuaLinePrefix(text, identity.sourceName)) {
         location = identity.locationOf(*line);
     } else if (!frames.empty()) {
         location = frames.front().location;

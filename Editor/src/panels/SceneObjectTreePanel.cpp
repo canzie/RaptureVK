@@ -7,6 +7,7 @@
 #include "ui/AssetVisuals.h"
 #include "ui/controls/SearchField.h"
 #include "ui/menus/ContextMenuItems.h"
+#include <rapture/core/utils/StringUtils.h>
 #include <rapture/core/utils/TracyProfiler.h>
 #include <rapture/core/utils/rp_assert.h>
 #include <rapture/scene/Scene.h>
@@ -18,8 +19,6 @@
 #include <components/text_label.h>
 #include <components/ui_scope.h>
 
-#include <algorithm>
-#include <cctype>
 #include <memory>
 #include <string>
 #include <unordered_set>
@@ -31,16 +30,9 @@ static bool s_showsInOutliner(const Rapture::SceneObject *object)
     return object->visibility().inOutliner;
 }
 
-static std::string s_toLowercase(std::string_view text)
-{
-    std::string lowered(text);
-    std::ranges::transform(lowered, lowered.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    return lowered;
-}
-
 static bool s_subtreeMatchesFilter(const Rapture::SceneObject *object, std::string_view loweredFilter)
 {
-    if (loweredFilter.empty() || s_toLowercase(object->name()).find(loweredFilter) != std::string::npos) {
+    if (loweredFilter.empty() || Rapture::StringUtils::toLowercase(object->name()).find(loweredFilter) != std::string::npos) {
         return true;
     }
     for (const auto &child : object->children()) {
@@ -117,7 +109,7 @@ void SceneObjectTreePanel::setupSearchField(Amethyst::UIScope &scope)
         .size = Amethyst::UDim2(1.0f, -2.0f * SEARCH_FIELD_MARGIN, 0.0f, SEARCH_FIELD_HEIGHT),
     });
     searchField->setOnTextChanged([this](const std::string &text) {
-        m_loweredFilter = s_toLowercase(text);
+        m_loweredFilter = Rapture::StringUtils::toLowercase(text);
         m_pendingRefresh = true;
     });
 }

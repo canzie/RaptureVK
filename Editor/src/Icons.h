@@ -37,6 +37,10 @@ inline constexpr const char *SVG_GRIP = ICON_SVG("<g fill=\"#ffffff\" stroke=\"n
 
 inline constexpr const char *SVG_CHECK = ICON_SVG("<path d=\"M3 8.5l3 3 7-7\"/>");
 
+inline constexpr const char *SVG_EXCLAMATION_CIRCLE = ICON_SVG("<circle cx=\"8\" cy=\"8\" r=\"6\"/>"
+                                                               "<path d=\"M8 4.8v3.8\"/>"
+                                                               "<circle cx=\"8\" cy=\"11\" r=\"0.8\" fill=\"#ffffff\" stroke=\"none\"/>");
+
 inline constexpr const char *SVG_LINK = ICON_SVG("<path d=\"M9 7l-2 2\"/>"
                                                  "<path d=\"M6.5 5L8 3.5a2.1 2.1 0 113 3L9.5 8\"/>"
                                                  "<path d=\"M9.5 11L8 12.5a2.1 2.1 0 11-3-3L6.5 8\"/>");

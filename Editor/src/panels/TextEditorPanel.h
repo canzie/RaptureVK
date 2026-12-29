@@ -4,32 +4,32 @@
 #include "panels/Panel.h"
 #include "text/LuaHighlightedText.h"
 #include "text/TextBuffer.h"
+#include "ui/code/CodeView.h"
 
 #include <amethyst/Amethyst.h>
-#include <components/text_area.h>
 
 #include <rapture/assets/asset_manager/AssetCommon.h>
 
+#include <cstddef>
 #include <cstdint>
 #include <filesystem>
+#include <functional>
+#include <string>
+#include <string_view>
+#include <vector>
+
+class FindBar;
 
 /**
- * @brief Edits one text file, held in a TextBuffer and shown through a TextArea.
+ * @brief Edits the Lua of one script
  */
 class TextEditorPanel : public Panel {
   public:
     std::string_view typeName() const override { return "TextEditorPanel"; }
-    explicit TextEditorPanel(const WorkspaceContext &context, std::string title = "Text Editor");
+    TextEditorPanel(const WorkspaceContext &context, std::string title);
     ~TextEditorPanel() override;
 
     void onUpdate(float dt) override;
-
-    /**
-     * @brief Read a file into the editor, replacing whatever it holds.
-     * @param path File to read
-     * @return Whether the file could be read
-     */
-    bool openFile(const std::filesystem::path &path);
 
     /**
      * @brief Read a script's Lua file into the editor, replacing whatever it holds.
@@ -37,6 +37,8 @@ class TextEditorPanel : public Panel {
      * @return Whether the Lua file could be read
      */
     bool openScript(Rapture::AssetHandle handle);
+
+    Rapture::AssetHandle getScript() const { return m_script; }
 
     /**
      * @brief Puts the cursor at the start of a line and brings the line into view.
@@ -51,7 +53,7 @@ class TextEditorPanel : public Panel {
     bool save();
 
     /**
-     * @brief The file being edited, which for a script is wherever its Lua file is now
+     * @brief The Lua file being edited, wherever it is now
      */
     std::filesystem::path getPath() const;
 
@@ -60,36 +62,82 @@ class TextEditorPanel : public Panel {
      */
     bool isModified() const { return m_buffer.revision() != m_savedRevision; }
 
+    /**
+     * @brief Marks the lines something is wrong with
+     * @param errors What is wrong, replacing those marked before
+     */
+    void setErrors(std::vector<CodeError> errors);
+
+  public:
+    /// Called with the contents once they were written to the file
+    std::function<void(std::string_view)> onSaved;
+
   protected:
     void build(Amethyst::UIScope &scope) override;
+    void onRootDestroyed() override;
 
   private:
-    void buildToolbar(Amethyst::UIScope &scope);
-    void refreshStatus();
+    /**
+     * @brief How many columns the settings move a line in by, at least 1
+     */
+    uint32_t getIndentWidth() const;
+    void insertIndent();
+
+    void buildStatusLine(Amethyst::UIScope &scope);
 
     /**
-     * @brief Points the editor at the open text, highlighted if it is a Lua file
+     * @brief Handles the keys the text area does not know what to do with here
+     * @param event The key
+     * @return Whether it was handled
      */
-    void showOpenText();
+    bool onEditorKey(const Amethyst::KeyEvent &event);
 
     /**
-     * @brief Shows text in the editor as the whole of what is open, with the cursor back at the top
-     * @param text The text to show
+     * @brief Works out again what depends on the text
      */
-    void loadText(const std::string &text);
+    void refreshAfterEdit();
+    void refreshStatusLine();
+
+    void openFindBar();
+    void closeFindBar();
+
+    /**
+     * @brief Looks for the searched text again
+     */
+    void findMatches();
+
+    /**
+     * @brief Goes to the first match at or behind the cursor
+     */
+    void showMatchFromCursor();
+
+    /**
+     * @brief Goes to a match a number of matches further, going around at the ends
+     * @param count How many matches further, negative to go back
+     */
+    void stepToMatch(int64_t count);
 
   private:
     TextBuffer m_buffer;
-    LuaHighlightedText m_highlightedLua{m_buffer};
-    std::filesystem::path m_path;
+    LuaHighlightedText m_code{m_buffer};
     Rapture::AssetHandle m_script = Rapture::INVALID_ASSET_HANDLE;
     uint64_t m_savedRevision = 0;
 
-    Amethyst::TextArea *m_editor = nullptr;
-    Amethyst::TextLabel *m_status = nullptr;
+    size_t m_errorCount = 0;
+    uint64_t m_refreshedRevision = UINT64_MAX;
 
-    Amethyst::TextPosition m_shownCursor{UINT64_MAX, UINT64_MAX};
-    uint64_t m_shownRevision = UINT64_MAX;
+    CodeView *m_view = nullptr;
+
+    FindBar *m_findBar = nullptr;
+    bool m_isFindBarOpen = false;
+    std::vector<Amethyst::TextRange> m_matches;
+    size_t m_currentMatch = 0;
+
+    Amethyst::Frame *m_errorDot = nullptr;
+    Amethyst::TextLabel *m_errorLabel = nullptr;
+    Amethyst::TextLabel *m_unsavedLabel = nullptr;
+    Amethyst::TextLabel *m_cursorLabel = nullptr;
+    Amethyst::TextLabel *m_lineEndingLabel = nullptr;
 };
 
 #endif // RAPTURE__TEXT_EDITOR_PANEL_H

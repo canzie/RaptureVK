@@ -7,6 +7,7 @@ file(GLOB_RECURSE EDITOR_TEST_SOURCES
 set(EDITOR_TEST_UNITS
     ${CMAKE_SOURCE_DIR}/Editor/src/text/TextBuffer.cpp
     ${CMAKE_SOURCE_DIR}/Editor/src/text/LuaHighlightedText.cpp
+    ${CMAKE_SOURCE_DIR}/Editor/src/text/TextSearch.cpp
 )
 
 rapture_add_tests(RaptureEditorTests

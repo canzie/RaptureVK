@@ -118,14 +118,14 @@ A call into Lua that runs longer than a second is stopped with an error at the l
 
 ## The workspace part
 
-The mock is `tools/ui_mock/scripting.html`, described in [[Editor Visual Sweep]]. What is built today is the tab bar, New Script and Save. Suggested order, most useful first:
+The mock is `tools/ui_mock/scripting.html`, described in [[Editor Visual Sweep]]. Everything below except points 1, 4 and 6 is written, see [[Scripting Workspace]]. Suggested order, most useful first:
 
 1. **Outside edits.** An open tab without unsaved edits reloads by itself and keeps its cursor. One with unsaved edits shows that the file changed and offers Reload or Keep mine. Today saving overwrites the outside version without a word.
 2. **Errors.** Output and Problems tabs, the error pinned to its line, a click goes there.
 3. **Scripts panel**, the tree of every script in the project.
 4. **Run by**, the objects running the open script.
 5. **Highlighting and find.**
-6. **Completion, symbols and the minimap.** Completion needs a list of what is bound, which nothing provides yet.
+6. **Completion and symbols**, much later. Completion needs a list of what is bound, which nothing provides yet.
 
 Points 1 and 2 matter whichever editor the Lua is written in. The rest matters only for writing it inside the engine.
 

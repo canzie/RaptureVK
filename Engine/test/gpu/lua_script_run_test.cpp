@@ -2,6 +2,7 @@
 
 #include <rapture/scene/instances/ScriptComponent.h>
 #include <rapture/assets/asset_manager/AssetManager.h>
+#include <rapture/core/events/GameEvents.h>
 #include <rapture/messages/MessageLog.h>
 #include <rapture/scene/Scene.h>
 #include <rapture/scene/World.h>
@@ -94,6 +95,25 @@ TEST_F(LuaScriptRunTest, UpdateFiresOncePerFrameWithTheTimeStep)
 
     EXPECT_FLOAT_EQ(node->position().x, 2.0f);
     EXPECT_FLOAT_EQ(node->position().y, 2.0f * FRAME_DELTA_TIME);
+}
+
+TEST_F(LuaScriptRunTest, PlayIsAnnouncedOnceBeforeAnyScriptRuns)
+{
+    auto *node = root().add<Rapture::Node3D>("Node");
+    addScript(*node, "script.owner.name = 'Ran'");
+
+    int announcedCount = 0;
+    const Rapture::EventSubscription listener =
+        Rapture::GameEvents::onWorldPlayStarting().addListener([&](Rapture::World &world) {
+            EXPECT_EQ(&world, m_world.get());
+            EXPECT_EQ(node->name(), "Node");
+            announcedCount++;
+        });
+
+    m_world->play();
+    EXPECT_EQ(node->name(), "Ran");
+    m_world->play();
+    EXPECT_EQ(announcedCount, 1);
 }
 
 TEST_F(LuaScriptRunTest, OnlyTicksWhileSomethingIsConnectedToUpdate)

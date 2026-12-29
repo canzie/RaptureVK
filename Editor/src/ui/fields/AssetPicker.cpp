@@ -5,6 +5,7 @@
 #include "ui/controls/IconButton.h"
 #include "ui/menus/ContextMenuItems.h"
 #include <rapture/assets/asset_manager/AssetManager.h>
+#include <rapture/core/utils/StringUtils.h>
 
 #include <components/text_label.h>
 
@@ -43,22 +44,14 @@ struct ScoredAsset {
     std::string sortName;
 };
 
-static std::string s_toLower(std::string_view text)
-{
-    std::string lowered(text);
-    std::transform(lowered.begin(), lowered.end(), lowered.begin(),
-                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    return lowered;
-}
-
 static int32_t s_nameScore(std::string_view name, std::string_view filter)
 {
     if (filter.empty()) {
         return SCORE_EXACT;
     }
 
-    std::string loweredName = s_toLower(name);
-    std::string loweredFilter = s_toLower(filter);
+    std::string loweredName = Rapture::StringUtils::toLowercase(name);
+    std::string loweredFilter = Rapture::StringUtils::toLowercase(filter);
 
     size_t at = loweredName.find(loweredFilter);
     if (at == std::string::npos) {
@@ -100,7 +93,7 @@ static void s_collectType(const AssetQuery &query, Rapture::AssetType type, std:
         if (!s_matches(query, slot.handle, metadata)) {
             continue;
         }
-        scored.push_back({slot.handle, s_nameScore(metadata.name, query.nameFilter), s_toLower(metadata.name)});
+        scored.push_back({slot.handle, s_nameScore(metadata.name, query.nameFilter), Rapture::StringUtils::toLowercase(metadata.name)});
     }
 }
 

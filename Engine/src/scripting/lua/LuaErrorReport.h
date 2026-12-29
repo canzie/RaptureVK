@@ -9,6 +9,7 @@
 #include <cstdint>
 #include <optional>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace Rapture {
@@ -61,6 +62,14 @@ std::vector<LuaCallFrame> getLuaCallStack(lua_State *lua);
  * @return The line, or empty if no Lua function is running
  */
 std::optional<uint32_t> getCurrentLuaLine(lua_State *lua);
+
+/**
+ * @brief Cuts the "Door:12: " Lua puts in front of an error
+ * @param text The error, left without the prefix
+ * @param sourceName The script the prefix has to name
+ * @return The line, or empty if the error does not start with one
+ */
+std::optional<uint32_t> takeLuaLinePrefix(std::string &text, std::string_view sourceName);
 
 /**
  * @brief Adds a script's error to the message log

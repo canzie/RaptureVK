@@ -77,6 +77,21 @@ void Panel::moveTo(Amethyst::TabBar *tabBar)
     tabBar->addTab(m_root->parent->removeChild(m_root), iconTabLabel(m_name, m_icon, config()));
 }
 
+void Panel::rename(std::string name)
+{
+    if (m_name == name) {
+        return;
+    }
+
+    m_name = std::move(name);
+    if (m_root == nullptr || m_root->parent == nullptr) {
+        return;
+    }
+    if (auto *tabBar = m_root->parent->as<Amethyst::TabBar>()) {
+        tabBar->setTabLabel(m_root, iconTabLabel(m_name, m_icon, config()));
+    }
+}
+
 void Panel::setContext(const WorkspaceContext &context)
 {
     m_context = context;

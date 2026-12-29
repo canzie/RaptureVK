@@ -102,7 +102,7 @@ Canvas with the image on a checkerboard, channel toggles (R, G, B, A), a mip pic
 A code editor over the project's scripts, not one file:
 
 - Scripts panel: every folder under `content` shows, scripts as the only files. Folders with no scripts below them are dimmed and start collapsed, so a new folder is still reachable. Right click on a folder: New Script, New Folder, Rename, Show in Content Browser. New Script in the hotbar creates in the selected folder. Searching narrows the tree to matching scripts and their folders.
-- Editor: tabs per open script, Lua highlighting, current line, minimap, a status line (problems, line and column, indentation, line endings, language). Find bar, member completion with a doc line, runtime errors pinned to their line.
+- Editor: tabs per open script, Lua highlighting, current line, a status line (problems, line and column, indentation, line endings, language). Find bar, member completion with a doc line, runtime errors pinned to their line.
 - Output and Problems tabs below the editor.
 - Outline panel with collapsible Symbols (locals, functions, connected events) and Run by sections. Run by lists the scene objects running the script, name on the left and class on the right; which world or module one sits in goes in a hover tooltip where it matters.
 

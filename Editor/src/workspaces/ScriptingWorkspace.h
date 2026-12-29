@@ -2,6 +2,7 @@
 #define RAPTURE__SCRIPTING_WORKSPACE_H
 
 #include "Workspace.h"
+#include "scripting/ScriptErrorList.h"
 
 #include <rapture/assets/asset_manager/AssetCommon.h>
 
@@ -9,7 +10,10 @@
 #include <filesystem>
 #include <string_view>
 #include <unordered_map>
+#include <vector>
 
+class ScriptErrorsPanel;
+class ScriptsPanel;
 class TextEditorPanel;
 
 /**
@@ -46,6 +50,8 @@ class ScriptingWorkspace : public Workspace {
 
     static Rapture::AssetHandle createScript(const std::filesystem::path &folder, std::string_view name);
 
+    void onUpdate(float dt) override;
+
   protected:
     void build() override;
     void buildHotbar() override;
@@ -55,12 +61,37 @@ class ScriptingWorkspace : public Workspace {
     void restoreDockLayout() override {}
 
   private:
-    void createAndOpenScript();
+    void setupScriptsPanel();
+
+    /**
+     * @brief Creates a script and opens it
+     * @param folder The folder it goes in
+     * @return The script, INVALID_ASSET_HANDLE if it could not be created
+     */
+    Rapture::AssetHandle createAndOpenScript(const std::filesystem::path &folder);
     TextEditorPanel *shownEditor() const;
     void closeScript(Amethyst::Instance *content);
+    void saveAllScripts();
+    void showOpenScripts();
+
+    /**
+     * @brief Gives the tabs the names their scripts have now
+     */
+    void renameEditorTabs();
+
+    /**
+     * @brief Shows what is wrong with the scripts everywhere it is shown, if that changed
+     */
+    void showErrors();
 
   private:
     Amethyst::TabBar *m_editorTabBar = nullptr;
+    ScriptsPanel *m_scriptsPanel = nullptr;
+    ScriptErrorsPanel *m_scriptErrorsPanel = nullptr;
+
+    ScriptErrorList m_scriptErrors;
+    uint64_t m_shownErrorsRevision = UINT64_MAX;
+
     std::unordered_map<Rapture::AssetHandle, TextEditorPanel *> m_openScripts;
 };
 

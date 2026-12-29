@@ -8,6 +8,7 @@
 #include "ui/controls/IconLabelButton.h"
 #include "ui/controls/SearchField.h"
 #include "ui/menus/ContextMenuItems.h"
+#include <rapture/core/utils/StringUtils.h>
 #include <rapture/core/utils/TracyProfiler.h>
 #include <rapture/assets/asset_manager/AssetManager.h>
 #include <rapture/core/utils/rp_assert.h>
@@ -27,8 +28,6 @@
 #include <components/text_input.h>
 #include <components/text_label.h>
 #include <components/ui_scope.h>
-#include <algorithm>
-#include <cctype>
 #include <memory>
 #include <unordered_set>
 
@@ -71,16 +70,9 @@ static Rapture::AssetHandle s_assetWithFileBehindObject(const Rapture::SceneObje
     return handle;
 }
 
-static std::string s_toLowercase(std::string_view text)
-{
-    std::string lowered(text);
-    std::ranges::transform(lowered, lowered.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    return lowered;
-}
-
 static bool s_subtreeMatchesFilter(const Rapture::SceneObject *object, std::string_view loweredFilter)
 {
-    if (loweredFilter.empty() || s_toLowercase(object->name()).find(loweredFilter) != std::string::npos) {
+    if (loweredFilter.empty() || Rapture::StringUtils::toLowercase(object->name()).find(loweredFilter) != std::string::npos) {
         return true;
     }
     for (const auto &child : object->children()) {
@@ -154,7 +146,7 @@ void OutlinerPanel::setupSearchBar(Amethyst::UIScope &scope)
             searchField->setBaseProperties({.layoutOrder = 0, .size = Amethyst::UDim2::fromScale(0.0f, 1.0f)});
             searchField->addExtension<Amethyst::UIFlexItem>();
             searchField->setOnTextChanged([this](const std::string &text) {
-                m_loweredFilter = s_toLowercase(text);
+                m_loweredFilter = Rapture::StringUtils::toLowercase(text);
                 m_pendingRefresh = true;
             });
 

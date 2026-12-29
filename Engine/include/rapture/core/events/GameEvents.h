@@ -13,6 +13,7 @@ using SceneDeactivatedEvent = EventBus<EventDelivery::IMMEDIATE, Scene &>;
 // World events
 using WorldTransitionRequestedEvent = EventBus<EventDelivery::IMMEDIATE, std::string>;
 using WorldActivatedEvent = EventBus<EventDelivery::IMMEDIATE, World *>;
+using WorldPlayStartingEvent = EventBus<EventDelivery::IMMEDIATE, World &>;
 
 // Layer communication events
 using LayerCommunicationEvent = EventBus<EventDelivery::IMMEDIATE, std::string, std::string>;
@@ -49,6 +50,15 @@ inline WorldTransitionRequestedEvent &onWorldTransitionRequested()
 inline WorldActivatedEvent &onWorldActivated()
 {
     static WorldActivatedEvent event;
+    return event;
+}
+
+/**
+ * @brief A world is about to be played, before anything in it runs
+ */
+inline WorldPlayStartingEvent &onWorldPlayStarting()
+{
+    static WorldPlayStartingEvent event;
     return event;
 }
 

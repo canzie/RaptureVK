@@ -70,6 +70,12 @@ class Panel {
     std::string_view name() const { return m_name; }
 
     /**
+     * @brief Changes what this panel's tab reads
+     * @param name The panel's name
+     */
+    void rename(std::string name);
+
+    /**
      * @brief The class this panel is, which a command can find it by
      */
     virtual std::string_view typeName() const = 0;

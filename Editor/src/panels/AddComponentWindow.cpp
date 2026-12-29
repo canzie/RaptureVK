@@ -5,6 +5,7 @@
 #include "ui/controls/IconButton.h"
 #include "ui/controls/SearchField.h"
 
+#include <rapture/core/utils/StringUtils.h>
 #include <rapture/scene/instances/InstanceRegistry.h>
 #include <rapture/scene/instances/PhysicsBody3D.h>
 #include <rapture/scene/instances/SceneObject.h>
@@ -56,13 +57,6 @@ static constexpr std::string_view UNAVAILABLE_SUFFIX = "-unavailable";
 static constexpr std::string_view EXPAND_BUTTON_CLASS = "add-component-expand";
 static constexpr std::string_view DETAILS_CLASS = "add-component-details";
 static constexpr std::string_view DETAILS_LINE_CLASS = "add-component-details-line";
-
-static std::string s_toLowercase(std::string_view text)
-{
-    std::string lowered(text);
-    std::ranges::transform(lowered, lowered.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    return lowered;
-}
 
 static bool s_hasComponentOfClass(const Rapture::SceneObject &object, const Rapture::TypeInfo &type)
 {
@@ -261,14 +255,14 @@ void AddComponentWindow::fillRows(std::string_view search)
         previous.push_back(m_rows->removeChild(m_rows->getChildren().back().get()));
     }
 
-    m_loweredSearch = s_toLowercase(search);
+    m_loweredSearch = Rapture::StringUtils::toLowercase(search);
 
     uint32_t order = 0;
     Amethyst::UIScope rows(*m_rows);
     for (const Rapture::TypeInfo *type : Rapture::InstanceRegistry::componentClasses()) {
         const SceneComponentDescription *description = SceneComponent_describeClass(type->name);
         const std::string_view name = description != nullptr ? description->name : type->name;
-        if (s_toLowercase(name).find(m_loweredSearch) == std::string::npos) {
+        if (Rapture::StringUtils::toLowercase(name).find(m_loweredSearch) == std::string::npos) {
             continue;
         }
         buildRow(rows, *type, order++);

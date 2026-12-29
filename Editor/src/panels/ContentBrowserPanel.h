@@ -192,8 +192,6 @@ class ContentBrowserPanel : public Panel {
      */
     void commitEdit();
 
-    void createFolder(std::string_view name);
-
     /**
      * @brief Creates a module holding one authored object of a registered class
      * @param type The class the asset's root is
@@ -225,13 +223,6 @@ class ContentBrowserPanel : public Panel {
      * @param name The asset's name
      */
     void createMaterialInstance(Rapture::AssetHandle baseMaterial, std::string_view name);
-
-    /**
-     * @brief Renames an asset or a folder
-     * @param target The asset's file or the folder
-     * @param name The name it takes
-     */
-    void renameItem(const std::filesystem::path &target, std::string_view name);
 
     /**
      * @brief The context menu actions specific to an asset type, before the shared rename/delete items

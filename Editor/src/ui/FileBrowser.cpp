@@ -2,7 +2,7 @@
 #include "Icons.h"
 #include "ui/controls/SearchField.h"
 
-#include <rapture/core/utils/StringFormat.h>
+#include <rapture/core/utils/StringUtils.h>
 
 #include <algorithm>
 #include <cctype>
@@ -69,12 +69,6 @@ static std::string s_formatTime(const std::filesystem::path &path)
     char buf[32];
     std::strftime(buf, sizeof(buf), "%Y-%m-%d %H:%M", &tm);
     return buf;
-}
-
-static std::string s_toLower(std::string s)
-{
-    std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    return s;
 }
 
 FileBrowser::FileBrowser(Amethyst::Instance &parent, FileDialogMode mode, const std::filesystem::path &startDirectory)
@@ -289,7 +283,7 @@ void FileBrowser::setupTopBar()
                 .size = Amethyst::UDim2(0.0f, searchWidth, 0.0f, 28.0f),
             });
             m_searchField->setOnTextChanged([this](const std::string &text) {
-                m_searchText = s_toLower(text);
+                m_searchText = Rapture::StringUtils::toLowercase(text);
                 populate();
             });
         });
@@ -806,11 +800,11 @@ void FileBrowser::populate()
     for (const auto &entry : m_allEntries) {
         const std::string filename = entry.path.filename().string();
 
-        if (!m_searchText.empty() && s_toLower(filename).find(m_searchText) == std::string::npos) {
+        if (!m_searchText.empty() && Rapture::StringUtils::toLowercase(filename).find(m_searchText) == std::string::npos) {
             continue;
         }
         if (!entry.isDir && !m_extensionFilter.empty()) {
-            std::string ext = s_toLower(entry.path.extension().string());
+            std::string ext = Rapture::StringUtils::toLowercase(entry.path.extension().string());
             if (std::find(m_extensionFilter.begin(), m_extensionFilter.end(), ext) == m_extensionFilter.end()) {
                 continue;
             }
@@ -824,7 +818,7 @@ void FileBrowser::populate()
             std::error_code sizeEc;
             uintmax_t bytes = std::filesystem::file_size(entry.path, sizeEc);
             if (!sizeEc) {
-                sizeText = Rapture::StringFormat_bytesToUnitString(bytes);
+                sizeText = Rapture::StringUtils::bytesToUnitString(bytes);
             }
         }
 

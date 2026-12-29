@@ -10,7 +10,7 @@
 #include <components/text_button.h>
 #include <components/text_label.h>
 
-#include <rapture/core/utils/StringFormat.h>
+#include <rapture/core/utils/StringUtils.h>
 #include <rapture/core/utils/TracyProfiler.h>
 #include <rapture/input/Input.h>
 #include <rapture/input/InputCodes.h>
@@ -286,7 +286,7 @@ void OutputPanel::showMessagesInView()
 void OutputPanel::showMessage(MessageRow &row, const Rapture::LoggedMessage &message)
 {
     row.revision = message.revision;
-    row.time->setText(Rapture::StringFormat_timeOfDay(message.lastTime));
+    row.time->setText(Rapture::StringUtils::timeOfDayToString(message.lastTime));
     row.repeatCount->setText("(x" + std::to_string(message.count) + ")");
     row.repeatCount->setBaseProperties({.visible = message.count > 1});
 
@@ -384,7 +384,7 @@ void OutputPanel::copySelectedMessage() const
         return;
     }
 
-    std::string line = Rapture::StringFormat_timeOfDay(selected->lastTime);
+    std::string line = Rapture::StringUtils::timeOfDayToString(selected->lastTime);
     if (const std::string source = selected->location.describe(); !source.empty()) {
         line += " " + source;
     }
