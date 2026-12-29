@@ -6,6 +6,12 @@
 namespace Rapture::scripting {
 
 /**
+ * @brief Puts wait, spawn and delay into a state
+ * @param lua The state to bind into
+ */
+void registerWaitBindings(sol::state_view lua);
+
+/**
  * @brief Puts Vector3 and Quat into a state
  * @param lua The state to bind into
  */

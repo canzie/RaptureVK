@@ -3,11 +3,13 @@
 
 #include "scripting/lua/LuaErrorReport.h"
 #include "scripting/lua/LuaTimeLimit.h"
+#include "scripting/lua/LuaWaitQueue.h"
 #include <rapture/core/events/EventSignal.h>
 
 #include <sol/sol.hpp>
 
 #include <memory>
+#include <optional>
 #include <unordered_map>
 #include <utility>
 #include <vector>
@@ -55,6 +57,9 @@ struct LuaScriptRun {
     LuaScriptIdentity identity;
     sol::environment environment;
     LuaEventConnectionStore connections;
+    /// The coroutine of the script's body until the body is done
+    lua_State *bodyCoroutine = nullptr;
+    bool hasEnded = false;
 };
 
 /**
@@ -72,7 +77,7 @@ class LuaScriptRunManager {
     LuaScriptRun &beginRun(const ScriptComponent &script, LuaScriptIdentity identity, sol::environment environment);
 
     /**
-     * @brief Ends a script's run, after which nothing it connected is called again
+     * @brief Ends a script's run, after which nothing it connected or left waiting is called again
      * @param script The script, ignored if it has no run
      */
     void endRun(const ScriptComponent &script);
@@ -86,46 +91,63 @@ class LuaScriptRunManager {
     LuaScriptRun *currentRun() const { return m_currentRun; }
 
     /**
+     * @brief The coroutine being run
+     * @return The innermost coroutine this started, or nullptr outside of any call
+     */
+    lua_State *currentCoroutine() const { return m_currentCoroutine; }
+
+    /**
      * @brief Calls a function on behalf of a run, reporting the error if it raises one and ending the run if it hits
      * the time limit
      * @param run The run that whatever the function starts belongs to
-     * @param function The function to call
+     * @param function The function to call, which may wait
      * @param args What to pass to it
-     * @return True if the function returned without an error
      */
     template <typename... Args>
-    bool call(LuaScriptRun &run, const sol::main_protected_function &function, Args &&...args)
+    void call(LuaScriptRun &run, const sol::main_protected_function &function, Args &&...args)
     {
-        if (m_currentRun != nullptr && m_timeLimit.isExceeded()) {
-            return false;
-        }
-
-        LuaScriptRun *caller = enterRun(run);
-
-        bool succeeded = true;
-        {
-            sol::protected_function_result result = function(std::forward<Args>(args)...);
-            if (!result.valid()) {
-                sol::error failure = result;
-                reportScriptError(run.identity, failure.what(), std::exchange(m_errorCallStack, {}));
-                succeeded = false;
-            }
-        }
-        if (!succeeded && m_timeLimit.isExceeded()) {
-            endRun(run);
-        }
-
-        leaveRun(caller);
-        return succeeded;
+        sol::thread coroutine = takeCoroutine(function.lua_state());
+        lua_State *state = coroutine.thread_state();
+        function.push(state);
+        const int argCount = sol::stack::multi_push_reference(state, std::forward<Args>(args)...);
+        resume(run, std::move(coroutine), argCount);
     }
 
-    LuaTimeLimit &timeLimit() { return m_timeLimit; }
+    /**
+     * @brief Calls a script's body, whose run ends if it raises an error
+     * @param run The run of the script
+     * @param body The body
+     */
+    void callBody(LuaScriptRun &run, const sol::main_protected_function &body);
 
     /**
-     * @brief Remembers the functions an error was raised in, before they are left
-     * @param callStack The functions, innermost first
+     * @brief Calls a function for the current run, returning once it is done or waits
+     * @param lua The state holding the function
+     * @param index Where the function is on the stack
      */
-    void setErrorCallStack(std::vector<LuaCallFrame> callStack) { m_errorCallStack = std::move(callStack); }
+    void spawn(lua_State *lua, int index);
+
+    /**
+     * @brief Calls a function for the current run later
+     * @param lua The state holding the function
+     * @param index Where the function is on the stack
+     * @param seconds The play time until then
+     */
+    void delay(lua_State *lua, int index, double seconds);
+
+    /**
+     * @brief Makes the yield that follows a wait
+     * @param seconds The play time until the current coroutine continues
+     */
+    void requestWait(double seconds) { m_requestedWait = seconds; }
+
+    /**
+     * @brief Moves the play time on and continues what is done waiting
+     * @param dt The seconds that passed
+     */
+    void advancePlayTime(double dt);
+
+    LuaTimeLimit &timeLimit() { return m_timeLimit; }
 
   private:
     using RunMap = std::unordered_map<const ScriptComponent *, std::unique_ptr<LuaScriptRun>>;
@@ -146,14 +168,29 @@ class LuaScriptRunManager {
      */
     void leaveRun(LuaScriptRun *caller);
 
+    sol::thread takeCoroutine(lua_State *lua);
+    sol::thread takeCoroutineFor(lua_State *lua, int functionIndex);
+
+    /**
+     * @brief Starts or continues a coroutine and deals with how it stopped
+     * @param run The run it belongs to
+     * @param coroutine The coroutine
+     * @param argCount How many values on its stack are handed to it
+     */
+    void resume(LuaScriptRun &run, sol::thread coroutine, int argCount);
+    void onCoroutineFailed(LuaScriptRun &run, lua_State *coroutine, std::string error);
+
   private:
     RunMap m_runs;
 
     // a script can end its own run, which has to outlive the call it does that in
     std::vector<std::unique_ptr<LuaScriptRun>> m_endedRuns;
     LuaScriptRun *m_currentRun = nullptr;
+    lua_State *m_currentCoroutine = nullptr;
     LuaTimeLimit m_timeLimit;
-    std::vector<LuaCallFrame> m_errorCallStack;
+    LuaWaitQueue m_waitQueue;
+    std::optional<double> m_requestedWait;
+    std::vector<sol::thread> m_idleCoroutines;
 };
 
 } // namespace Rapture::scripting

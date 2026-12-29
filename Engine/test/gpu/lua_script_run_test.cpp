@@ -527,3 +527,201 @@ TEST_F(LuaTimeLimitTest, NothingIsStoppedWithoutALimit)
     EXPECT_GT(std::chrono::steady_clock::now() - start, TIME_LIMIT);
     EXPECT_EQ(node->name(), "Finished");
 }
+
+/**
+ * @brief Scripts that wait, one update being a quarter of a second
+ */
+class LuaWaitTest : public LuaScriptRunTest {
+  protected:
+    void SetUp() override
+    {
+        LuaScriptRunTest::SetUp();
+        m_node = root().add<Rapture::Node3D>("");
+    }
+
+    /**
+     * @brief Plays a script that adds to its owner's name through note
+     */
+    Rapture::ScriptComponent *play(std::string_view source)
+    {
+        auto *component = addScript(*m_node, "local function note(text) script.owner.name = script.owner.name .. text end\n" +
+                                                 std::string(source));
+        m_node->setName("-");
+        m_world->play();
+        return component;
+    }
+
+    std::string notesAfterUpdates(int count)
+    {
+        for (int i = 0; i < count; i++) {
+            update();
+        }
+        return std::string(m_node->name());
+    }
+
+    std::vector<Rapture::LoggedMessage> errorsOf(std::string_view source, int updateCount)
+    {
+        const uint64_t before = Rapture::MessageLog::revision();
+        play(source);
+        notesAfterUpdates(updateCount);
+        return Rapture::MessageLog::messagesSince(before);
+    }
+
+  protected:
+    Rapture::Node3D *m_node = nullptr;
+};
+
+TEST_F(LuaWaitTest, ABodyWaitsAndIsToldForHowLong)
+{
+    play("note('a') local waited = wait(0.4) note(waited == 0.5 and 'b' or 'wrong')");
+    EXPECT_EQ(notesAfterUpdates(1), "-a");
+    EXPECT_EQ(notesAfterUpdates(1), "-ab");
+}
+
+TEST_F(LuaWaitTest, SpawnRunsUntilItsFirstWait)
+{
+    play("spawn(function() note('a') wait(0.25) note('c') end) note('b')");
+    EXPECT_EQ(notesAfterUpdates(0), "-ab");
+    EXPECT_EQ(notesAfterUpdates(1), "-abc");
+}
+
+TEST_F(LuaWaitTest, DelayStartsLaterAndMayWait)
+{
+    play("delay(0.25, function() note('b') wait(0.25) note('c') end) note('a')");
+    EXPECT_EQ(notesAfterUpdates(0), "-a");
+    EXPECT_EQ(notesAfterUpdates(1), "-ab");
+    EXPECT_EQ(notesAfterUpdates(1), "-abc");
+}
+
+TEST_F(LuaWaitTest, WaitWithoutATimeContinuesInTheNextUpdate)
+{
+    play("while true do wait() note('x') end");
+    EXPECT_EQ(notesAfterUpdates(0), "-");
+    EXPECT_EQ(notesAfterUpdates(3), "-xxx");
+}
+
+TEST_F(LuaWaitTest, TheOneDoneFirstContinuesFirst)
+{
+    play("delay(0.2, function() note('c') end) delay(0.1, function() note('a') end) delay(0.1, function() note('b') end)");
+    EXPECT_EQ(notesAfterUpdates(1), "-abc");
+}
+
+TEST_F(LuaWaitTest, EveryCallOfACallbackRunsWhileEarlierOnesWait)
+{
+    play("local count = 0 script.onUpdate:connect(function() count = count + 1 local id = count wait(0.5) note(id) end)");
+    EXPECT_EQ(notesAfterUpdates(5), "-123");
+}
+
+TEST_F(LuaWaitTest, WaitWorksInsidePcall)
+{
+    play("note(pcall(function() wait(0.25) error('x') end) and 'wrong' or 'caught')");
+    EXPECT_EQ(notesAfterUpdates(1), "-caught");
+}
+
+TEST_F(LuaWaitTest, PausingPausesEveryWait)
+{
+    play("wait(0.5) note('a')");
+    update();
+    m_world->pause();
+    EXPECT_EQ(notesAfterUpdates(5), "-");
+    m_world->resume();
+    EXPECT_EQ(notesAfterUpdates(1), "-a");
+}
+
+TEST_F(LuaWaitTest, NothingOfARemovedScriptContinues)
+{
+    auto *component = play("delay(0.25, function() note('x') end) wait(0.25) note('y')");
+    m_node->removeComponent(component);
+    EXPECT_EQ(notesAfterUpdates(3), "-");
+}
+
+TEST_F(LuaWaitTest, AWaitAfterDestroyingItsOwnerNeverContinues)
+{
+    auto *result = root().add<Rapture::Node3D>("Result");
+    play(R"(
+        local result = script.owner.parent:findChild("Result")
+        wait(0.25)
+        script.owner:destroy()
+        wait(0.25)
+        result.name = "Continued"
+    )");
+    for (int i = 0; i < 4; i++) {
+        update();
+    }
+    EXPECT_EQ(result->name(), "Result");
+}
+
+TEST_F(LuaWaitTest, AnErrorAfterAWaitNamesItsLineAndEndsAFailedBody)
+{
+    const auto messages = errorsOf("script.onUpdate:connect(function() note('x') end)\nwait(0.25)\nerror('late')", 3);
+    ASSERT_EQ(messages.size(), 1u);
+    EXPECT_EQ(messages[0].text, "late");
+    const auto *location = std::get_if<Rapture::ScriptLocation>(&messages[0].location.location);
+    ASSERT_NE(location, nullptr);
+    EXPECT_EQ(location->line, 4u);
+    EXPECT_EQ(m_node->name(), "-");
+}
+
+TEST_F(LuaWaitTest, AnErrorInASpawnedFunctionLeavesItsCallerRunning)
+{
+    const auto messages = errorsOf("spawn(function() error('inner') end) note('a')", 0);
+    ASSERT_EQ(messages.size(), 1u);
+    EXPECT_EQ(messages[0].text, "inner");
+    EXPECT_EQ(m_node->name(), "-a");
+}
+
+TEST_F(LuaWaitTest, WaitingWhereItIsNotPossibleIsAnError)
+{
+    auto messages = errorsOf(R"(
+        spawn(function() table.sort({2, 1}, function() wait(1) end) end)
+        spawn(function() coroutine.wrap(function() wait(1) end)() end)
+        spawn(function() coroutine.yield() end)
+        spawn(5)
+    )", 0);
+    ASSERT_EQ(messages.size(), 4u);
+    EXPECT_NE(messages[0].text.find("table.sort"), std::string::npos) << messages[0].text;
+    EXPECT_NE(messages[1].text.find("use spawn"), std::string::npos) << messages[1].text;
+    EXPECT_NE(messages[2].text.find("coroutine.yield"), std::string::npos) << messages[2].text;
+    EXPECT_NE(messages[3].text.find("function expected"), std::string::npos) << messages[3].text;
+}
+
+TEST_F(LuaWaitTest, SpawningWithoutEndIsAnErrorInsteadOfACrash)
+{
+    const auto messages = errorsOf("local function again() spawn(again) end again() note('a')", 1);
+    ASSERT_EQ(messages.size(), 1u);
+    EXPECT_NE(messages[0].text.find("overflow"), std::string::npos) << messages[0].text;
+    EXPECT_EQ(m_node->name(), "-a");
+}
+
+TEST_F(LuaWaitTest, AnErrorWhoseTextFailsIsStillReported)
+{
+    const auto messages = errorsOf("error(setmetatable({}, {__tostring = function() error('no') end}))", 0);
+    ASSERT_EQ(messages.size(), 1u);
+}
+
+TEST_F(LuaWaitTest, ThousandsOfFunctionsWaitAtOnce)
+{
+    play(R"(
+        local done = 0
+        for i = 1, 5000 do
+            spawn(function() wait(i % 4 * 0.25) done = done + 1 if done == 5000 then note('all') end end)
+        end
+    )");
+    EXPECT_EQ(notesAfterUpdates(2), "-");
+    EXPECT_EQ(notesAfterUpdates(2), "-all");
+}
+
+TEST_F(LuaWaitTest, TimeSpentWaitingDoesNotCountToTheLimit)
+{
+    scene().setScriptTimeLimit(std::chrono::duration<double>(0.05));
+    const auto messages = errorsOf("while true do wait() for i = 1, 20000 do end end", 400);
+    EXPECT_TRUE(messages.empty());
+}
+
+TEST_F(LuaWaitTest, AnEndlessLoopAfterAWaitIsStopped)
+{
+    scene().setScriptTimeLimit(std::chrono::duration<double>(0.05));
+    const auto messages = errorsOf("script.onUpdate:connect(function() note('x') end) wait(0.25) while true do end", 3);
+    ASSERT_EQ(messages.size(), 1u);
+    EXPECT_EQ(m_node->name(), "-");
+}

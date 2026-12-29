@@ -42,6 +42,12 @@ class LuaRuntime {
     void endScript(const ScriptComponent &component);
 
     /**
+     * @brief Moves the play time on, which continues the functions that are done waiting
+     * @param dt The seconds that passed
+     */
+    void advancePlayTime(float dt);
+
+    /**
      * @brief Whether a script is being called into right now
      */
     bool isRunningScript() const;

@@ -57,7 +57,6 @@ People are table entries, not scene objects with a script each. An object exists
 
 | Today | Where |
 |---|---|
-| Nothing can wait | no binding for it |
 | An error names the object, not the file | `chunkName` in `LuaRuntime::runScript` |
 | No `require`, so no shared code | not opened in `LuaRuntime` |
 
@@ -80,12 +79,16 @@ It fires in the input phase. `CharacterBody3D` ticks in the pre physics phase, s
 ### Waiting
 
 - `wait(seconds)` pauses the function it is called in and returns how long it really took.
-- `spawn(fn)` starts a function that may wait.
+- `spawn(fn)` starts a function right away and returns once it is done or waits.
 - `delay(seconds, fn)` starts one later.
 
-A script's body may wait as well. A signal's callback may not, it calls `spawn` if it needs to. That keeps the per frame path free of a coroutine per call, and waiting in a callback gives an error that says so.
+Waiting works everywhere, in a script's body and in a signal's callback too. A callback runs for every time its signal fires, also while earlier calls still wait, because only the script knows which calls matter. So a wait in an update has a call waiting for every frame, and something that repeats every few seconds is better off as a loop with a `wait` in it.
 
-Time is play time, so pausing pauses every wait. Waits are resumed once per frame, before the input phase.
+The exceptions are a function given to `table.sort`, `string.gsub` and the like, and one inside the script's own `coroutine.create` or `coroutine.wrap`. Waiting there is an error that says so.
+
+Every call runs in a coroutine, and one that is done without waiting is used again for the next call.
+
+Time is play time, so pausing pauses every wait. Waits are resumed once per frame, before the input phase, the one that was done first going first. An error in a script's body ends its run, also after a wait. An error anywhere else ends only the function it is in.
 
 ### Destroying
 
@@ -116,8 +119,6 @@ An error holds the script, the line, the object running it, the message and the 
 A call into Lua that runs longer than 10 seconds is stopped with an error at the line it was on, and the script does not run again until the next play. The time counts from the call the engine made, so scripts set off by other scripts share it. A single built-in function that takes forever, such as a bad `string.find` pattern, is not stopped.
 
 The check makes Lua take a slower path for every instruction. Measured on 2026-12-29 with an optimized Lua 5.4.8, calculations took 1.2 to 2.4 times as long and string formatting 1.1 times. So a scene has no limit unless one is set. The editor sets it when play starts, which Editor Settings can turn off, and a game running without the editor never pays for it.
-
-Next is a notice with a Stop button while a script is still running, which replaces the automatic stop in the editor.
 
 ## The workspace part
 

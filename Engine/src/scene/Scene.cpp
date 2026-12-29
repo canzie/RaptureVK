@@ -305,6 +305,9 @@ void Scene::runTickPhase(TickPhase phase, float dt)
 void Scene::simulate(float dt)
 {
     m_isSimulating = true;
+    if (m_scriptRuntime != nullptr) {
+        m_scriptRuntime->advancePlayTime(dt);
+    }
     runTickPhase(TICK_INPUT, dt);
     runTickPhase(TICK_PRE_PHYSICS, dt);
     stepPhysics(dt);
