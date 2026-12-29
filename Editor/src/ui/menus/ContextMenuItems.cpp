@@ -27,6 +27,7 @@ static constexpr float ICON_GAP = 10.0f;
 static constexpr float MENU_CHECKBOX_SIZE = 16.0f;
 static constexpr float MENU_RADIO_SIZE = 12.0f;
 static constexpr float SEPARATOR_GAP = 8.0f;
+static constexpr float PLAIN_SEPARATOR_HEIGHT = 9.0f;
 static constexpr float NUMBER_FIELD_WIDTH_SCALE = 0.45f;
 static constexpr std::string_view NUMBER_FIELD_CLASS = "property-input-field";
 static constexpr float ADD_ASSET_ROW_HEIGHT = 44.0f;
@@ -414,6 +415,11 @@ std::unique_ptr<ContextMenu::ItemData> SeparatorMenuItem::create(std::string lab
     item->label = std::move(label);
 
     return item;
+}
+
+float SeparatorMenuItemView::rowHeight(const ContextMenu &owner) const
+{
+    return m_boundItem->as<SeparatorMenuItem>().label.empty() ? PLAIN_SEPARATOR_HEIGHT : owner.itemHeight;
 }
 
 Frame *SeparatorMenuItemView::create(ContextMenu &owner)

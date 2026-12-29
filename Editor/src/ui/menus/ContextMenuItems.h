@@ -176,6 +176,7 @@ class SeparatorMenuItem : public AM::ContextMenu::SeparatorItemData {
 class SeparatorMenuItemView : public AM::ContextMenu::SeparatorItemView {
   public:
     AM::Frame *create(AM::ContextMenu &owner) override;
+    float rowHeight(const AM::ContextMenu &owner) const override;
     void bind(AM::ContextMenu::ItemData &item) override;
 
   private:

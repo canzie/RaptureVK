@@ -19,6 +19,7 @@
 #include <components/ui_scope.h>
 
 #include <algorithm>
+#include <iterator>
 #include <system_error>
 #include <utility>
 
@@ -377,7 +378,6 @@ void ScriptsPanel::onRowClicked(uint32_t row)
     const Entry &entry = m_entries[row];
     if (entry.isFolder()) {
         m_selectedFolder = entry.path;
-        m_tree->toggle(row);
     } else {
         m_selectedFolder.clear();
         onScriptClicked(entry.script);
@@ -398,15 +398,15 @@ void ScriptsPanel::showEntryMenu(uint32_t row, Amethyst::vec2 position)
     }
 
     std::vector<std::unique_ptr<Amethyst::ContextMenu::ItemData>> items;
-    if (entry.isFolder()) {
-        items = buildCreateItems(entry.path);
-        items.push_back(SeparatorMenuItem::create());
-    }
     items.push_back(Amethyst::makeActionItem("Rename", [this, path = entry.path]() { startRenaming(path); }));
+    // TODO: delete the script or folder
+    items.push_back(Amethyst::makeActionItem("Delete", [] {}));
     if (!entry.isFolder()) {
         items.push_back(Amethyst::makeActionItem(
             "Show in Content Browser", [this, script = entry.script]() { m_context.editor->showAssetInContentBrowser(script); }));
     }
+    items.push_back(SeparatorMenuItem::create());
+    std::ranges::move(buildCreateItems(entry.isFolder() ? entry.path : entry.path.parent_path()), std::back_inserter(items));
     openMenu(std::move(items), position);
 }
 
