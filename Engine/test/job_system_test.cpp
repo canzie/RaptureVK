@@ -1,10 +1,13 @@
 #include "core/jobs/Counter.h"
+#include "core/jobs/Fiber.h"
 #include "core/jobs/JobSystem.h"
 
 #include <gtest/gtest.h>
 
+#include <array>
 #include <atomic>
 #include <chrono>
+#include <cstddef>
 #include <cstdint>
 #include <thread>
 
@@ -158,5 +161,51 @@ TEST(JobSystem, BackgroundJobResumesInTheBackgroundPoolAfterWaiting)
 
     ASSERT_TRUE(s_waitUntilFlagIsSet(resumed));
     EXPECT_GT(nicenessAfterWait.load(), 0);
+}
+#endif // __linux__
+
+#ifdef __linux__
+static constexpr uint32_t FIBER_RESUME_COUNT = 8;
+
+namespace Rapture {
+extern "C" void fiber_switch(FiberContext *from, FiberContext *to);
+} // namespace Rapture
+
+static Rapture::FiberContext s_testThreadContext{};
+static Rapture::FiberContext s_testFiberContext{};
+static int64_t s_fiberStackPointerDrift = 0;
+
+static int64_t s_measureStackPointerDriftAcrossSwitch(Rapture::FiberContext &from, Rapture::FiberContext &to)
+{
+    int64_t before = 0;
+    int64_t after = 0;
+    asm volatile("movq %%rsp, %0" : "=r"(before));
+    Rapture::fiber_switch(&from, &to);
+    asm volatile("movq %%rsp, %0" : "=r"(after));
+    return after - before;
+}
+
+static void s_switchBackForever()
+{
+    while (true) {
+        s_fiberStackPointerDrift += s_measureStackPointerDriftAcrossSwitch(s_testFiberContext, s_testThreadContext);
+    }
+}
+
+TEST(Fiber, ResumingKeepsTheStackPointer)
+{
+    alignas(16) static std::array<std::byte, Rapture::FiberPool::FIBER_STACK_SIZE_64_KB> stack;
+
+    // a function expects the stack as a call leaves it, 8 bytes past a 16 byte boundary
+    s_testFiberContext.rsp = stack.data() + stack.size() - 8;
+    s_testFiberContext.rip = reinterpret_cast<void *>(&s_switchBackForever);
+
+    int64_t threadStackPointerDrift = 0;
+    for (uint32_t i = 0; i < FIBER_RESUME_COUNT; ++i) {
+        threadStackPointerDrift += s_measureStackPointerDriftAcrossSwitch(s_testThreadContext, s_testFiberContext);
+    }
+
+    EXPECT_EQ(threadStackPointerDrift, 0);
+    EXPECT_EQ(s_fiberStackPointerDrift, 0);
 }
 #endif // __linux__
