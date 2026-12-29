@@ -92,23 +92,24 @@ void BaseMaterial::setGraph(MaterialGraph graph)
     m_graphCompiled = false;
 }
 
-bool BaseMaterial::compileGraph()
+std::vector<GraphDiagnostic> BaseMaterial::compileGraph()
 {
+    std::vector<GraphDiagnostic> diagnostics;
     SurfaceGraphManager &graphs = MaterialManager::getSurfaceGraphManager();
     if (m_graphId == INVALID_GRAPH_ID) {
-        m_graphId = graphs.registerGraph(m_graph);
+        m_graphId = graphs.registerGraph(m_graph, diagnostics);
         m_graphCompiled = m_graphId != INVALID_GRAPH_ID;
     } else {
-        m_graphCompiled = graphs.updateGraph(m_graphId, m_graph);
+        m_graphCompiled = graphs.updateGraph(m_graphId, m_graph, diagnostics);
     }
     if (!m_graphCompiled) {
-        return false;
+        return diagnostics;
     }
 
     std::vector<CompiledParameter> previousParameters = std::move(m_parameters);
     rebuildParameters();
     MaterialManager::refreshInstancesOfBase(*this, previousParameters);
-    return true;
+    return diagnostics;
 }
 
 const CompiledParameter *BaseMaterial::findParameter(const ParameterId &id) const
@@ -208,12 +209,7 @@ std::unique_ptr<BaseMaterial> BaseMaterial::deserialize(std::span<const uint8_t>
         return nullptr;
     }
 
-    GraphId graphId = MaterialManager::getSurfaceGraphManager().registerGraph(*graph);
-    if (graphId == INVALID_GRAPH_ID) {
-        RP_CORE_WARN("The graph of '{}' does not compile, its instances draw with the default material", name);
-    }
-
-    return std::make_unique<BaseMaterial>(std::move(name), graphId, std::move(*graph));
+    return std::make_unique<BaseMaterial>(std::move(name), INVALID_GRAPH_ID, std::move(*graph));
 }
 
 void MaterialManager::init()
@@ -343,6 +339,22 @@ static void s_addParameterNode(MaterialGraph &graph, uint32_t nodeId, const Para
     graph.nodes.push_back({.id = nodeId, .type = MaterialNode_parameterType(type), .parameterId = parameterId});
 }
 
+/**
+ * @brief Compiles a graph the engine wrote itself, which failing is a bug in the engine
+ */
+static GraphId s_registerEngineGraph(const MaterialGraph &graph)
+{
+    std::vector<GraphDiagnostic> diagnostics;
+    GraphId graphId = MaterialManager::getSurfaceGraphManager().registerGraph(graph, diagnostics);
+    if (graphId == INVALID_GRAPH_ID) {
+        for (const GraphDiagnostic &diagnostic : diagnostics) {
+            RP_CORE_ERROR("Graph '{}' does not compile: {} (node {})", graph.name, diagnostic.message, diagnostic.nodeId);
+        }
+    }
+    RP_ASSERT(graphId != INVALID_GRAPH_ID, "the graph '{}' does not compile", graph.name);
+    return graphId;
+}
+
 static void s_createGltfBaseMaterial()
 {
     AssetManager::importDefaultAsset(ASSET_TEXTURE);
@@ -394,9 +406,8 @@ static void s_createGltfBaseMaterial()
         {21, 0, 2, 0},  {22, 0, 5, 0},  {23, 0, 7, 0},  {24, 0, 13, 0}, {25, 0, 16, 0},
     };
 
-    GraphId graphId = MaterialManager::getSurfaceGraphManager().registerGraph(graph);
+    GraphId graphId = s_registerEngineGraph(graph);
     if (graphId == INVALID_GRAPH_ID) {
-        RP_CORE_ERROR("Failed to compile the glTF base material graph");
         return;
     }
 
@@ -468,9 +479,8 @@ static void s_createGridMaterial()
         {29, 0, 32, 0}, {31, 0, 32, 1}, {28, 0, 32, 2}, {32, 0, 33, 0}, {30, 0, 33, 1}, {25, 0, 33, 2}, {33, 0, 34, 0},
     };
 
-    GraphId graphId = MaterialManager::getSurfaceGraphManager().registerGraph(graph);
+    GraphId graphId = s_registerEngineGraph(graph);
     if (graphId == INVALID_GRAPH_ID) {
-        RP_CORE_ERROR("Failed to compile the grid material graph");
         return;
     }
 
@@ -483,9 +493,8 @@ void MaterialManager::createDefaultMaterials()
     // metallic 0 and ao 1 from the SurfaceData fallbacks
     MaterialGraph graph = s_makeOutputOnlyGraph("Default", GD_SURFACE);
 
-    GraphId graphId = s_surfaceGraphManager->registerGraph(graph);
+    GraphId graphId = s_registerEngineGraph(graph);
     if (graphId == INVALID_GRAPH_ID) {
-        RP_CORE_ERROR("Failed to compile the default material graph");
         return;
     }
 
@@ -540,9 +549,8 @@ Ref<AMaterial> MaterialManager::createMaterialFromDefault(const std::string &nam
     }
     MaterialGraph graph = defaultMaterial->getGraph();
     graph.name = name;
-    GraphId graphId = getSurfaceGraphManager().registerGraph(graph);
+    GraphId graphId = s_registerEngineGraph(graph);
     if (graphId == INVALID_GRAPH_ID) {
-        RP_CORE_ERROR("Failed to compile the graph of new material '{}'", name);
         return {};
     }
     return createMaterial(name, graphId, std::move(graph), std::move(outputFolder));

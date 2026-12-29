@@ -82,6 +82,11 @@ class Asset : public RefCounted {
     bool isValid() const { return status() != AssetStatus::FAILED; }
 
     /**
+     * @brief Called once this has been read from its asset file and knows its handle
+     */
+    virtual void onLoaded() {}
+
+    /**
      * @brief Reads this asset again from the file it was imported from, in place
      *
      * In place, because everything holding a Ref to this goes on holding it. A class that cannot be

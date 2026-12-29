@@ -513,6 +513,7 @@ std::unique_ptr<Asset> AssetManagerEditor::loadFromMetadata(AssetHandle handle, 
         if (std::unique_ptr<Asset> asset = s_deserializeAsset(metadata, payload)) {
             asset->setHandle(handle);
             asset->setStatus(AssetStatus::LOADED);
+            asset->onLoaded();
             return asset;
         }
         RP_CORE_WARN("Failed to load '{}' from its asset file, falling back to the source file", metadata.getName());

@@ -50,7 +50,7 @@ class BaseMaterial {
     std::vector<uint8_t> serialize() const;
 
     /**
-     * @brief Rebuilds a base material from a blob and compiles its graph, keeping a graph that does not compile
+     * @brief Rebuilds a base material from a blob, its graph is not compiled yet
      * @param blob The serialized bytes
      * @return The base material, or nullptr if the blob is invalid
      */
@@ -92,9 +92,9 @@ class BaseMaterial {
      * @brief Compile the authored graph and refresh every live instance of this base
      *
      * On failure the base and its instances keep what compiled last.
-     * @return True if the graph compiled
+     * @return Everything there is to say about the graph, isGraphCompiled tells whether it compiled
      */
-    bool compileGraph();
+    [[nodiscard]] std::vector<GraphDiagnostic> compileGraph();
 
     /**
      * @brief Whether instances draw with the authored graph as it now stands

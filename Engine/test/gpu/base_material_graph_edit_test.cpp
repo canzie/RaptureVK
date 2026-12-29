@@ -8,6 +8,7 @@
 #include <rapture/assets/materials/graph/SurfaceGraphManager.h>
 #include <rapture/assets/textures/ATexture.h>
 #include <rapture/renderer/generators/textures/ProceduralTextures.h>
+#include <rapture/messages/MessageLog.h>
 
 #include <algorithm>
 #include <cstdint>
@@ -37,7 +38,8 @@ class BaseMaterialGraphEdit : public WindowlessGpuTest {
 
     static Rapture::Ref<Rapture::AMaterial> createBase(const std::string &name, Rapture::MaterialGraph graph)
     {
-        Rapture::GraphId graphId = Rapture::MaterialManager::getSurfaceGraphManager().registerGraph(graph);
+        std::vector<Rapture::GraphDiagnostic> diagnostics;
+        Rapture::GraphId graphId = Rapture::MaterialManager::getSurfaceGraphManager().registerGraph(graph, diagnostics);
         EXPECT_NE(graphId, Rapture::INVALID_GRAPH_ID);
         std::filesystem::path folder = std::filesystem::temp_directory_path() / "rapture_base_material_set_graph_test";
         std::filesystem::create_directories(folder);
@@ -60,7 +62,7 @@ TEST_F(BaseMaterialGraphEdit, KeepsAnInstancesOverrideWhenItsParameterMoves)
 
     const uint32_t roughOffsetBefore = base->findParameter("rough")->offset;
     base->setGraph(edited);
-    ASSERT_TRUE(base->compileGraph());
+    ASSERT_TRUE(base.get()->compileGraph());
     ASSERT_NE(base->findParameter("tint"), nullptr);
     EXPECT_NE(base->findParameter("rough")->offset, roughOffsetBefore);
 
@@ -81,7 +83,7 @@ TEST_F(BaseMaterialGraphEdit, DropsAnOverrideWhoseParameterChangedType)
     edited.parameters[0].defaultValue = Rapture::PinValue(glm::vec2(0.75f));
 
     base->setGraph(edited);
-    ASSERT_TRUE(base->compileGraph());
+    ASSERT_TRUE(base.get()->compileGraph());
     EXPECT_EQ(instance.getParameter<glm::vec2>("rough"), glm::vec2(0.75f));
 }
 
@@ -97,7 +99,7 @@ TEST_F(BaseMaterialGraphEdit, KeepsDrawingWithTheLastCompiledGraphWhenTheNewOneF
 
     const Rapture::GraphId graphId = base->getGraphId();
     base->setGraph(broken);
-    EXPECT_FALSE(base->compileGraph());
+    EXPECT_FALSE(base.get()->compileGraph());
     EXPECT_FALSE(base->isGraphCompiled());
     EXPECT_EQ(base->getGraph().outputNodeId, 999u);
     EXPECT_EQ(base->getGraphId(), graphId);
@@ -127,9 +129,32 @@ TEST_F(BaseMaterialGraphEdit, LoadsAGraphThatDoesNotCompileAndCompilesItOnceFixe
     EXPECT_EQ(loaded->getGraph().nodes.size(), broken.nodes.size());
 
     loaded->setGraph(makeRoughnessGraph());
-    EXPECT_TRUE(loaded->compileGraph());
+    EXPECT_FALSE(Rapture::GraphDiagnostic::containsError(loaded->compileGraph()));
+    EXPECT_TRUE(loaded->isGraphCompiled());
     EXPECT_NE(loaded->getGraphId(), Rapture::INVALID_GRAPH_ID);
     EXPECT_NE(loaded->findParameter("rough"), nullptr);
+}
+
+TEST_F(BaseMaterialGraphEdit, ReportsABrokenGraphOnTheAssetOnceItIsLoaded)
+{
+    Rapture::MaterialGraph broken = makeRoughnessGraph();
+    broken.nodes.push_back({.id = 5, .type = Rapture::MNT_PARAMETER_FLOAT, .parameterId = 77});
+    broken.connections = {{5, 0, SINK_ID, SINK_PIN_ROUGHNESS}};
+    const Rapture::BaseMaterial authored("ReportsBroken", Rapture::INVALID_GRAPH_ID, broken);
+
+    Rapture::AMaterial asset(Rapture::BaseMaterial::deserialize(authored.serialize()));
+    asset.setHandle(4242);
+    const uint64_t before = Rapture::MessageLog::revision();
+    asset.onLoaded();
+
+    std::vector<Rapture::LoggedMessage> messages = Rapture::MessageLog::messagesSince(before);
+    ASSERT_EQ(messages.size(), 1u);
+    EXPECT_EQ(messages[0].level, Rapture::MESSAGE_LEVEL_ERROR);
+    EXPECT_EQ(messages[0].location.name, "ReportsBroken");
+    const auto *node = std::get_if<Rapture::GraphNodeLocation>(&messages[0].location.location);
+    ASSERT_NE(node, nullptr);
+    EXPECT_EQ(node->asset, 4242u);
+    EXPECT_EQ(node->nodeId, 5u);
 }
 
 TEST_F(BaseMaterialGraphEdit, KeepsAnInstancesOverridesWhileItsBaseDoesNotCompile)
@@ -161,7 +186,7 @@ TEST_F(BaseMaterialGraphEdit, KeepsAnInstancesOverridesWhileItsBaseDoesNotCompil
     ASSERT_NE(savedAgain, nullptr);
 
     base->setGraph(makeRoughnessGraph());
-    ASSERT_TRUE(base->compileGraph());
+    ASSERT_TRUE(base.get()->compileGraph());
     EXPECT_FLOAT_EQ(loaded->getParameter<float>("rough"), 0.25f);
     EXPECT_FLOAT_EQ(savedAgain->getParameter<float>("rough"), 0.25f);
 }
@@ -210,6 +235,7 @@ TEST_F(BaseMaterialGraphEdit, GeneratesTheTextureOfANoiseNodeAfterLoading)
 
     std::unique_ptr<Rapture::BaseMaterial> loaded = Rapture::BaseMaterial::deserialize(authored.serialize());
     ASSERT_NE(loaded, nullptr);
+    EXPECT_FALSE(Rapture::GraphDiagnostic::containsError(loaded->compileGraph()));
     ASSERT_NE(loaded->getGraphId(), Rapture::INVALID_GRAPH_ID);
 
     const std::vector<Rapture::GraphTextureSlot> slots =

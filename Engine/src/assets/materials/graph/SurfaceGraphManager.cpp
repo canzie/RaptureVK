@@ -16,24 +16,6 @@
 
 namespace Rapture {
 
-static void s_logDiagnostics(std::string_view graphName, const CompileResult &result)
-{
-    for (const auto &diagnostic : result.diagnostics) {
-        std::string where = diagnostic.nodeId == INVALID_GRAPH_NODE_ID ? "" : (" (node " + std::to_string(diagnostic.nodeId) + ")");
-        switch (diagnostic.level) {
-        case GraphDiagnosticLevel::ERROR:
-            RP_CORE_ERROR("Surface graph '{}': {}{}", graphName, diagnostic.message, where);
-            break;
-        case GraphDiagnosticLevel::WARNING:
-            RP_CORE_WARN("Surface graph '{}': {}{}", graphName, diagnostic.message, where);
-            break;
-        case GraphDiagnosticLevel::INFO:
-            RP_CORE_INFO("Surface graph '{}': {}{}", graphName, diagnostic.message, where);
-            break;
-        }
-    }
-}
-
 SurfaceGraphManager::SurfaceGraphManager(MaterialPipelineManager &pipelines) : m_pipelines(pipelines)
 {
     GraphDomainRegistry::registerBuiltins();
@@ -49,7 +31,7 @@ std::vector<Ref<ATexture>> SurfaceGraphManager::generateNoiseTextures(const Mate
         const GraphNode *node = graph.findNode(slot.noiseNodeId);
         NoiseNodeTexture noise(node->type);
         if (!noise.generate(node->settingValues)) {
-            RP_CORE_ERROR("Surface graph '{}' could not generate the noise of node {}", graph.name, node->id);
+            result.diagnostics.push_back({GraphDiagnosticLevel::WARNING, "the noise could not be generated", node->id});
             continue;
         }
         Ref<ATexture> texture = noise.getTexture();
@@ -59,21 +41,21 @@ std::vector<Ref<ATexture>> SurfaceGraphManager::generateNoiseTextures(const Mate
     return textures;
 }
 
-GraphId SurfaceGraphManager::registerGraph(const MaterialGraph &graph)
+GraphId SurfaceGraphManager::registerGraph(const MaterialGraph &graph, std::vector<GraphDiagnostic> &diagnostics)
 {
     CompileResult result = m_compiler.compile(graph);
-    s_logDiagnostics(graph.name, result);
-
     if (!result.success) {
+        diagnostics = std::move(result.diagnostics);
         return INVALID_GRAPH_ID;
     }
     std::vector<Ref<ATexture>> noiseTextures = generateNoiseTextures(graph, result);
+    diagnostics = result.diagnostics;
 
     GraphId graphId = 0;
     {
         std::unique_lock lock(m_mutex);
         if (m_graphs.size() >= MAX_GRAPHS) {
-            RP_CORE_ERROR("Cannot register surface graph '{}', all {} graph ids are taken", graph.name, MAX_GRAPHS);
+            diagnostics.push_back({GraphDiagnosticLevel::ERROR, "there are already " + std::to_string(MAX_GRAPHS) + " material graphs"});
             return INVALID_GRAPH_ID;
         }
         graphId = static_cast<GraphId>(m_graphs.size());
@@ -86,15 +68,15 @@ GraphId SurfaceGraphManager::registerGraph(const MaterialGraph &graph)
     return graphId;
 }
 
-bool SurfaceGraphManager::updateGraph(GraphId graphId, const MaterialGraph &graph)
+bool SurfaceGraphManager::updateGraph(GraphId graphId, const MaterialGraph &graph, std::vector<GraphDiagnostic> &diagnostics)
 {
     CompileResult result = m_compiler.compile(graph);
-    s_logDiagnostics(graph.name, result);
-
     if (!result.success) {
+        diagnostics = std::move(result.diagnostics);
         return false;
     }
     std::vector<Ref<ATexture>> noiseTextures = generateNoiseTextures(graph, result);
+    diagnostics = result.diagnostics;
 
     {
         std::unique_lock lock(m_mutex);

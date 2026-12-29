@@ -41,17 +41,19 @@ class SurfaceGraphManager {
     /**
      * @brief Compile a graph, assign it a graphId and request its pipelines
      * @param graph The authored graph to compile
+     * @param diagnostics Receives everything there is to say about the graph
      * @return The assigned graphId, or INVALID_GRAPH_ID if compilation failed or MAX_GRAPHS graphs are registered
      */
-    GraphId registerGraph(const MaterialGraph &graph);
+    GraphId registerGraph(const MaterialGraph &graph, std::vector<GraphDiagnostic> &diagnostics);
 
     /**
      * @brief Recompile a graph in place under its existing graphId and request its new pipelines
      * @param graphId The graph to replace
      * @param graph The new authored graph
+     * @param diagnostics Receives everything there is to say about the graph
      * @return True if it recompiled successfully
      */
-    bool updateGraph(GraphId graphId, const MaterialGraph &graph);
+    bool updateGraph(GraphId graphId, const MaterialGraph &graph, std::vector<GraphDiagnostic> &diagnostics);
 
     /**
      * @brief How many graphs are registered, every registered graph id is below it

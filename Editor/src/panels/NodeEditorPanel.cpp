@@ -311,10 +311,7 @@ void NodeEditorPanel::compileGraph()
     }
 
     storeGraph();
-    const bool compiled = m_baseMaterial->compileGraph();
-    if (!compiled) {
-        RP_ERROR("Graph compile failed");
-    }
+    const bool compiled = m_baseMaterial.get()->compileGraph();
     m_onCompiled.fire(compiled);
 }
 

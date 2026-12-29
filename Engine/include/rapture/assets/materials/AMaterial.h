@@ -20,6 +20,14 @@ class AMaterial : public Asset {
 
     std::vector<uint8_t> serialize() const override;
 
+    /**
+     * @brief Compiles the authored graph and adds what is wrong with it to the message log
+     * @return True if the graph compiled
+     */
+    bool compileGraph();
+
+    void onLoaded() override;
+
     BaseMaterial &material() { return *m_material; }
     const BaseMaterial &material() const { return *m_material; }
 
