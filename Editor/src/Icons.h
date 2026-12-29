@@ -170,6 +170,10 @@ inline constexpr const char *SVG_SCRIPT =
              "<path d=\"M9.5 2.5V5h3\"/>"
              "<path d=\"M5.5 8h5M5.5 10h4\"/>");
 
+inline constexpr const char *SVG_SCRIPT_PLUS =
+    ICON_SVG("<path d=\"M3.5 2.5h6l3 3V13a.5.5 0 01-.5.5h-8a.5.5 0 01-.5-.5V3a.5.5 0 01.5-.5z\"/>"
+             "<path d=\"M8 7v4M6 9h4\"/>");
+
 inline constexpr const char *SVG_WORLD = ICON_SVG("<circle cx=\"8\" cy=\"8\" r=\"5.75\"/>"
                                                   "<path d=\"M2.25 8h11.5\"/>"
                                                   "<path d=\"M8 2.25a9 9 0 010 11.5a9 9 0 010-11.5z\"/>");

@@ -77,7 +77,8 @@ class ScriptsPanel : public Panel {
         bool isFolder() const { return script == Rapture::INVALID_ASSET_HANDLE; }
     };
 
-    void buildSearchBar();
+    void buildSearchField();
+    void buildButtonRow();
     void buildTree(Amethyst::UIScope &scope);
 
     /**

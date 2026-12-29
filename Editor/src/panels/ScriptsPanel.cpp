@@ -3,6 +3,7 @@
 #include "ContentBrowserOperations.h"
 #include "Icons.h"
 #include "ui/AssetVisuals.h"
+#include "ui/ControlTooltip.h"
 #include "ui/controls/IconButton.h"
 #include "ui/controls/SearchField.h"
 #include "ui/menus/ContextMenuItems.h"
@@ -23,10 +24,11 @@
 
 static constexpr float MARGIN = 8.0f;
 static constexpr float SEARCH_FIELD_HEIGHT = 26.0f;
-static constexpr float ADD_BUTTON_SIZE = 24.0f;
-static constexpr float ADD_BUTTON_ICON_SIZE = 14.0f;
-static constexpr float SEARCH_FIELD_RIGHT = 40.0f;
-static constexpr float TREE_TOP = 40.0f;
+static constexpr float BUTTON_ROW_TOP = 38.0f;
+static constexpr float BUTTON_SIZE = 24.0f;
+static constexpr float BUTTON_ICON_SIZE = 14.0f;
+static constexpr float BUTTON_GAP = 2.0f;
+static constexpr float TREE_TOP = 66.0f;
 static constexpr float ROW_HEIGHT = 26.0f;
 static constexpr float INDENT = 14.0f;
 static constexpr float CHEVRON_SIZE = 12.0f;
@@ -35,7 +37,7 @@ static constexpr float ICON_SIZE = 14.0f;
 static constexpr float ICON_GAP = 6.0f;
 static constexpr float OPEN_NOTE_RIGHT = 10.0f;
 
-static constexpr std::string_view ADD_BUTTON_CLASS = "content-browser-nav-button";
+static constexpr std::string_view BUTTON_CLASS = "content-browser-nav-button";
 static constexpr std::string_view FOLDER_ICON_CLASS = "treeview-icon-folder";
 static constexpr std::string_view EMPTY_FOLDER_ICON_CLASS = "scripts-empty-folder-icon";
 static constexpr std::string_view NAME_CLASS = "scripts-name";
@@ -72,35 +74,46 @@ void ScriptsPanel::onRootDestroyed()
 
 void ScriptsPanel::build(Amethyst::UIScope &scope)
 {
-    buildSearchBar();
+    buildSearchField();
+    buildButtonRow();
     buildTree(scope);
 
     m_menu = m_root->add<Amethyst::ContextMenu>();
     m_menu->setRowFactories({.separator = [] { return std::make_unique<SeparatorMenuItemView>(); }});
 }
 
-void ScriptsPanel::buildSearchBar()
+void ScriptsPanel::buildSearchField()
 {
     auto *searchField = m_root->add<SearchField>("Search scripts");
     searchField->setBaseProperties({
         .position = Amethyst::UDim2::fromOffset(MARGIN, MARGIN),
-        .size = Amethyst::UDim2(1.0f, -(MARGIN + SEARCH_FIELD_RIGHT), 0.0f, SEARCH_FIELD_HEIGHT),
+        .size = Amethyst::UDim2(1.0f, -2.0f * MARGIN, 0.0f, SEARCH_FIELD_HEIGHT),
     });
     searchField->setOnTextChanged([this](const std::string &text) {
         m_loweredSearch = Rapture::StringUtils::toLowercase(text);
         requestRefresh();
     });
+}
 
-    auto *addButton =
-        m_root->add<IconButton>(Icons::SVG_PLUS, ADD_BUTTON_ICON_SIZE, std::vector<std::string>{std::string(ADD_BUTTON_CLASS)});
-    addButton->setBaseProperties({
-        .anchorPoint = Amethyst::vec2(1.0f, 0.0f),
-        .position = Amethyst::UDim2(1.0f, -MARGIN, 0.0f, MARGIN + (SEARCH_FIELD_HEIGHT - ADD_BUTTON_SIZE) * 0.5f),
-        .size = Amethyst::UDim2::fromOffset(ADD_BUTTON_SIZE, ADD_BUTTON_SIZE),
-    });
-    addButton->track(addButton->onMouseButton1ClickCb.connect([this, addButton]() {
-        showContentFolderMenu(addButton->absolutePosition + Amethyst::vec2(0.0f, addButton->absoluteSize.y));
-    }));
+void ScriptsPanel::buildButtonRow()
+{
+    float left = MARGIN;
+    const auto addButton = [this, &left](std::string_view icon, const ControlTooltip &tooltip, std::function<void()> onClicked) {
+        auto *button = m_root->add<IconButton>(icon, BUTTON_ICON_SIZE, std::vector<std::string>{std::string(BUTTON_CLASS)});
+        button->setBaseProperties({
+            .position = Amethyst::UDim2::fromOffset(left, BUTTON_ROW_TOP),
+            .size = Amethyst::UDim2::fromOffset(BUTTON_SIZE, BUTTON_SIZE),
+        });
+        button->track(button->onMouseButton1ClickCb.connect(std::move(onClicked)));
+        ControlTooltip_attach(*button, tooltip);
+        left += BUTTON_SIZE + BUTTON_GAP;
+    };
+
+    addButton(Icons::SVG_SCRIPT_PLUS, {.name = "New Script", .description = "Creates a script in the selected folder"},
+              [this]() { createScript(getSelectedFolder()); });
+    addButton(Icons::SVG_FOLDER_PLUS, {.name = "New Folder", .description = "Creates a folder in the selected folder"},
+              [this]() { createFolder(getSelectedFolder()); });
+    addButton(Icons::SVG_REFRESH, {.name = "Refresh", .description = "Reads the folders again"}, [this]() { requestRefresh(); });
 }
 
 void ScriptsPanel::buildTree(Amethyst::UIScope &scope)
