@@ -32,6 +32,11 @@ struct AssetClass {
      * @brief Builds an asset of this class from the external file its metadata names
      */
     std::unique_ptr<Asset> (*import)(AssetMetadata &metadata, AssetHandle handle) = nullptr;
+
+    /**
+     * @brief Renames what belongs to an asset besides its asset file, recording it in the metadata, false refuses the rename
+     */
+    bool (*rename)(AssetMetadata &metadata, std::string_view name) = nullptr;
 };
 
 /**

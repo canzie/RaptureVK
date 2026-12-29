@@ -238,6 +238,29 @@ bool AssetCodec::writeRaptureAsset(const std::filesystem::path &path, AssetHandl
     return true;
 }
 
+bool AssetCodec::rewriteRaptureAsset(const std::filesystem::path &source, const std::filesystem::path &destination,
+                                     const AssetMetadata &metadata)
+{
+    std::ifstream file(source, std::ios::binary);
+    RaptureAssetHeader header;
+    if (!file || !s_readHeader(file, source, header)) {
+        RP_CORE_ERROR("Failed to read '{0}'", source.string());
+        return false;
+    }
+
+    const uint64_t payloadOffset = sizeof(RaptureAssetHeader) + header.metadataSize;
+    std::optional<std::vector<uint8_t>> payload =
+        s_readSection(file, source, "payload", payloadOffset, header.payloadSize, header.payloadChecksum);
+    std::optional<std::vector<uint8_t>> toolData = s_readSection(
+        file, source, "tool data", payloadOffset + header.payloadSize, header.toolDataSize, header.toolDataChecksum);
+    if (!payload.has_value() || !toolData.has_value()) {
+        return false;
+    }
+    file.close();
+
+    return writeRaptureAsset(destination, header.uuid, metadata, *payload, *toolData);
+}
+
 std::optional<AssetCodec::RaptureAssetInfo> AssetCodec::readRaptureAssetInfo(const std::filesystem::path &path)
 {
     std::ifstream file(path, std::ios::binary);

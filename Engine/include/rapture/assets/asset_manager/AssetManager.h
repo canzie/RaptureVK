@@ -120,6 +120,8 @@ class AssetManager {
         return s_activeAssetManager->saveAsset(handle, folder, toolData);
     }
 
+    static bool renameAsset(AssetHandle handle, std::string_view name) { return s_activeAssetManager->renameAsset(handle, name); }
+
     static std::vector<uint8_t> readToolData(AssetHandle handle) { return s_activeAssetManager->readToolData(handle); }
 
     static AssetHandle registerRaptureAsset(std::filesystem::path path)

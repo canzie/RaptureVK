@@ -45,6 +45,16 @@ class AssetCodec {
                                   std::optional<std::span<const uint8_t>> toolData = std::nullopt);
 
     /**
+     * @brief Writes an asset file again under another path or with other metadata, keeping its payload and tool data
+     * @param source The file to read
+     * @param destination The file to write, which may be the same one
+     * @param metadata The metadata record encoded into the written file
+     * @return True on success, false if the source is damaged, which writes nothing, or on an I/O failure
+     */
+    static bool rewriteRaptureAsset(const std::filesystem::path &source, const std::filesystem::path &destination,
+                                    const AssetMetadata &metadata);
+
+    /**
      * @brief Reads the header and metadata of an asset file without touching the payload, for the scan
      * @param path The file to read
      * @return The uuid and decoded metadata, or empty on failure

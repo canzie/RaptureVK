@@ -5,6 +5,7 @@
 #include <memory>
 #include <optional>
 #include <span>
+#include <string_view>
 #include <unordered_map>
 #include <unordered_set>
 #include <vector>
@@ -75,6 +76,14 @@ class AssetManagerEditor : public AssetManagerBase {
      */
     bool saveAsset(AssetHandle handle, const std::filesystem::path &folder,
                    std::optional<std::span<const uint8_t>> toolData = std::nullopt);
+
+    /**
+     * @brief Renames an asset along with its file and whatever else its class keeps beside that
+     * @param handle The asset to rename, which must have a file and does not have to be loaded
+     * @param name The new name
+     * @return True if the asset now has the name, false if nothing was changed
+     */
+    bool renameAsset(AssetHandle handle, std::string_view name);
 
     /**
      * @brief Reads the bytes the tool editing an asset keeps in its file

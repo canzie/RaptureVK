@@ -384,13 +384,6 @@ static AssetTooltipContent s_describeEntryForTooltip(const std::filesystem::dire
     }
 
     content.iconClass = "content-browser-card-icon";
-    if (metadata == nullptr) {
-        const std::string extension = entry.path().extension().string();
-        content.typeLabel = extension.empty() ? "File" : extension;
-        content.iconSvg = Icons::SVG_SCRIPT;
-        return content;
-    }
-
     content.typeLabel = Asset_labelForType(metadata->assetType, metadata->authoredClass);
     content.iconSvg = Asset_iconForType(metadata->assetType, metadata->authoredClass);
     content.typeColor = Asset_colorForType(metadata->assetType);
@@ -954,7 +947,10 @@ void ContentBrowserPanel::beginRename(size_t index, const std::filesystem::path 
     m_edit.kind = CONTENT_EDIT_RENAME;
     m_edit.itemIndex = index;
     m_edit.target = target;
-    startEditing(m_contentItemPool[index], target.stem().string());
+
+    const Rapture::AssetHandle asset = Rapture::AssetManager::findAssetByPath(target);
+    startEditing(m_contentItemPool[index], asset != Rapture::INVALID_ASSET_HANDLE ? Rapture::AssetManager::getAssetMetadata(asset).getName()
+                                                                                  : target.filename().string());
 }
 
 void ContentBrowserPanel::startEditing(ContentItemComponents &item, const std::string &initialName)
@@ -1111,7 +1107,13 @@ void ContentBrowserPanel::createFolder(std::string_view name)
 
 void ContentBrowserPanel::renameItem(const std::filesystem::path &target, std::string_view name)
 {
-    std::filesystem::path renamed = target.parent_path() / (std::string(name) + target.extension().string());
+    const Rapture::AssetHandle asset = Rapture::AssetManager::findAssetByPath(target);
+    if (asset != Rapture::INVALID_ASSET_HANDLE) {
+        Rapture::AssetManager::renameAsset(asset, name);
+        return;
+    }
+
+    std::filesystem::path renamed = target.parent_path() / name;
     if (renamed == target) {
         return;
     }
@@ -1125,7 +1127,10 @@ void ContentBrowserPanel::renameItem(const std::filesystem::path &target, std::s
     std::filesystem::rename(target, renamed, ec);
     if (ec) {
         RP_ERROR("Could not rename '{}': {}", target.filename().string(), ec.message());
+        return;
     }
+
+    Rapture::AssetManager::registerAssetDirectory(renamed);
 }
 
 void ContentBrowserPanel::showContextMenu(Amethyst::vec2 pos, std::vector<std::unique_ptr<Amethyst::ContextMenu::ItemData>> items)
@@ -1280,7 +1285,7 @@ void ContentBrowserPanel::refreshFileBrowser()
 
         const Rapture::AssetMetadata *metadata = nullptr;
         Rapture::AssetHandle assetHandle = Rapture::INVALID_ASSET_HANDLE;
-        if (!isDir && Rapture::AssetRegistry::isRaptureExtension(entry.path().extension().string())) {
+        if (!isDir) {
             assetHandle = Rapture::AssetManager::findAssetByPath(entry.path());
             if (assetHandle == Rapture::INVALID_ASSET_HANDLE) {
                 continue;
@@ -1301,15 +1306,10 @@ void ContentBrowserPanel::refreshFileBrowser()
             item.icon->setSvg(Icons::SVG_FOLDER);
             item.icon->setClasses({"content-browser-card-icon-folder"});
             layoutCardFooter(item, "", std::nullopt);
-        } else if (metadata != nullptr) {
+        } else {
             item.icon->setSvg(Asset_iconForType(metadata->assetType, metadata->authoredClass));
             item.icon->setClasses({"content-browser-card-icon"});
             layoutCardFooter(item, Asset_labelForType(metadata->assetType, metadata->authoredClass), Asset_colorForType(metadata->assetType));
-        } else {
-            item.icon->setSvg(Icons::SVG_SCRIPT);
-            item.icon->setClasses({"content-browser-card-icon"});
-            std::string extension = entry.path().extension().string();
-            layoutCardFooter(item, extension.empty() ? "file" : extension, std::nullopt);
         }
 
         item.name->setText(displayName);
@@ -1329,27 +1329,22 @@ void ContentBrowserPanel::refreshFileBrowser()
                     (void)y;
                     navigateToDirectory(dirPath);
                 });
-        } else if (assetHandle != Rapture::INVALID_ASSET_HANDLE) {
+        } else {
             item.doubleClickConnection =
                 item.action->onMouseButton1DoubleClickCb.connect([this, assetHandle](int32_t x, int32_t y) {
                     (void)x;
                     (void)y;
                     m_context.editor->workspaces->openAsset(assetHandle);
                 });
-        } else {
-            item.doubleClickConnection.disconnect();
         }
 
         Rapture::AssetType assetType = metadata != nullptr ? metadata->assetType : Rapture::ASSET_NONE;
-        bool isAsset = metadata != nullptr;
         std::filesystem::path itemPath = entry.path();
-        item.contextMenuConnection = item.action->onMouseButton2DownCb.connect([this, isDir, isAsset, assetType, assetHandle,
+        item.contextMenuConnection = item.action->onMouseButton2DownCb.connect([this, isDir, assetType, assetHandle,
                                                                                 itemIndex, itemPath](int32_t x, int32_t y) {
             std::vector<std::unique_ptr<Amethyst::ContextMenu::ItemData>> items;
-            if (isAsset) {
+            if (!isDir) {
                 items = assetActions(assetType, assetHandle);
-            } else if (!isDir) {
-                items.push_back(Amethyst::makeActionItem("Import", [] {}));
             }
             if (!items.empty()) {
                 items.push_back(Amethyst::makeSeparatorItem());

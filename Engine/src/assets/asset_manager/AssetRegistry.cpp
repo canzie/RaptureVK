@@ -123,7 +123,8 @@ static constexpr std::array<AssetClass, ASSET_TYPE_COUNT> ASSET_CLASSES = {{
      .fileMagic = Asset_fourCC("LUA "),
      .fileExtension = ".rscript",
      .displayName = "Script",
-     .import = Asset_importScript},
+     .import = Asset_importScript,
+     .rename = Asset_renameScript},
 
     {.assetType = ASSET_TERRAIN,
      .fileMagic = Asset_fourCC("TERR"),

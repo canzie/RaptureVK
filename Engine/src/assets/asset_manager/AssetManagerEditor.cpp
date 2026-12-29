@@ -24,6 +24,7 @@
 #include <rapture/scene/instances/InstanceRegistry.h>
 
 #include <algorithm>
+#include <utility>
 #include <filesystem>
 #include <memory>
 
@@ -42,13 +43,23 @@ static constexpr uint32_t COLD_DRAIN_CAP_HARD = 64;
 
 static constexpr float PRIMITIVE_SPHERE_RADIUS = 1.0f;
 static constexpr uint32_t PRIMITIVE_SPHERE_SEGMENTS = 32;
-
 static constexpr float PRIMITIVE_CAPSULE_RADIUS = 0.5f;
 static constexpr float PRIMITIVE_CAPSULE_HALF_HEIGHT = 0.5f;
 static constexpr uint32_t PRIMITIVE_CAPSULE_SEGMENTS = 32;
+
 static uint64_t s_hashPath(const std::filesystem::path &path)
 {
     return std::hash<std::string>{}(path.lexically_normal().generic_string());
+}
+
+/**
+ * @brief The file name an asset is written under, which has no spaces where the asset's name does
+ */
+static std::string s_assetFileName(std::string_view name, AssetType assetType)
+{
+    std::string fileName(name);
+    std::replace(fileName.begin(), fileName.end(), ' ', '_');
+    return fileName + std::string(AssetRegistry::fileExtension(assetType));
 }
 
 static uint64_t s_assetSizeHint(const Asset &asset)
@@ -310,7 +321,10 @@ AssetHandle AssetManagerEditor::registerRaptureAsset(std::filesystem::path path)
         info->metadata->assetPath = path;
         m_assets.insert(handle, std::move(info->metadata));
     } else {
+        // a file found somewhere else was moved, and the files it names are relative to where it is
+        m_pathIndex.erase(s_hashPath(existing->metadata->assetPath));
         existing->metadata->assetPath = path;
+        existing->metadata->provenance = std::move(info->metadata->provenance);
     }
     m_pathIndex[s_hashPath(path)] = handle;
 
@@ -576,6 +590,10 @@ void AssetManagerEditor::registerBuiltinAssets()
         ASSET_STATIC_MESH);
     registerReservedAsset(RE_PRIMITIVE_PLANE_MESH, std::make_unique<AStaticMesh>(Primitives::CreatePlane()), "<plane>",
                           ASSET_STATIC_MESH);
+    registerReservedAsset(RE_PRIMITIVE_CAPSULE_MESH,
+                          std::make_unique<AStaticMesh>(Primitives::CreateCapsule(
+                              PRIMITIVE_CAPSULE_RADIUS, PRIMITIVE_CAPSULE_HALF_HEIGHT, PRIMITIVE_CAPSULE_SEGMENTS)),
+                          "<capsule>", ASSET_STATIC_MESH);
 
     importDefaultAsset(ASSET_TEXTURE);
     importDefaultAsset(ASSET_MATERIAL_INSTANCE);
@@ -590,10 +608,6 @@ void AssetManagerEditor::registerBuiltinAssets()
     }
 }
 
-    registerReservedAsset(RE_PRIMITIVE_CAPSULE_MESH,
-                          std::make_unique<AStaticMesh>(Primitives::CreateCapsule(
-                              PRIMITIVE_CAPSULE_RADIUS, PRIMITIVE_CAPSULE_HALF_HEIGHT, PRIMITIVE_CAPSULE_SEGMENTS)),
-                          "<capsule>", ASSET_STATIC_MESH);
 Asset *AssetManagerEditor::getVirtualAssetByName(const std::string &virtualName)
 {
     for (int type = 0; type < ASSET_TYPE_COUNT; ++type) {
@@ -772,6 +786,60 @@ bool AssetManagerEditor::saveAsset(AssetHandle handle, const std::filesystem::pa
     return true;
 }
 
+bool AssetManagerEditor::renameAsset(AssetHandle handle, std::string_view name)
+{
+    AssetSlot *slot = m_assets.find(handle);
+    if (slot == nullptr) {
+        RP_CORE_ERROR("cannot rename unregistered asset {}", handle);
+        return false;
+    }
+
+    AssetMetadata &metadata = *slot->metadata;
+    if (metadata.readOnly || metadata.assetPath.empty()) {
+        RP_CORE_ERROR("'{}' has no file of its own to rename", metadata.getName());
+        return false;
+    }
+    if (name.empty() || name.find_first_of("/\\") != std::string_view::npos) {
+        RP_CORE_ERROR("'{}' is not a name an asset can have", name);
+        return false;
+    }
+
+    const std::filesystem::path oldPath = metadata.assetPath;
+    const std::filesystem::path newPath = oldPath.parent_path() / s_assetFileName(name, metadata.assetType);
+    std::error_code ec;
+    if (newPath != oldPath && std::filesystem::exists(newPath, ec)) {
+        RP_CORE_ERROR("'{}' already exists", newPath.string());
+        return false;
+    }
+
+    const AssetClass *assetClass = AssetRegistry::find(metadata.assetType);
+    const std::string oldSourceName = metadata.getSourcePath().stem().string();
+    if (assetClass->rename != nullptr && !assetClass->rename(metadata, name)) {
+        return false;
+    }
+
+    const std::string oldName = std::exchange(metadata.name, std::string(name));
+    if (!AssetCodec::rewriteRaptureAsset(oldPath, newPath, metadata)) {
+        RP_CORE_ERROR("Could not rename '{}'", oldName);
+        metadata.name = oldName;
+        if (assetClass->rename != nullptr) {
+            assetClass->rename(metadata, oldSourceName);
+        }
+        return false;
+    }
+
+    if (newPath != oldPath) {
+        std::filesystem::remove(oldPath, ec);
+        if (ec) {
+            RP_CORE_WARN("Could not remove '{}': {}", oldPath.string(), ec.message());
+        }
+        m_pathIndex.erase(s_hashPath(oldPath));
+        m_pathIndex[s_hashPath(newPath)] = handle;
+        metadata.assetPath = newPath;
+    }
+    return true;
+}
+
 std::vector<uint8_t> AssetManagerEditor::readToolData(AssetHandle handle) const
 {
     const AssetSlot *slot = m_assets.find(handle);
@@ -784,10 +852,7 @@ std::vector<uint8_t> AssetManagerEditor::readToolData(AssetHandle handle) const
 void AssetManagerEditor::writeRaptureAssetFile(AssetHandle handle, const std::filesystem::path &folder, AssetMetadata &metadata,
                                                std::span<const uint8_t> payload, std::optional<std::span<const uint8_t>> toolData)
 {
-    // The display name keeps its spaces, the on-disk file name does not
-    std::string fileName = metadata.getName();
-    std::replace(fileName.begin(), fileName.end(), ' ', '_');
-    std::filesystem::path output = folder / (fileName + std::string(AssetRegistry::fileExtension(metadata.assetType)));
+    std::filesystem::path output = folder / s_assetFileName(metadata.getName(), metadata.assetType);
     if (AssetCodec::writeRaptureAsset(output, handle, metadata, payload, toolData)) {
         metadata.assetPath = output;
         m_pathIndex[s_hashPath(output)] = handle;

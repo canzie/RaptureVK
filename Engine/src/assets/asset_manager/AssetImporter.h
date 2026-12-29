@@ -4,6 +4,7 @@
 #include <rapture/assets/asset_manager/Asset.h>
 
 #include <memory>
+#include <string_view>
 
 namespace Rapture {
 
@@ -46,6 +47,14 @@ std::unique_ptr<Asset> Asset_importCubemap(AssetMetadata &metadata, AssetHandle 
  * @return The imported asset, or nullptr if the Lua could not be read
  */
 std::unique_ptr<Asset> Asset_importScript(AssetMetadata &metadata, AssetHandle handle);
+
+/**
+ * @brief Renames the Lua file beside a script's asset file, leaving one kept anywhere else alone
+ * @param metadata The script's metadata, which names the file it ends up with
+ * @param name The new name
+ * @return False if the file could not be renamed or the name is taken
+ */
+bool Asset_renameScript(AssetMetadata &metadata, std::string_view name);
 
 } // namespace Rapture
 

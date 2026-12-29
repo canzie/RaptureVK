@@ -110,6 +110,7 @@ bool TextEditorPanel::openFile(const std::filesystem::path &path)
     }
 
     m_path = path;
+    m_script = Rapture::INVALID_ASSET_HANDLE;
     loadText(contents);
     return true;
 }
@@ -122,18 +123,28 @@ bool TextEditorPanel::openScript(Rapture::AssetHandle handle)
         return false;
     }
 
-    return openFile(source);
+    if (!openFile(source)) {
+        return false;
+    }
+    m_script = handle;
+    return true;
+}
+
+std::filesystem::path TextEditorPanel::getPath() const
+{
+    return m_script != Rapture::INVALID_ASSET_HANDLE ? Rapture::AssetManager::getAssetMetadata(m_script).getSourcePath() : m_path;
 }
 
 bool TextEditorPanel::save()
 {
-    if (m_path.empty()) {
+    const std::filesystem::path path = getPath();
+    if (path.empty()) {
         RP_WARN("Nothing to save, no file is open");
         return false;
     }
 
-    if (!s_writeFile(m_path, m_buffer.text())) {
-        RP_ERROR("Could not write {}", m_path.string());
+    if (!s_writeFile(path, m_buffer.text())) {
+        RP_ERROR("Could not write {}", path.string());
         return false;
     }
 
@@ -149,10 +160,11 @@ void TextEditorPanel::refreshStatus()
     }
 
     std::string label;
-    if (m_path.empty()) {
+    const std::filesystem::path path = getPath();
+    if (path.empty()) {
         label = "No file";
     } else {
-        label = m_path.filename().string();
+        label = path.filename().string();
     }
 
     if (isModified()) {

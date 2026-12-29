@@ -227,9 +227,9 @@ class ContentBrowserPanel : public Panel {
     void createMaterialInstance(Rapture::AssetHandle baseMaterial, std::string_view name);
 
     /**
-     * @brief Renames a file or folder on disk
-     * @param target The path to rename
-     * @param name The name it takes, extension excluded
+     * @brief Renames an asset or a folder
+     * @param target The asset's file or the folder
+     * @param name The name it takes
      */
     void renameItem(const std::filesystem::path &target, std::string_view name);
 

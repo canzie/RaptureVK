@@ -145,6 +145,34 @@ std::unique_ptr<Asset> Asset_importScript(AssetMetadata &metadata, AssetHandle h
     return asset;
 }
 
+bool Asset_renameScript(AssetMetadata &metadata, std::string_view name)
+{
+    const std::filesystem::path source = metadata.getSourcePath();
+    if (source.parent_path().lexically_normal() != metadata.assetPath.parent_path().lexically_normal()) {
+        return true;
+    }
+
+    const std::filesystem::path renamed = source.parent_path() / (std::string(name) + source.extension().string());
+    if (renamed == source) {
+        return true;
+    }
+
+    std::error_code ec;
+    if (std::filesystem::exists(renamed, ec)) {
+        RP_CORE_ERROR("'{}' already exists", renamed.string());
+        return false;
+    }
+
+    std::filesystem::rename(source, renamed, ec);
+    if (ec) {
+        RP_CORE_ERROR("Could not rename '{}': {}", source.string(), ec.message());
+        return false;
+    }
+
+    metadata.provenance->sourcePath = renamed;
+    return true;
+}
+
 std::unique_ptr<Asset> Asset_importMaterialInstance(AssetMetadata &metadata, AssetHandle handle)
 {
     (void)metadata;

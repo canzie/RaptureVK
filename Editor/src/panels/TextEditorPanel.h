@@ -43,7 +43,10 @@ class TextEditorPanel : public Panel {
      */
     bool save();
 
-    const std::filesystem::path &getPath() const { return m_path; }
+    /**
+     * @brief The file being edited, which for a script is wherever its Lua file is now
+     */
+    std::filesystem::path getPath() const;
 
     /**
      * @brief Whether there are edits that have not been written back.
@@ -66,6 +69,7 @@ class TextEditorPanel : public Panel {
   private:
     TextBuffer m_buffer;
     std::filesystem::path m_path;
+    Rapture::AssetHandle m_script = Rapture::INVALID_ASSET_HANDLE;
     uint64_t m_savedRevision = 0;
 
     Amethyst::TextArea *m_editor = nullptr;
