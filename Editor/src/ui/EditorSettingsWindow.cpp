@@ -119,6 +119,15 @@ static constexpr EditorSetting UNDO_SETTINGS[] = {
     },
 };
 
+static constexpr EditorSetting PLAYING_SETTINGS[] = {
+    {
+        .key = EDITOR_CONFIG_STOP_ENDLESS_SCRIPTS,
+        .name = "Stop scripts that do not finish",
+        .description = "Stops them after 10 seconds, which makes every script slower. Applies from the next play",
+        .control = ToggleControl{},
+    },
+};
+
 static constexpr EditorSetting INDENTATION_SETTINGS[] = {
     {.key = EDITOR_CONFIG_INDENT_WITH_TABS, .name = "Indent with", .control = ChoiceControl{INDENT_LABELS}},
     {.key = EDITOR_CONFIG_INDENT_WIDTH, .name = "Indent width", .control = NumberControl{"columns", 1, 16}},
@@ -148,7 +157,7 @@ static constexpr EditorSetting OTHER_PROGRAMS_SETTINGS[] = {
     },
 };
 
-static constexpr SettingGroup GENERAL_GROUPS[] = {{"Undo", UNDO_SETTINGS}};
+static constexpr SettingGroup GENERAL_GROUPS[] = {{"Undo", UNDO_SETTINGS}, {"Playing", PLAYING_SETTINGS}};
 static constexpr SettingGroup TEXT_EDITOR_GROUPS[] = {{"Indentation", INDENTATION_SETTINGS}};
 static constexpr SettingGroup SYSTEM_GROUPS[] = {{"Framerate", FRAMERATE_SETTINGS}, {"Other programs", OTHER_PROGRAMS_SETTINGS}};
 

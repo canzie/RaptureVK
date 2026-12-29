@@ -10,6 +10,7 @@
 #include <rapture/scene/instances/Folder.h>
 #include <rapture/scene/instances/Node3D.h>
 
+#include <chrono>
 #include <filesystem>
 #include <fstream>
 #include <memory>
@@ -427,4 +428,102 @@ TEST_F(LuaScriptRunTest, ACaughtErrorIsNotReported)
     m_world->play();
 
     EXPECT_TRUE(Rapture::MessageLog::messagesSince(before).empty());
+}
+
+/**
+ * @brief Plays a script whose update never returns, next to one that does
+ */
+class LuaTimeLimitTest : public LuaScriptRunTest {
+  protected:
+    static constexpr std::chrono::duration<double> TIME_LIMIT{0.05};
+
+    void expectUpdateIsStopped(std::string_view source)
+    {
+        auto *stuck = root().add<Rapture::Node3D>("Stuck");
+        addScript(*stuck, source);
+        auto *healthy = root().add<Rapture::Node3D>("Healthy");
+        addScript(*healthy, R"(
+            script.onUpdate:connect(function()
+                script.owner.position = Vector3.new(script.owner.position.x + 1, 0, 0)
+            end)
+        )");
+
+        scene().setScriptTimeLimit(TIME_LIMIT);
+        m_world->play();
+        const uint64_t before = Rapture::MessageLog::revision();
+        update();
+        update();
+
+        EXPECT_FLOAT_EQ(healthy->position().x, 2.0f);
+        std::vector<Rapture::LoggedMessage> messages = Rapture::MessageLog::messagesSince(before);
+        ASSERT_EQ(messages.size(), 1u);
+        EXPECT_EQ(messages[0].count, 1u);
+        EXPECT_TRUE(messages[0].text.starts_with("ran for more than 0.05 seconds")) << messages[0].text;
+        const auto *location = std::get_if<Rapture::ScriptLocation>(&messages[0].location.location);
+        ASSERT_NE(location, nullptr);
+        EXPECT_EQ(location->object, stuck->id());
+        EXPECT_GT(location->line, 0u);
+    }
+};
+
+TEST_F(LuaTimeLimitTest, AnEndlessLoopIsStopped)
+{
+    expectUpdateIsStopped("script.onUpdate:connect(function() while true do end end)");
+}
+
+TEST_F(LuaTimeLimitTest, CatchingTheErrorDoesNotKeepALoopGoing)
+{
+    expectUpdateIsStopped(R"(
+        local function work()
+            for i = 1, 100000 do end
+        end
+        script.onUpdate:connect(function()
+            while true do
+                pcall(work)
+            end
+        end)
+    )");
+}
+
+TEST_F(LuaTimeLimitTest, ALoopInCoroutinesIsStopped)
+{
+    expectUpdateIsStopped(R"(
+        script.onUpdate:connect(function()
+            while true do
+                coroutine.resume(coroutine.create(function() while true do end end))
+            end
+        end)
+    )");
+}
+
+TEST_F(LuaTimeLimitTest, ShortCallsNeverAddUpToTheLimit)
+{
+    auto *node = root().add<Rapture::Node3D>("Node");
+    addScript(*node, "script.onUpdate:connect(function() for i = 1, 20000 do end end)");
+    scene().setScriptTimeLimit(TIME_LIMIT);
+    m_world->play();
+
+    const uint64_t before = Rapture::MessageLog::revision();
+    const auto start = std::chrono::steady_clock::now();
+    while (std::chrono::steady_clock::now() - start < 3.0 * TIME_LIMIT) {
+        update();
+    }
+    EXPECT_TRUE(Rapture::MessageLog::messagesSince(before).empty());
+}
+
+TEST_F(LuaTimeLimitTest, NothingIsStoppedWithoutALimit)
+{
+    auto *node = root().add<Rapture::Node3D>("Node");
+    addScript(*node, R"(
+        for i = 1, 20000000 do end
+        script.owner.name = "Finished"
+    )");
+
+    scene().setScriptTimeLimit(TIME_LIMIT);
+    scene().setScriptTimeLimit(std::nullopt);
+    const auto start = std::chrono::steady_clock::now();
+    m_world->play();
+
+    EXPECT_GT(std::chrono::steady_clock::now() - start, TIME_LIMIT);
+    EXPECT_EQ(node->name(), "Finished");
 }

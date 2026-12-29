@@ -48,12 +48,15 @@ struct LuaRuntime::Impl {
     LuaStateContext context;
 };
 
-LuaRuntime::LuaRuntime(Scene &scene) : m_impl(std::make_unique<Impl>(scene))
+LuaRuntime::LuaRuntime(Scene &scene, std::optional<std::chrono::duration<double>> timeLimit) : m_impl(std::make_unique<Impl>(scene))
 {
     sol::state &lua = m_impl->lua;
 
     lua.open_libraries(sol::lib::base, sol::lib::coroutine, sol::lib::math, sol::lib::string, sol::lib::table, sol::lib::utf8);
 
+    if (timeLimit.has_value()) {
+        m_impl->context.runs().timeLimit().enable(lua, *timeLimit);
+    }
     sol::main_protected_function::set_default_handler(sol::object(lua, sol::in_place, &s_onLuaError));
 
     lua["load"] = sol::lua_nil;

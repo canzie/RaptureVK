@@ -58,7 +58,6 @@ People are table entries, not scene objects with a script each. An object exists
 | Today | Where |
 |---|---|
 | Nothing can wait | no binding for it |
-| An endless loop freezes the editor | no hook installed |
 | An error names the object, not the file | `chunkName` in `LuaRuntime::runScript` |
 | No `require`, so no shared code | not opened in `LuaRuntime` |
 
@@ -114,7 +113,11 @@ Play uses the scripts as they were when it started, modules included. A file cha
 
 An error holds the script, the line, the object running it, the message and the call stack. It goes to the [[Message Log]], where one that repeats, such as an error in an update, is a single message with a count.
 
-A call into Lua that runs longer than a second is stopped with an error at the line it was on. The second is a first guess.
+A call into Lua that runs longer than 10 seconds is stopped with an error at the line it was on, and the script does not run again until the next play. The time counts from the call the engine made, so scripts set off by other scripts share it. A single built-in function that takes forever, such as a bad `string.find` pattern, is not stopped.
+
+The check makes Lua take a slower path for every instruction. Measured on 2026-12-29 with an optimized Lua 5.4.8, calculations took 1.2 to 2.4 times as long and string formatting 1.1 times. So a scene has no limit unless one is set. The editor sets it when play starts, which Editor Settings can turn off, and a game running without the editor never pays for it.
+
+Next is a notice with a Stop button while a script is still running, which replaces the automatic stop in the editor.
 
 ## The workspace part
 
@@ -149,4 +152,4 @@ Building note for step 4. A callback kept in C++ has to be a `sol::main_protecte
 - **Values set per object in the editor**, such as a walk speed on one door. Wanted, but it is a design of its own.
 - **Saving the state of a running game.** Lua tables are not part of a scene, so nothing writes them today.
 - **Lua on more than one thread.** One state per world on the main thread for now. A heavy simulation would then share the frame with everything else, so it has to spread its work or hand it to C++.
-- **Whether a second is the right limit**, and whether loading may take longer than an update.
+- **Whether 10 seconds is the right limit.**

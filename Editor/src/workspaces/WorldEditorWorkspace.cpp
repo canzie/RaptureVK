@@ -1,6 +1,7 @@
 #include "WorldEditorWorkspace.h"
 
 #include "Icons.h"
+#include "app/EditorConfig.h"
 #include "layers/PlayLayer.h"
 #include "panels/AddSceneObjectMenu.h"
 #include "panels/OutlinerPanel.h"
@@ -29,6 +30,8 @@
 #include <rapture/scene/instances/Instance.h>
 
 #include <array>
+#include <chrono>
+#include <optional>
 
 static constexpr std::string_view PRIMARY_HOTBAR_BUTTON_CLASS = "hotbar-primary-button";
 static constexpr std::string_view ADD_SHAPE_ICON_CLASS = "hotbar-add-shape-icon";
@@ -36,6 +39,8 @@ static constexpr std::string_view ADD_SHAPE_ICON_CLASS = "hotbar-add-shape-icon"
 static constexpr float MODE_DROPDOWN_WIDTH = 120.0f;
 
 static constexpr EditorMode OFFERED_MODES[] = {EDITOR_MODE_OBJECT, EDITOR_MODE_EDIT, EDITOR_MODE_POSE};
+
+static constexpr std::chrono::duration<double> SCRIPT_TIME_LIMIT{10.0};
 
 static constexpr float PLAY_BUTTON_WIDTH = 44.0f;
 static constexpr float PLAY_BUTTON_HEIGHT = 28.0f;
@@ -307,6 +312,9 @@ void WorldEditorWorkspace::startPlay()
     if (Rapture::Layer *editor = app.getLayer(EDITOR_LAYER_NAME)) {
         editor->detach();
     }
+
+    m_world.get()->world().getScene()->setScriptTimeLimit(
+        config().getBool(EDITOR_CONFIG_STOP_ENDLESS_SCRIPTS) ? std::optional(SCRIPT_TIME_LIMIT) : std::nullopt);
 
     if (m_playLayer == nullptr) {
         m_playLayer =

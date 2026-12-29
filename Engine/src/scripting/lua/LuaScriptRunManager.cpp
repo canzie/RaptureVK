@@ -2,6 +2,8 @@
 
 #include <rapture/core/utils/rp_assert.h>
 
+#include <algorithm>
+
 namespace Rapture::scripting {
 
 std::shared_ptr<EventConnection> LuaEventConnectionStore::keep(EventConnection connection)
@@ -40,7 +42,16 @@ LuaScriptRun &LuaScriptRunManager::beginRun(const ScriptComponent &script, LuaSc
 
 void LuaScriptRunManager::endRun(const ScriptComponent &script)
 {
-    auto found = m_runs.find(&script);
+    endRun(m_runs.find(&script));
+}
+
+void LuaScriptRunManager::endRun(const LuaScriptRun &run)
+{
+    endRun(std::ranges::find_if(m_runs, [&run](const auto &entry) { return entry.second.get() == &run; }));
+}
+
+void LuaScriptRunManager::endRun(RunMap::iterator found)
+{
     if (found == m_runs.end()) {
         return;
     }
@@ -57,6 +68,9 @@ void LuaScriptRunManager::endRun(const ScriptComponent &script)
 LuaScriptRun *LuaScriptRunManager::enterRun(LuaScriptRun &run)
 {
     LuaScriptRun *caller = m_currentRun;
+    if (caller == nullptr) {
+        m_timeLimit.restart();
+    }
     m_currentRun = &run;
     return caller;
 }

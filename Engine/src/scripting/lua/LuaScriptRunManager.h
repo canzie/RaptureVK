@@ -2,6 +2,7 @@
 #define RAPTURE__LUASCRIPTRUNMANAGER_H
 
 #include "scripting/lua/LuaErrorReport.h"
+#include "scripting/lua/LuaTimeLimit.h"
 #include <rapture/core/events/EventSignal.h>
 
 #include <sol/sol.hpp>
@@ -85,7 +86,8 @@ class LuaScriptRunManager {
     LuaScriptRun *currentRun() const { return m_currentRun; }
 
     /**
-     * @brief Calls a function on behalf of a run, reporting the error if it raises one
+     * @brief Calls a function on behalf of a run, reporting the error if it raises one and ending the run if it hits
+     * the time limit
      * @param run The run that whatever the function starts belongs to
      * @param function The function to call
      * @param args What to pass to it
@@ -94,6 +96,10 @@ class LuaScriptRunManager {
     template <typename... Args>
     bool call(LuaScriptRun &run, const sol::main_protected_function &function, Args &&...args)
     {
+        if (m_currentRun != nullptr && m_timeLimit.isExceeded()) {
+            return false;
+        }
+
         LuaScriptRun *caller = enterRun(run);
 
         bool succeeded = true;
@@ -105,10 +111,15 @@ class LuaScriptRunManager {
                 succeeded = false;
             }
         }
+        if (!succeeded && m_timeLimit.isExceeded()) {
+            endRun(run);
+        }
 
         leaveRun(caller);
         return succeeded;
     }
+
+    LuaTimeLimit &timeLimit() { return m_timeLimit; }
 
     /**
      * @brief Remembers the functions an error was raised in, before they are left
@@ -117,6 +128,11 @@ class LuaScriptRunManager {
     void setErrorCallStack(std::vector<LuaCallFrame> callStack) { m_errorCallStack = std::move(callStack); }
 
   private:
+    using RunMap = std::unordered_map<const ScriptComponent *, std::unique_ptr<LuaScriptRun>>;
+
+    void endRun(const LuaScriptRun &run);
+    void endRun(RunMap::iterator found);
+
     /**
      * @brief Makes a run the current one
      * @param run The run about to be called into
@@ -131,11 +147,12 @@ class LuaScriptRunManager {
     void leaveRun(LuaScriptRun *caller);
 
   private:
-    std::unordered_map<const ScriptComponent *, std::unique_ptr<LuaScriptRun>> m_runs;
+    RunMap m_runs;
 
     // a script can end its own run, which has to outlive the call it does that in
     std::vector<std::unique_ptr<LuaScriptRun>> m_endedRuns;
     LuaScriptRun *m_currentRun = nullptr;
+    LuaTimeLimit m_timeLimit;
     std::vector<LuaCallFrame> m_errorCallStack;
 };
 

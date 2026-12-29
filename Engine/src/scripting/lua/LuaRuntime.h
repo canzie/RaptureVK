@@ -1,7 +1,9 @@
 #ifndef RAPTURE__LUARUNTIME_H
 #define RAPTURE__LUARUNTIME_H
 
+#include <chrono>
 #include <memory>
+#include <optional>
 
 struct lua_State;
 
@@ -17,8 +19,9 @@ class LuaRuntime {
     /**
      * @brief Opens a state whose scripts reach one scene
      * @param scene The scene, which has to outlive this runtime
+     * @param timeLimit How long a script may keep the engine waiting before it is stopped, empty for no limit
      */
-    explicit LuaRuntime(Scene &scene);
+    LuaRuntime(Scene &scene, std::optional<std::chrono::duration<double>> timeLimit);
     ~LuaRuntime();
 
     LuaRuntime(const LuaRuntime &) = delete;

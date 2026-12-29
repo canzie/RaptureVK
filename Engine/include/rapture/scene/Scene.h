@@ -3,8 +3,10 @@
 
 #include <array>
 #include <atomic>
+#include <chrono>
 #include <cstdint>
 #include <memory>
+#include <optional>
 #include <rapture/assets/asset_manager/AssetCommon.h>
 #include <rapture/core/ecs/entity_accessor.h>
 #include <rapture/core/events/EventSignal.h>
@@ -230,6 +232,12 @@ class Scene {
     void endSimulation();
 
     /**
+     * @brief Sets how long a script may keep the engine waiting before it is stopped, which makes every script slower
+     * @param limit The time, empty for no limit, used from the next time simulating begins
+     */
+    void setScriptTimeLimit(std::optional<std::chrono::duration<double>> limit) { m_scriptTimeLimit = limit; }
+
+    /**
      * @brief What this scene's scripts run in
      * @return The runtime, or nullptr while the scene is not being simulated
      */
@@ -313,6 +321,7 @@ class Scene {
     };
     std::vector<PendingDestroy> m_pendingDestroys;
 
+    std::optional<std::chrono::duration<double>> m_scriptTimeLimit;
     std::unique_ptr<scripting::LuaRuntime> m_scriptRuntime;
 
     // declared last so its subtree tears down before anything destroyEntity touches

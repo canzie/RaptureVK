@@ -413,7 +413,7 @@ void Scene::clearInstances()
 
 void Scene::beginSimulation()
 {
-    m_scriptRuntime = std::make_unique<scripting::LuaRuntime>(*this);
+    m_scriptRuntime = std::make_unique<scripting::LuaRuntime>(*this, m_scriptTimeLimit);
 
     // collected first, since a script's body may create objects while the registry is being walked
     std::vector<ScriptComponent *> scripts;
