@@ -12,6 +12,7 @@
 #include <vector>
 
 #include <rapture/core/utils/Log.h>
+#include <rapture/core/utils/Result.h>
 
 #include <toml++/toml.hpp>
 
@@ -21,7 +22,6 @@ struct DecodedImageData {
     std::vector<uint8_t> pixels;
     uint32_t width = 0;
     uint32_t height = 0;
-    bool success = false;
 
     DecodedImageData() = default;
     DecodedImageData(const DecodedImageData &) = delete;
@@ -35,23 +35,23 @@ struct DecodedImageData {
  * @param path Path to the image file
  * @param width Output image width
  * @param height Output image height
- * @return true if the header was read successfully
+ * @return Why the header could not be read, if it could not
  */
-bool getImageDimensions(const std::filesystem::path &path, uint32_t &width, uint32_t &height);
+Result<void> getImageDimensions(const std::filesystem::path &path, uint32_t &width, uint32_t &height);
 
 /**
  * @brief Decode an image file from disk into raw RGBA8 pixel data
  * @param path Path to the image file
- * @return Decoded pixel data; success=false if decoding failed
+ * @return Decoded pixel data, or why the image could not be decoded
  */
-DecodedImageData decodeImageFile(const std::filesystem::path &path);
+Result<DecodedImageData> decodeImageFile(const std::filesystem::path &path);
 
 /**
  * @brief Decode an image already loaded into memory into raw RGBA8 pixel data
  * @param data Encoded image bytes (e.g. a PNG/JPG file read into memory)
- * @return Decoded pixel data; success=false if decoding failed
+ * @return Decoded pixel data, or why the image could not be decoded
  */
-DecodedImageData decodeImageMemory(std::span<const uint8_t> data);
+Result<DecodedImageData> decodeImageMemory(std::span<const uint8_t> data);
 
 // Helper function to find related shader file paths
 inline std::optional<std::filesystem::path> getRelatedShaderPath(const std::filesystem::path &basePath,

@@ -4,54 +4,53 @@
 
 namespace Rapture {
 
-bool getImageDimensions(const std::filesystem::path &path, uint32_t &width, uint32_t &height)
+static Failure s_imageFailure()
+{
+    return Failure(std::string("the image could not be read, ") + stbi_failure_reason());
+}
+
+/**
+ * @brief Copies what stb decoded and frees it
+ */
+static DecodedImageData s_takePixels(stbi_uc *pixels, int width, int height)
+{
+    DecodedImageData image;
+    image.width = static_cast<uint32_t>(width);
+    image.height = static_cast<uint32_t>(height);
+    image.pixels.assign(pixels, pixels + (static_cast<size_t>(width) * height * 4));
+    stbi_image_free(pixels);
+    return image;
+}
+
+Result<void> getImageDimensions(const std::filesystem::path &path, uint32_t &width, uint32_t &height)
 {
     int w, h, channels;
     if (!stbi_info(path.string().c_str(), &w, &h, &channels)) {
-        RP_CORE_ERROR("Failed to read image info: {}", path.string());
-        return false;
+        return s_imageFailure();
     }
     width = static_cast<uint32_t>(w);
     height = static_cast<uint32_t>(h);
-    return true;
+    return {};
 }
 
-DecodedImageData decodeImageFile(const std::filesystem::path &path)
+Result<DecodedImageData> decodeImageFile(const std::filesystem::path &path)
 {
-    DecodedImageData result;
     int width, height, channels;
     stbi_uc *pixels = stbi_load(path.string().c_str(), &width, &height, &channels, 4);
     if (!pixels) {
-        RP_CORE_ERROR("Failed to decode image: {}", path.string());
-        return result;
+        return s_imageFailure();
     }
-
-    result.width = static_cast<uint32_t>(width);
-    result.height = static_cast<uint32_t>(height);
-    result.pixels.assign(pixels, pixels + (static_cast<size_t>(width) * height * 4));
-    result.success = true;
-
-    stbi_image_free(pixels);
-    return result;
+    return s_takePixels(pixels, width, height);
 }
 
-DecodedImageData decodeImageMemory(std::span<const uint8_t> data)
+Result<DecodedImageData> decodeImageMemory(std::span<const uint8_t> data)
 {
-    DecodedImageData result;
     int width, height, channels;
     stbi_uc *pixels = stbi_load_from_memory(data.data(), static_cast<int>(data.size()), &width, &height, &channels, 4);
     if (!pixels) {
-        RP_CORE_ERROR("Failed to decode image from memory");
-        return result;
+        return s_imageFailure();
     }
-
-    result.width = static_cast<uint32_t>(width);
-    result.height = static_cast<uint32_t>(height);
-    result.pixels.assign(pixels, pixels + (static_cast<size_t>(width) * height * 4));
-    result.success = true;
-
-    stbi_image_free(pixels);
-    return result;
+    return s_takePixels(pixels, width, height);
 }
 
 } // namespace Rapture

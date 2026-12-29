@@ -13,6 +13,7 @@
 #include <rapture/core/utils/Log.h>
 #include <rapture/gpu/shaders/Shader.h>
 #include <rapture/gpu/textures/Texture.h>
+#include <rapture/messages/MessageLog.h>
 
 #include <filesystem>
 #include <fstream>
@@ -198,8 +199,9 @@ std::unique_ptr<Asset> Asset_importTexture(AssetMetadata &metadata, AssetHandle 
     // Serializing the compressed image reads it back, which needs transfer-source usage
     texSpec.allowReadback = isCompressedFormat(texSpec.format);
 
-    if (!getImageDimensions(metadata.getSourcePath(), texSpec.width, texSpec.height)) {
-        RP_CORE_ERROR("Failed to read texture dimensions: {}", metadata.getSourcePath().string());
+    Result<void> result = getImageDimensions(metadata.getSourcePath(), texSpec.width, texSpec.height);
+    if (result.failed()) {
+        MessageLog::error(result.error(), {.name = metadata.getSourcePath().string()});
         return nullptr;
     }
 
@@ -231,19 +233,21 @@ std::unique_ptr<Asset> Asset_importTexture(AssetMetadata &metadata, AssetHandle 
             jctx.waitFor(ioCounter, 0);
 
             if (!ioData->second) {
-                RP_CORE_ERROR("Failed to load texture file: {}", path.string());
+                MessageLog::error("the file could not be read",
+                                  {.name = path.string(), .location = AssetLocation{.asset = assetPtr->handle()}});
                 texPtr->markFailed();
                 assetPtr->setStatus(AssetStatus::FAILED);
                 return;
             }
 
-            DecodedImageData decoded = decodeImageMemory(ioData->first);
-            if (!decoded.success) {
-                RP_CORE_ERROR("Failed to decode texture: {}", path.string());
+            Result<DecodedImageData> result = decodeImageMemory(ioData->first);
+            if (result.failed()) {
+                MessageLog::error(result.error(), {.name = path.string(), .location = AssetLocation{.asset = assetPtr->handle()}});
                 texPtr->markFailed();
                 assetPtr->setStatus(AssetStatus::FAILED);
                 return;
             }
+            DecodedImageData decoded = std::move(result).value();
 
             TextureFormat targetFormat = texPtr->getSpecification().format;
             if (isCompressedFormat(targetFormat)) {
@@ -300,11 +304,12 @@ std::unique_ptr<Asset> Asset_importCubemap(AssetMetadata &metadata, AssetHandle 
 
     uint32_t width = 0, height = 0;
     for (size_t i = 0; i < cubemapPaths.size(); ++i) {
-        DecodedImageData decoded = decodeImageFile(cubemapPaths[i]);
-        if (!decoded.success) {
-            RP_CORE_ERROR("Failed to decode cubemap face: {}", cubemapPaths[i]);
+        Result<DecodedImageData> result = decodeImageFile(cubemapPaths[i]);
+        if (result.failed()) {
+            MessageLog::error(result.error(), {.name = cubemapPaths[i]});
             return nullptr;
         }
+        DecodedImageData decoded = std::move(result).value();
         if (i == 0) {
             width = decoded.width;
             height = decoded.height;
