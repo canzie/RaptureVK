@@ -253,11 +253,11 @@ The stack exists only for authoring. Saving composites it into the cooked tiles 
 - **Operations**: noise, remap, blur, expand, shrink, combine, and the graph's parameters.
 - **Output**: one weight field, the coverage of the rule's material for its layer. The stack composites it with every other layer bottom to top, and only the cook reduces the result to the top four per texel in the control map. Rules never write the control map themselves.
 
-**Authoring.** A mask graph has parameters exposed like a material base's, and a rule layer holds an instance of it, so the simple case needs no graph editing. A builtin Slope and height mask base gives the slope range, height range, edge softness and breakup a rule shows in the panel. Dirt in a noise pattern or sand along a river is a mask graph a designer builds, the engine never learns what either means.
+**Authoring.** A rule layer owns its graph, which is saved inside the terrain and never shared with another one. The graph's parameters show in the layer's panel, so the simple case needs no graph editing. A builtin Slope and height mask base gives the slope range, height range, edge softness and breakup a rule shows in the panel. Dirt in a noise pattern or sand along a river is a mask graph a designer builds, the engine never learns what either means.
 
 **Evaluation.** The evaluator lives in the engine, next to the material graph compiler: it works on terrain data the engine owns, it is testable without the editor, and runtime terrain edits would need it later. The editor only hosts the graph UI. Nodes are pure C++ functions on the CPU: fields of a tile plus its border and scalars in, a field out, no state. The graph runs as a dataflow per tile on the job system, results are cached per node and tile, and a change recomputes only what depends on it, on the touched tiles plus a border as wide as the widest radius in the graph. A tile is around 66k samples, so most nodes are one cheap pass. GPU compute is an option later if large blurs get slow. Because it runs per tile and in place, there is no world size cap and no export and import step, which is where standalone tools like Gaea and World Machine limit large worlds.
 
-**Contract.** The evaluator reads fields from below and returns a field. The terrain stack provides the inputs ("height below this layer", "Rock's weight below this layer" for a region) and decides which tiles are dirty. Paint coverage is the only output kind in scope now. Height, holes or scatter density would be further output kinds on the same evaluator, which is the path to full procedural world generation if that is ever wanted.
+**Contract.** The evaluator reads fields from below and returns a field. The terrain stack provides the inputs ("height below this layer", "Rock's weight below this layer" for a region) and decides which tiles are dirty. A graph makes height and paint coverage (see [[Terrain Graph]]). Holes or scatter density would be further output pins on the same evaluator.
 
 **Limit.** Placement is only as fine as the control map, one value per height sample. Anything finer, like dirt specks within grass, belongs in the material itself, and a material may still blend by slope per pixel when it needs that precision, it just is not visible to gameplay.
 
@@ -274,8 +274,7 @@ One BLAS per streaming tile, not per render chunk. The quadtree's chunks change 
 - A view independent form of vista UVs.
 - Whether the control map's top four per texel holds up at three and four way junctions, or needs more ids.
 - Whether operator layers (erosion) re-run automatically when stale, or only on request.
-- The field graph's first node set, its pin types, and how curvature at a radius and distance to splines are computed per tile.
-- How the node editor is split so the surface material graph and the field mask graph each define their own nodes.
+- How curvature at a radius and distance to splines are computed per tile.
 - Physics precision for the target world size: double precision or rebasing.
 - Which further world maps the terrain owns beyond colour tint (scatter density, wetness).
 - How far the quadtree replaces the current chunk code versus growing out of it.
